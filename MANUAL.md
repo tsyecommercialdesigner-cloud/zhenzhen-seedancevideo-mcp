@@ -1,10 +1,10 @@
 # 成员安装与维护手册
 
-本文对应目标版本 `v0.1.0.dev4` 开发预发行版；实际验收范围及仍待核实的事项见下方记录。
+本文对应已发布的 `v0.1.0.dev4` 开发预发行版；实际验收范围及仍待核实的事项见下方记录。
 
 ## 1. 环境准备与适用范围
 
-安装与升级命令使用目标标签 `v0.1.0.dev4`，标签和 Release 发布后可用。正式 Release、完整标签提交 SHA 与资产摘要待确认。Codex Desktop 的本版新增工具已完成只读验收，完整产物集合和部分模型仍待核实。协议探针历史偶发失败的根因尚未定位，Job 生命周期限制仍存在。
+安装与升级命令对应已发布的 [v0.1.0.dev4 开发预发行版](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.0.dev4)，标签提交 SHA 为 `9f2d0f2f86896b0c439c4646adeea090fdf2996a`。源码包 SHA-256 为 `b5c0ccf43e6dbcd4b4807e038ea3989e86760739f6306a2be62d3253643b72fd`，wheel SHA-256 为 `0b60e01ef6849584e4189328612b189146b19707957935f79f0b31f731699440`，已核对 [SHA256SUMS.txt](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/download/v0.1.0.dev4/SHA256SUMS.txt)。完整产物集合和部分模型仍待核实。协议探针历史偶发失败的根因尚未定位，Job 生命周期限制仍存在。
 
 仅 Windows；需要 Git、PowerShell 7、uv、可获得的 Python 3.12.14 和 GitHub/包源访问权限。锁定 MCP SDK 2.3.0；传输为本地 stdio，协议版本由客户端与 SDK 协商，具体版本以检查输出为准。uv 安装时按锁文件取得依赖；代理／包源问题应在安装阶段处理。MCP 的网络代理配置不会自动配置 uv。Codex Desktop、Claude Desktop和DeepSeek Harness Desktop已有工具发现/共享查询证据，Codex与DSH已有跨Host主视频交付证据；具体版本和范围见[验证记录](docs/verification-add-local-video-generation-service.md)，不代表任意Host兼容保证。
 
@@ -254,6 +254,6 @@ Windows Sandbox 安装、三款实际 Host 工具发现和 Codex／DSH 的一次
 
 v0.1.0.dev3 的本地 Windows 全量隔离测试为 637 项通过；功能 PR 的 Windows 检查通过，发布候选复用该检查并重新构建资产，受控发布准备分别验证了源码包和 wheel 的版本与 local 协议检查。该版本的历史验收范围以当时记录为准。
 
-v0.1.0.dev4 开发阶段的 Windows 全仓隔离测试为 657 项通过。Codex Desktop 26.1120.6357.0 在隔离 local 模式验证了工具发现、服务状态、保护查询和应急预览，两条合成保护均保留。常规与应急解除、任务队列保全、并发冲突和重启重放由隔离测试覆盖。发布候选 CI、正式发行包验收和发布结果待确认。
+v0.1.0.dev4 开发阶段的 Windows 全仓隔离测试为 657 项通过。Codex Desktop 26.1120.6357.0 在隔离 local 模式验证了工具发现、服务状态、保护查询和应急预览，两条合成保护均保留。常规与应急解除、任务队列保全、并发冲突和重启重放由隔离测试覆盖。[功能 PR 的 Windows 完整 CI](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/46127596131) 通过 657 项测试。[发布候选 CI](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/46128383173) 复用该验证并构建候选包。[受控发布](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/46128509162) 分别安装源码包和 wheel，版本与 local 协议检查通过，均发现 26 个工具。发布验收未调用真实供应商。
 
 启用与旧任务保护的详细步骤见[执行保护](docs/configuration.md#发行入口执行保护)。实际Host零调用验收必须保持local，不要为检查工具发现切到provider。
