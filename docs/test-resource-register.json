@@ -1,5 +1,65 @@
 [
   {
+    "path": ".cache/release-dev4-local",
+    "purpose": "offline candidate package and local protocol checks",
+    "version": "v0.1.0.dev4 candidate",
+    "task": "pre-release validation",
+    "owner": "Agent",
+    "status": "removed; no matching process and dedicated directory absent",
+    "release_condition": "candidate checks and package inspection recorded",
+    "cleanup": "verified dedicated build and probe directory and absence of reparse points, removed and rescanned"
+  },
+  {
+    "path": ".cache/api-protect-desktop",
+    "purpose": "isolated whole-repository tests and Codex Desktop acceptance",
+    "version": "unreleased add-api-protection-management",
+    "task": "repository regression and Codex Desktop acceptance",
+    "owner": "Agent",
+    "status": "removed; isolated root, state, backup, config entries, and test processes absent",
+    "release_condition": "actual Desktop read-only acceptance recorded on 2026-11-28 and isolated processes confirmed exited",
+    "cleanup": "verified and unlinked 396 in-root test links; removed the temporary MCP server and its Desktop-generated per-tool table while preserving other configuration; stopped the isolated frontend, confirmed backend exit, removed the verified isolated root and rescanned"
+  },
+  {
+    "path": ".cache/api-protect-reverify",
+    "purpose": "independent isolated verification of protection conflict, scheduling and restart behavior",
+    "version": "unreleased add-api-protection-management",
+    "task": "verify add-api-protection-management task 2.3 after fix",
+    "owner": "Agent",
+    "status": "removed; dedicated root absent and no matching process",
+    "release_condition": "record results and confirm isolated test processes exit",
+    "cleanup": "verified and unlinked 15 in-root test links, removed the exact dedicated root and rescanned"
+  },
+  {
+    "path": ".cache/api-protect-23",
+    "purpose": "isolated MCP verification-failure race and protection regression tests",
+    "version": "unreleased add-api-protection-management",
+    "task": "add-api-protection-management 2.3",
+    "owner": "Agent",
+    "status": "removed; dedicated root absent and no matching process",
+    "release_condition": "record test results and confirm synthetic workers exit",
+    "cleanup": "verified and unlinked 16 in-root test links, removed the exact dedicated root and rescanned"
+  },
+  {
+    "path": ".cache/api-protect-verify; tests/test_protection_verify_probe.py",
+    "purpose": "isolated protection verification and temporary synthetic regression probes",
+    "version": "unreleased add-api-protection-management",
+    "task": "verify add-api-protection-management",
+    "owner": "Agent",
+    "status": "removed; dedicated root and probe absent, no matching process",
+    "release_condition": "record results and confirm synthetic workers exit",
+    "cleanup": "verified and unlinked 13 in-root test links, removed exact isolated root, temporary probe and matching bytecode, then rescanned"
+  },
+  {
+    "path": ".cache/api-protection-apply",
+    "purpose": "isolated SQLite, MCP clients and synthetic adapter regression tests",
+    "version": "unreleased add-api-protection-management",
+    "task": "add-api-protection-management implementation and verification",
+    "owner": "Agent",
+    "status": "removed; no matching process and dedicated root absent",
+    "release_condition": "record results and confirm test processes exit",
+    "cleanup": "verified and unlinked 210 in-root test links, removed the exact dedicated root and rescanned"
+  },
+  {
     "path": "E:\\mcp-server-workspace\\zhenzhen-seedancevideo-mcp\\.cache\\artifact-probe-20261114",
     "task": "add-local-video-generation-service",
     "status": "legacy-inventory-pending-classification",
@@ -1067,6 +1127,16 @@
     "status": "removed; dedicated roots absent and no matching test backend alive",
     "release_condition": "verification recorded on 2026-11-16",
     "cleanup": "verified and unlinked 120 in-root test links, removed exact roots, rescanned"
+  },
+  {
+    "path": ".cache/dev2-dev3-upgrade-20261116",
+    "purpose": "isolated dev2 to dev3 Git tag upgrade and rollback with synthetic local task and artifact",
+    "version": "v0.1.0.dev2 to v0.1.0.dev3 and rollback",
+    "task": "cross-version install and data preservation verification",
+    "owner": "Agent",
+    "status": "removed; no matching test process and dedicated root absent",
+    "release_condition": "record results and confirm all test processes exit",
+    "cleanup": "confirmed no matching processes or reparse points, removed the exact isolated root and rescanned"
   },
   {
     "path": ".cache/dev3-candidate-build-20261116",

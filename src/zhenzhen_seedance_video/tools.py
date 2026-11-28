@@ -14,6 +14,7 @@ from .network import NetworkError
 from .ownership import OwnershipError
 from .parameters import ParameterError, request_model
 from .preflight import capabilities, preflight
+from .protections import Protections
 from .provider import ProviderFailure
 from .provider_response import ResponseError
 from .queries import ACTIONABLE, Queries
@@ -32,6 +33,7 @@ READ_ONLY = {
     "wait_task",
     "get_prompt_optimization_policy",
     "get_diagnostic",
+    "list_api_protections",
 }
 
 TOOL_STAGES = {
@@ -57,6 +59,9 @@ class Tools:
         self.db, self.config = admission.db, admission.config
         self.queries = Queries(self.db, self.config)
         self.state = TaskState(self.db)
+        self.protections = (
+            scheduler.protections if scheduler is not None else Protections(self.db, self.config)
+        )
 
     async def get_service_status(self) -> dict:
         """本地健康、额度与供应商状态分开报告；不发起健康探测。"""
@@ -203,6 +208,30 @@ class Tools:
         """显式单次远端刷新，可能保存新事实并授权下载，不是只读操作。"""
         return await self._scheduler().refresh(task_id)
 
+    async def list_api_protections(
+        self, api_id=None, model_id=None, limit=None, cursor=None
+    ) -> dict:
+        return await self.protections.list(
+            api_id=api_id, model_id=model_id, limit=limit, cursor=cursor
+        )
+
+    async def clear_api_protection(self, scope, expected_version, evidence_kind, confirmed=False):
+        async def verify(record):
+            await self._scheduler().verify_protection(record)
+
+        return await self.protections.clear(
+            scope, expected_version, evidence_kind, confirmed, verify
+        )
+
+    async def emergency_clear_api_protections(
+        self, execute=False, operation_id=None, preview_id=None, reason=None, confirmed=False
+    ) -> dict:
+        if not execute:
+            return await self.protections.preview()
+        if operation_id is None or preview_id is None or reason is None:
+            raise PublicInputError("INVALID_PROTECTION_OPERATION")
+        return await self.protections.emergency(operation_id, preview_id, reason, confirmed)
+
     async def resume_task_tracking(self, task_id: str, expected_version: int) -> dict:
         """以新预算恢复自动跟踪，保留历史。"""
         return await self._scheduler().resume(task_id, expected_version=expected_version)
@@ -307,7 +336,10 @@ class Tools:
     def _handler(self, function):
         async def call(params):
             try:
-                if self.db.storage_fault and function.__name__ not in READ_ONLY:
+                preview = function.__name__ == "emergency_clear_api_protections" and not params.get(
+                    "execute"
+                )
+                if self.db.storage_fault and function.__name__ not in READ_ONLY and not preview:
                     raise StorageError("STORAGE_FAULT")
                 result = await function(**params)
                 if (

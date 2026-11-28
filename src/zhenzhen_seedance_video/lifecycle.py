@@ -4,6 +4,7 @@ import asyncio
 import json
 from datetime import UTC, datetime
 
+from .protections import Protections
 from .storage import StorageError
 from .task_state import _change
 
@@ -20,6 +21,7 @@ class Lifecycle:
     async def recover(self):
         if self.ready:
             return
+        await Protections(self.db, self.config).initialize()
         await self.admission.recover()
 
         def reconcile(c):

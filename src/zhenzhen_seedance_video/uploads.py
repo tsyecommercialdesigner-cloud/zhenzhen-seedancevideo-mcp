@@ -127,5 +127,6 @@ async def upload_once(network, stream, *, suffix, expected_size, expected_sha256
             "UPLOAD_REQUEST_REJECTED",
             temporary=status == 429 or 500 <= status <= 599,
             scope=failure.scope,
+            http_status=status,
         )
     return decode_upload(body, expected_size=expected_size, expected_type=kind)

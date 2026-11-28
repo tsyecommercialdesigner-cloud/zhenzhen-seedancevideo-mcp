@@ -20,6 +20,8 @@ from zhenzhen_seedance_video.cleanup import CleanupService
 from zhenzhen_seedance_video.config import load_configuration
 from zhenzhen_seedance_video.diagnostics import Diagnostics
 from zhenzhen_seedance_video.network import NetworkPolicy, origin
+from zhenzhen_seedance_video.protections import Protections
+from zhenzhen_seedance_video.provider import classify_http
 from zhenzhen_seedance_video.provider_response import decode_response
 from zhenzhen_seedance_video.rpc import RPCServer
 from zhenzhen_seedance_video.scheduler import Scheduler
@@ -92,6 +94,411 @@ async def submit(session, key="test"):
         request_key=key,
         request={"model": "seedance-2.0-mini-t2v", "prompt": "synthetic fox"},
     )
+
+
+async def protection_snapshot(db):
+    return await db.execute(
+        lambda c: {
+            table: [tuple(row) for row in c.execute(f"SELECT * FROM {table} ORDER BY rowid")]
+            for table in (
+                "tasks",
+                "attempts",
+                "task_events",
+                "remote_observations",
+                "material_copies",
+                "uploads",
+                "artifacts",
+                "cleanup_jobs",
+                "charge_observations",
+            )
+        },
+        write=False,
+    )
+
+
+async def test_api_protection_list_redaction_and_legacy(surface):
+    facade, adapter, http = surface
+    model = "seedance-2.0-mini-t2v"
+    db = facade.db
+    async with protocol() as first, protocol() as second:
+        existing = await submit(first, "before-protection")
+        await db.execute(
+            lambda c: c.execute(
+                "INSERT INTO preferences VALUES ('dispatch:seedance-video','true',1,"
+                "'provider_adapter','2026-01-01',NULL)"
+            )
+        )
+        await facade.protections.initialize()
+        legacy = (await call(first, "list_api_protections", api_id="seedance-video"))["items"][0]
+        assert (legacy["reason"], legacy["phase"], legacy["recorded_at"]) == (
+            "UNKNOWN",
+            "unknown",
+            "2026-01-01",
+        )
+        await facade.protections.initialize()
+        assert (await call(second, "list_api_protections"))["items"] == [legacy]
+        assert (await submit(first, "blocked-by-api"))["error"] == "API_PROTECTED"
+        other = await call(
+            second,
+            "upscale_video",
+            request_key="other-api",
+            request={
+                "model": "zhenzhen-upscaler",
+                "metadata": {
+                    "content": [
+                        {
+                            "type": "video_url",
+                            "video_url": {"url": "https://synthetic.example/input"},
+                        }
+                    ]
+                },
+            },
+        )
+        assert other["accepted"]
+        await facade.scheduler.protect("model:" + model)
+        await facade.scheduler.protect("all")
+        all_records = await call(first, "list_api_protections", model_id=model)
+        assert {r["scope_type"] for r in all_records["items"]} == {"global", "api", "model"}
+        assert (await call(second, "list_api_protections", api_id="zhenzhen-upscaler"))["items"][0][
+            "scope"
+        ] == "all"
+        before = await db.execute(lambda c: c.total_changes, write=False)
+        page = await call(second, "list_api_protections", limit=1, model_id=model)
+        assert page["next_cursor"]
+        assert (await call(first, "list_api_protections", cursor=page["next_cursor"]))[
+            "error"
+        ] == "INVALID_CURSOR"
+        assert (
+            len(
+                (
+                    await call(
+                        second,
+                        "list_api_protections",
+                        limit=1,
+                        model_id=model,
+                        cursor=page["next_cursor"],
+                    )
+                )["items"]
+            )
+            == 1
+        )
+        assert await db.execute(lambda c: c.total_changes, write=False) == before
+        assert not adapter.queries and not http.requests
+        rejected = await submit(first, "protected-new")
+        assert rejected["error"] == "API_PROTECTED"
+        assert "list_api_protections" in json.dumps(rejected["diagnostic"])
+        assert (await submit(second, "before-protection"))["task_id"] == existing["task_id"]
+        db._fault.set()
+        try:
+            assert (await call(second, "list_api_protections"))["stale"]
+            assert (await call(second, "emergency_clear_api_protections"))["stale"]
+        finally:
+            db._fault.clear()
+
+
+def emergency_args(preview, operation_id="operator-1"):
+    return {
+        "execute": True,
+        "preview_id": preview["preview_id"],
+        "operation_id": operation_id,
+        "reason": "verification_failed",
+        "confirmed": True,
+    }
+
+
+@pytest.mark.parametrize("change", ["insert", "update", "remove", "insert_remove"])
+async def test_emergency_preview_change_and_safe_retry(surface, change):
+    facade, adapter, http = surface
+    name = "emergency_clear_api_protections"
+    async with protocol() as a, protocol() as b:
+        await submit(a, "original-queued")
+        await facade.scheduler.protect("all")
+        await facade.scheduler.protect("seedance-video")
+        await facade.db.execute(
+            lambda c: c.execute(
+                "INSERT INTO preferences VALUES ('dispatch:model:seedance-2.0-mini-t2v',"
+                "'true',1,'provider_adapter','2026-01-01',NULL)"
+            )
+        )
+        preview = await call(a, name)
+        assert preview["count"] == preview["unknown_reason_count"] == 3
+        assert len((await call(a, "list_api_protections", limit=1))["items"]) == 1
+        if change in ("insert", "insert_remove"):
+            await facade.scheduler.protect("zhenzhen-upscaler")
+        if change == "update":
+            await facade.scheduler.protect("all")
+        if change in ("remove", "insert_remove"):
+            scope = "zhenzhen-upscaler" if change == "insert_remove" else "seedance-video"
+            item = next(
+                i for i in (await call(b, "list_api_protections"))["items"] if i["scope"] == scope
+            )
+            assert (
+                await call(
+                    b,
+                    "clear_api_protection",
+                    scope=scope,
+                    expected_version=item["version"],
+                    evidence_kind="operator_confirmed",
+                    confirmed=True,
+                )
+            )["ok"]
+        args = emergency_args(preview)
+        assert (await call(a, name, **args))["error"] == "PROTECTION_PREVIEW_EXPIRED"
+        current = await call(b, name)
+        args = emergency_args(current)
+        assert (await call(a, name, **(args | {"confirmed": False})))["error"] == (
+            "PROTECTION_CONFIRMATION_REQUIRED"
+        )
+        before = await protection_snapshot(facade.db)
+        receipt = await call(a, name, **args)
+        assert receipt["ok"] and not receipt["upstream_verified"]
+        assert receipt["count"] == current["count"]
+        assert (await call(a, "list_api_protections"))["items"] == []
+        assert await protection_snapshot(facade.db) == before
+        await facade.scheduler.protect("all")
+        assert await call(b, name, **args) == receipt
+        assert (await call(b, name, **(args | {"reason": "other_emergency"})))["error"] == (
+            "PROTECTION_OPERATION_CONFLICT"
+        )
+        assert (await call(b, name))["count"] == 1
+        assert not adapter.queries and not adapter.posts and not http.requests
+
+
+@pytest.mark.parametrize("query_fails", [False, True], ids=["query-success", "query-failure"])
+async def test_verified_protection_occurrence_cannot_clear_newer_protection(
+    surface, monkeypatch, query_fails
+):
+    facade, adapter, _ = surface
+    scope, tool = "seedance-video", "clear_api_protection"
+    async with protocol() as a, protocol() as b:
+        task = await submit(a, "verified-original")
+        queued = await submit(a, "queued-before-protection")
+        tid = task["task_id"]
+        # Seed a durable provider correlation without contacting a real supplier.
+        await facade.db.execute(
+            lambda c: c.execute(
+                "UPDATE tasks SET remote_id='synthetic-id', remote_state='running', "
+                "stage='tracking',"
+                "generation_slot_held=1 WHERE task_id=?",
+                (tid,),
+            )
+        )
+        failure = classify_http(404, phase="query", api_id=scope)
+        await facade.scheduler.protect(scope, failure=failure, phase="query", task_id=tid)
+        item = (await call(a, "list_api_protections"))["items"][0]
+        assert item["http_status"] == 404 and item["evidence_kind"] == "service_verified"
+        args = {
+            "scope": scope,
+            "expected_version": item["version"],
+            "evidence_kind": "service_verified",
+            "confirmed": True,
+        }
+        before = await protection_snapshot(facade.db)
+        assert (await call(b, tool, **(args | {"evidence_kind": "operator_confirmed"})))[
+            "error"
+        ] == "PROTECTION_CLEAR_EVIDENCE_REQUIRED"
+        adapter.query_failure = True
+        assert (await call(a, tool, **args))["error"] == "PROTECTION_VERIFICATION_FAILED"
+        assert (await call(b, "list_api_protections"))["items"] == [item]
+        adapter.query_failure = query_fails
+        started, release = asyncio.Event(), asyncio.Event()
+        query = adapter.query
+
+        async def delayed(row):
+            started.set()
+            await release.wait()
+            return await query(row)
+
+        monkeypatch.setattr(adapter, "query", delayed)
+        async with asyncio.TaskGroup() as group:
+            waiting = group.create_task(call(a, tool, **args))
+            async with asyncio.timeout(5):
+                await started.wait()
+            await facade.scheduler.protect(scope, failure=failure, phase="query", task_id=tid)
+            release.set()
+        conflict = waiting.result()
+        current = (await call(b, "list_api_protections"))["items"][0]
+        assert current["version"] != item["version"]
+        assert conflict["error"] == "PROTECTION_VERSION_CONFLICT"
+        assert conflict["current"] == current
+        assert (await submit(b, "still-protected"))["error"] == "API_PROTECTED"
+        assert await protection_snapshot(facade.db) == before
+        assert not adapter.posts
+        adapter.query_failure = False
+        args["expected_version"] = current["version"]
+        first, second = await asyncio.gather(call(a, tool, **args), call(b, tool, **args))
+        assert first == second and first["upstream_verified"]
+        assert len(adapter.queries) in (3, 4) and set(adapter.queries) == {tid}
+        assert await protection_snapshot(facade.db) == before
+        assert (await call(b, "get_task", task_id=queued["task_id"]))["stage"] == "queued"
+        await facade.scheduler.protect(scope)
+        assert (await call(b, tool, **args))["error"] == "PROTECTION_VERSION_CONFLICT"
+
+
+async def test_normal_clear_preserves_overlapping_gate_and_rolls_back_failed_receipt(surface):
+    facade, _, _ = surface
+    await facade.scheduler.protect("all")
+    await facade.scheduler.protect("seedance-video")
+    item = (await facade.protections.list())["items"][1]
+    assert item["scope"] == "seedance-video"
+    args = {
+        "scope": item["scope"],
+        "expected_version": item["version"],
+        "evidence_kind": "operator_confirmed",
+        "confirmed": True,
+    }
+    await facade.db.execute(
+        lambda c: c.execute("""
+        CREATE TRIGGER fail_scope_receipt BEFORE INSERT ON preferences
+        WHEN NEW.name GLOB 'protection_receipt:scope:*'
+        BEGIN SELECT RAISE(ABORT, 'synthetic'); END
+        """)
+    )
+    async with protocol() as a, protocol() as b:
+        assert (await call(a, "clear_api_protection", **args))["error"] == "STORAGE_CONSTRAINT"
+        assert (await call(b, "list_api_protections"))["items"][1] == item
+        await facade.db.execute(lambda c: c.execute("DROP TRIGGER fail_scope_receipt"))
+        result = await call(a, "clear_api_protection", **args)
+        assert result["overlapping_count_at_clear"] == 1
+        assert (await submit(b, "still-globally-protected"))["error"] == "API_PROTECTED"
+
+
+async def test_emergency_replay_survives_database_reopen_and_rollback(surface):
+    facade, _, _ = surface
+    protections = facade.protections
+    await facade.scheduler.protect("all")
+    args = emergency_args(await protections.preview())
+    await facade.db.execute(
+        lambda c: c.execute("""
+        CREATE TRIGGER fail_protection_receipt BEFORE INSERT ON preferences
+        WHEN NEW.name GLOB 'protection_receipt:bulk:*'
+        BEGIN SELECT RAISE(ABORT, 'synthetic'); END
+        """)
+    )
+    errors = await facade.handlers()["emergency_clear_api_protections"](args)
+    assert errors["error"] == "STORAGE_CONSTRAINT"
+    assert (await protections.preview())["count"] == 1
+    await facade.db.execute(lambda c: c.execute("DROP TRIGGER fail_protection_receipt"))
+    receipt = await facade.emergency_clear_api_protections(**args)
+    empty = await protections.preview()
+    assert not (await facade.emergency_clear_api_protections(**emergency_args(empty, "empty")))[
+        "cleared"
+    ]
+    await facade.scheduler.protect("all")
+    reopened = Database(facade.config.state_dir)
+    try:
+        after = Protections(reopened, facade.config)
+        await after.initialize()
+        assert (
+            await after.emergency(args["operation_id"], args["preview_id"], args["reason"], True)
+            == receipt
+        )
+        assert (await after.preview())["count"] == 1
+    finally:
+        await reopened.close()
+
+
+@pytest.mark.parametrize("clear_kind", ["normal", "emergency"])
+async def test_protection_clear_preserves_tasks_and_safe_fifo(surface, clear_kind):
+    facade, adapter, _ = surface
+    scheduler = facade.scheduler
+    async with protocol() as a, protocol() as b:
+        keys = (
+            "ready-a",
+            "ready-b",
+            "submitted",
+            "unknown",
+            "attention",
+            "cancelled",
+            "abandoned",
+            "wrong-binding",
+        )
+        ids = {key: (await submit(a, key))["task_id"] for key in keys}
+        await call(a, "cancel_task", task_id=ids["cancelled"], expected_version=1)
+        await call(
+            a,
+            "abandon_task",
+            task_id=ids["abandoned"],
+            expected_version=1,
+            reason="synthetic",
+            acknowledge_remote_may_continue=True,
+        )
+
+        def seed(c):
+            c.execute(
+                "UPDATE tasks SET stage='tracking', remote_state='running', "
+                "remote_id='remote-original', generation_slot_held=1 WHERE task_id=?",
+                (ids["submitted"],),
+            )
+            c.execute(
+                "UPDATE tasks SET stage='submitting', remote_state='unknown', "
+                "generation_slot_held=1, auto_mode='needs_attention' WHERE task_id=?",
+                (ids["unknown"],),
+            )
+            c.execute(
+                "UPDATE tasks SET auto_mode='needs_attention' WHERE task_id=?", (ids["attention"],)
+            )
+            c.execute(
+                "UPDATE tasks SET connection_binding='unmatched' WHERE task_id=?",
+                (ids["wrong-binding"],),
+            )
+            c.execute(
+                "INSERT INTO attempts (attempt_id,task_id,phase,round,epoch,state,"
+                "started_at,remaining_budget) VALUES "
+                "('prior-attempt',?,'submit',1,0,'finished','2026-01-01',0)",
+                (ids["unknown"],),
+            )
+            c.execute(
+                "INSERT INTO material_copies VALUES (?,?,?,?,?,'ready',0)",
+                ("input-id", ids["unknown"], "synthetic/input", "hash", 12),
+            )
+            c.execute(
+                "INSERT INTO artifacts VALUES (?,?,NULL,1,?,NULL,?,?, 'ready')",
+                ("artifact-id", ids["abandoned"], "synthetic/output", "hash", 12),
+            )
+
+        await facade.db.execute(seed)
+        await scheduler.protect("seedance-video")
+        before = await protection_snapshot(facade.db)
+        if clear_kind == "normal":
+            item = (await call(a, "list_api_protections"))["items"][0]
+            args = {
+                "scope": item["scope"],
+                "expected_version": item["version"],
+                "evidence_kind": "operator_confirmed",
+                "confirmed": True,
+            }
+            tool = "clear_api_protection"
+        else:
+            tool = "emergency_clear_api_protections"
+            args = emergency_args(await call(a, tool))
+        receipt = await call(a, tool, **args)
+        assert receipt["ok"]
+        assert await call(b, tool, **args) == receipt
+        assert await protection_snapshot(facade.db) == before
+        for key, tid in ids.items():
+            assert (await submit(b, key))["task_id"] == tid
+        assert await protection_snapshot(facade.db) == before
+        assert not adapter.posts
+
+        facade.db._fault.set()
+        try:
+            assert await scheduler.dispatch() == []
+        finally:
+            facade.db._fault.clear()
+        # Restart scheduler execution from the same durable queue before dispatch.
+        restarted = Scheduler(facade.db, facade.config, "binding", adapter, leases=scheduler.leases)
+        try:
+            await restarted.recover()
+            # Four tasks initially contend, but two already hold a slot.
+            await restarted.dispatch()
+            assert adapter.posts == [ids["ready-a"]]
+            adapter.status = "completed"
+            await restarted.refresh(ids["submitted"])
+            await restarted.dispatch()
+            assert adapter.posts == [ids["ready-a"], ids["ready-b"]]
+        finally:
+            await restarted.close()
 
 
 @pytest.mark.parametrize("surface", ["provider"], indirect=True)
