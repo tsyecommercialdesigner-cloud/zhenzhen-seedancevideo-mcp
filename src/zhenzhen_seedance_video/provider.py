@@ -4,11 +4,12 @@ from dataclasses import dataclass
 
 
 class ProviderFailure(RuntimeError):
-    def __init__(self, code="PROVIDER_UNCERTAIN", *, temporary=False, scope=None):
+    def __init__(self, code="PROVIDER_UNCERTAIN", *, temporary=False, scope=None, http_status=None):
         super().__init__(code)
         self.code = code
         self.temporary = temporary
         self.scope = scope
+        self.http_status = http_status
 
 
 @dataclass(frozen=True)
@@ -38,9 +39,9 @@ class Capabilities:
 def classify_http(status, *, phase, api_id):
     """Status can guide protection/retry, never prove that a POST was not accepted."""
     if status in (401, 403):
-        return ProviderFailure("PROVIDER_AUTH_OR_PERMISSION", scope="all")
+        return ProviderFailure("PROVIDER_AUTH_OR_PERMISSION", scope="all", http_status=status)
     if phase in ("submit", "upload"):
         return ProviderFailure("PROVIDER_SUBMISSION_UNCERTAIN")
     if status == 429 or status >= 500:
         return ProviderFailure("PROVIDER_TEMPORARY", temporary=True)
-    return ProviderFailure("PROVIDER_RESPONSE_REJECTED", scope=api_id)
+    return ProviderFailure("PROVIDER_RESPONSE_REJECTED", scope=api_id, http_status=status)

@@ -129,7 +129,10 @@ async def test_fifo_protection_global_capacity_and_host_gate(setup):
     assert await engine.dispatch() == []
     leases.dispatch_allowed = True
     assert await engine.dispatch() == [b1["task_id"], b2["task_id"]]
-    await engine.clear_protection("seedance-video", evidence="configuration_repaired_restart")
+    record = (await engine.protections.list(api_id="seedance-video"))["items"][0]
+    await engine.protections.clear(
+        record["scope"], record["version"], "operator_confirmed", True, engine.verify_protection
+    )
     assert await engine.dispatch() == []
     adapter.status = "completed"
     await engine.poll_due()
@@ -539,8 +542,76 @@ async def test_local_http_synthetic_adapter_submit_query_and_protection(setup, f
         row = await engine._row(task["task_id"])
         assert row["auto_mode"] == "needs_attention" and row["remote_id"] == "synthetic-remote"
         assert await engine._blocked(row)
+        record = (await engine.protections.list())["items"][0]
+        assert record["scope"] == "all"
+        assert record["phase"] == "query"
+        assert record["http_status"] == 401
+        assert record["task_id"] == task["task_id"]
+        assert record["reason"] == "PROVIDER_AUTH_OR_PERMISSION"
     finally:
         await network.close()
+
+
+@pytest.mark.parametrize(
+    "phase,status,expected_scope",
+    [
+        ("submit", 403, "all"),
+        ("upload", 401, "all"),
+        ("query", 404, "seedance-video"),
+        ("submit", 503, None),
+        ("query", 429, None),
+        ("query", 503, None),
+    ],
+)
+async def test_protection_trigger_metadata(setup, monkeypatch, phase, status, expected_scope):
+    from zhenzhen_seedance_video.provider import classify_http
+
+    engine, admission, adapter, _, _ = setup
+    task = await submit(admission, "trigger")
+    if phase == "query":
+        await engine.dispatch()
+
+    async def rejected(*args):
+        raise classify_http(status, phase=phase, api_id="seedance-video")
+
+    if phase == "query":
+        monkeypatch.setattr(adapter, "query", rejected)
+        await engine.query(task["task_id"])
+    else:
+        monkeypatch.setattr(adapter, "prepare" if phase == "upload" else "submit", rejected)
+        await engine.dispatch()
+    items = (await engine.protections.list())["items"]
+    if expected_scope:
+        assert len(items) == 1
+        assert (items[0]["scope"], items[0]["phase"], items[0]["http_status"]) == (
+            expected_scope,
+            phase,
+            status,
+        )
+    else:
+        assert items == []
+
+
+async def test_protection_wins_between_scheduler_check_and_submit_intent(setup, monkeypatch):
+    engine, admission, adapter, _, _ = setup
+    task = await submit(admission, "gate-race")
+    begin = engine.state.begin_submission
+
+    async def activate_before_intent(*args, **kwargs):
+        await engine.protect("seedance-video")
+        return await begin(*args, **kwargs)
+
+    monkeypatch.setattr(engine.state, "begin_submission", activate_before_intent)
+    assert await engine.dispatch() == []
+    assert adapter.posts == []
+    assert (await engine.state.get(task["task_id"]))["stage"] == "queued"
+    assert (
+        await engine.db.execute(
+            lambda c: c.execute("SELECT count(*) FROM attempts WHERE phase='submit'").fetchone()[0],
+            write=False,
+        )
+        == 0
+    )
 
 
 async def test_automatic_synthetic_runner(setup):

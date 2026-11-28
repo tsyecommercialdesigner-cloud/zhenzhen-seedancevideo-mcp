@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pytest
 from test_artifacts import video
-from test_tools import call, protocol, submit
+from test_tools import call, emergency_args, protocol, submit
 
 from zhenzhen_seedance_video.config import load_configuration
+from zhenzhen_seedance_video.storage import Database
 
 WORKER = Path(__file__).with_name("synthetic_backend.py")
 
@@ -212,6 +213,70 @@ async def test_real_backend_crash_restart_by_phase(backend, phase):
                 await asyncio.sleep(0.1)
             assert row["delivery"] == "ready"
         assert len((control / "posts.jsonl").read_text().splitlines()) == 1
+
+
+@pytest.mark.parametrize("clear_kind", ["normal", "emergency"])
+async def test_protection_receipt_cannot_clear_legacy_retrigger_after_restart(backend, clear_kind):
+    start, control, http, config = backend
+
+    async def old_writer():
+        # The process must have exited before emulating an older backend writer.
+        db = Database(config.state_dir)
+        try:
+            await db.execute(
+                lambda c: c.execute(
+                    "INSERT OR REPLACE INTO preferences VALUES "
+                    "('dispatch:all','true',1,'provider_adapter','2026-01-01',NULL)"
+                )
+            )
+        finally:
+            await db.close()
+
+    first = await start("submitted")
+    async with protocol() as session:
+        task = await submit(session, "result-unknown")
+        await until(lambda: first.poll() is not None)
+        assert first.returncode == 91
+
+    await old_writer()
+    second = await start()
+    async with protocol() as session:
+        row = await call(session, "get_task", task_id=task["task_id"])
+        before = (await call(session, "list_api_protections"))["items"][0]
+        assert row["remote_state"] == "unknown" and row["generation_slot_held"] == 1
+        if clear_kind == "normal":
+            tool = "clear_api_protection"
+            args = {
+                "scope": "all",
+                "expected_version": before["version"],
+                "confirmed": True,
+                "evidence_kind": "operator_confirmed",
+            }
+        else:
+            tool = "emergency_clear_api_protections"
+            args = emergency_args(await call(session, tool))
+        receipt = await call(session, tool, **args)
+        assert receipt["ok"]
+        assert (await call(session, "list_api_protections"))["items"] == []
+    assert await asyncio.to_thread(second.wait, timeout=12) == 0
+
+    await old_writer()
+    await start()
+    async with protocol() as session:
+        current = (await call(session, "list_api_protections"))["items"][0]
+        assert current["version"] != before["version"]
+        replay = await call(session, tool, **args)
+        if clear_kind == "normal":
+            assert replay["error"] == "PROTECTION_VERSION_CONFLICT"
+        else:
+            assert replay == receipt
+        assert (await call(session, "list_api_protections"))["items"] == [current]
+        assert (await submit(session, "result-unknown"))["task_id"] == task["task_id"]
+        found = await call(session, "get_task", task_id=task["task_id"])
+        for key in ("remote_state", "stage", "version", "generation_slot_held", "auto_mode"):
+            assert found[key] == row[key]
+        assert len((control / "posts.jsonl").read_text().splitlines()) == 1
+        assert not http.requests
 
 
 async def test_storage_fault_protects_then_reconciles_in_child(backend):

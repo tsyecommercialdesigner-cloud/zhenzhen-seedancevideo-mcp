@@ -4,6 +4,7 @@ import json
 import uuid
 
 from .cleanup_rules import enqueue_cleanup
+from .protections import blocked
 from .storage import Database
 
 TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
@@ -106,6 +107,8 @@ class TaskState:
                 raise StateError("SUBMISSION_NOT_ALLOWED", _public(row))
             if preparation_guard is not None:
                 preparation_guard(c, task_id)
+            if blocked(c, row["api_id"], row["model"]):
+                raise StateError("API_PROTECTED", _public(row))
             occupied = c.execute("SELECT sum(generation_slot_held) FROM tasks").fetchone()[0] or 0
             if c.execute(
                 "SELECT 1 FROM material_copies WHERE task_id=? AND state!='ready'", (task_id,)

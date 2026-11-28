@@ -14,6 +14,7 @@ from .draft_evidence import local_draft_fact
 from .material_readers import material_readers
 from .materials import owned_path, receive
 from .parameters import MediaFact, normalize, request_model
+from .protections import blocked
 from .task_state import _load, _public, _version
 from .windows_security import protect_directory
 
@@ -280,10 +281,7 @@ class AdmissionService:
         names = [uuid.uuid4().hex + ".input" for _ in inputs]
 
         def reserve(c):
-            if c.execute(
-                "SELECT 1 FROM preferences WHERE name IN (?,?,?) AND value='true'",
-                ("dispatch:all", "dispatch:" + api_id, "dispatch:model:" + model.model_id),
-            ).fetchone():
+            if blocked(c, api_id, model.model_id):
                 raise AdmissionError("API_PROTECTED")
             count = c.execute("""SELECT count(*) FROM tasks WHERE stage IN ('queued','preparing')
                 AND locally_cancelled=0 AND auto_mode!='abandoned'""").fetchone()[0]

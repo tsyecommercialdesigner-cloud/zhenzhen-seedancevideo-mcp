@@ -2,7 +2,7 @@
 
 import asyncio
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
@@ -58,6 +58,7 @@ def create_server(connect=connect_or_start):
                     "submit_video",
                     "upscale_video",
                     "refresh_task",
+                    "clear_api_protection",
                     "resume_task_tracking",
                     "retry_unsubmitted_task",
                     "retry_task_download",
@@ -162,6 +163,66 @@ def create_server(connect=connect_or_start):
     async def refresh_task(task_id: str) -> dict[str, Any]:
         """显式单次远端刷新，可能保存新事实并授权下载，不是只读操作。"""
         return await client.call("refresh_task", {"task_id": task_id}, wait_seconds=120)
+
+    @tool("list_api_protections")
+    async def list_api_protections(
+        api_id: str | None = None,
+        model_id: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        """只读查询当前派发保护、原因、范围、版本及解除依据。"""
+        return await client.call(
+            "list_api_protections",
+            {
+                "api_id": api_id,
+                "model_id": model_id,
+                "limit": limit,
+                "cursor": cursor,
+            },
+            wait_seconds=120,
+        )
+
+    @tool("clear_api_protection")
+    async def clear_api_protection(
+        scope: str,
+        expected_version: str,
+        evidence_kind: Literal["service_verified", "operator_confirmed"],
+        confirmed: bool = False,
+    ) -> dict[str, Any]:
+        """解除指定范围和版本。用户须确认恢复派发及费用风险，人工核对须已完成。"""
+        return await client.call(
+            "clear_api_protection",
+            {
+                "scope": scope,
+                "expected_version": expected_version,
+                "evidence_kind": evidence_kind,
+                "confirmed": confirmed,
+            },
+            wait_seconds=120,
+        )
+
+    @tool("emergency_clear_api_protections")
+    async def emergency_clear_api_protections(
+        execute: bool = False,
+        operation_id: str | None = None,
+        preview_id: str | None = None,
+        reason: Literal["verification_unavailable", "verification_failed", "other_emergency"]
+        | None = None,
+        confirmed: bool = False,
+    ) -> dict[str, Any]:
+        """默认只读预览。执行须由用户确认全量解除、上游未核验及恢复派发费用风险。"""
+        return await client.call(
+            "emergency_clear_api_protections",
+            {
+                "execute": execute,
+                "operation_id": operation_id,
+                "preview_id": preview_id,
+                "reason": reason,
+                "confirmed": confirmed,
+            },
+            wait_seconds=120,
+        )
 
     @tool("resume_task_tracking")
     async def resume_task_tracking(task_id: str, expected_version: int) -> dict[str, Any]:
