@@ -60,6 +60,30 @@
 - `PROMPT_AUTHORIZATION_REQUIRED` 表示需要用户对提示词优化作出明确决定；用户允许后可单次使用 `allow_once=true`，或明确设置共享偏好。`TASK_NOT_FOUND` 只表示本地任务未找到，可按原 request_key 找回，不代表远端不存在，也不授权重新提交。诊断 ID 可用 `get_diagnostic` 查回，详情只包含安全字段，不回显请求内容。
 - `upscale_video(request_key, request)`：独立入口固定 zhenzhen-upscaler，metadata.content 中恰好一个 video_url，目标分辨率默认 1080p；不接受生成提示词优化。不自动由生成任务触发收费超分。
 
+## API 保护排障与解除
+
+本节工具适用于当前工作区实现，已发布的 `v0.1.0.dev3` 尚未包含。
+
+收到 `API_PROTECTED` 时，先调用 `list_api_protections({})`。可传 `api_id` 或 `model_id` 筛选，结果也包括覆盖该目标的全局保护。按 `next_cursor` 翻页时保持筛选条件，保护变化导致游标失效时从首页重读。记录含原因、触发阶段、时间、保护版本和适用的 `evidence_kind`。旧记录的原因或阶段可能未知。
+
+常规解除使用 `clear_api_protection`。先核对目标范围及原因，向用户说明原队列可能恢复派发并计费，并取得本次明确确认。下面是人工核对已完成时的参数形状，`expected_version` 使用实际记录中的版本。
+
+```json
+{"scope":"all","expected_version":"<记录版本>","evidence_kind":"operator_confirmed","confirmed":true}
+```
+
+`service_verified` 路径会单次查询关联的既有远端任务并核验响应。单次查询只证明对应查询路径能够工作，上传、提交或全局权限需要另行核对。人工路径须由用户核实相关范围及阶段已恢复。定向解除后如仍有重叠保护，按查询结果分别处理。
+
+应急情况下，先调用 `emergency_clear_api_protections({})` 获取全部活跃保护的预览。用户知悉上游恢复未核验、全部范围将解除且原队列可能派发计费并明确确认后，再调用执行模式。
+
+```json
+{"execute":true,"operation_id":"<本次唯一操作标识>","preview_id":"<最新预览标识>","reason":"verification_failed","confirmed":true}
+```
+
+应急原因可为 `verification_unavailable`、`verification_failed` 或 `other_emergency`。预览过期时重新预览并取得确认。响应丢失时使用原操作标识和完全相同的参数查回回执，并用查询工具确认当前保护。回执仅说明那次操作的结果，新故障仍可触发保护。
+
+两种解除保留原任务、队列顺序、授权和历史，已提交或结果不明的生成不会重发。解除后由调度器评估原排队任务的资格，存储故障、连接身份及并发额度限制继续生效。
+
 ## 可执行隔离演练
 
 ```powershell

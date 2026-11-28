@@ -6,7 +6,7 @@ Scheduler 已可用注入适配器自动运行排队、提交和查询，并持�
 
 `await engine.run(stop_event)` 先恢复可靠状态，再并行推进派发与轮询。可派发 FIFO 保留 sequence；API／模型保护、身份不兼容及素材非 ready 被跳过。准备受 UPLOAD_CONCURRENCY 限制，且不超过当前可用生成位；准备结束仍按原可派发顺序提交。生成、成片、独立超分共用 GENERATION_CONCURRENCY。没有可用额度就不做新的准备。
 
-API 保护持久化到 preferences 中独立的 dispatch 命名空间。队列任务保留顺序，新请求明确拒绝；旧 request_key 找回可用。只有配置已修复重启或已核实无付费检查才可调用内部 clear_protection，不靠反复付费请求试探。准备期 API 保护不把排队任务假报生成失败。
+API 保护持久化到 preferences 的 dispatch 命名空间。队列任务保留顺序，匹配保护的新请求明确拒绝，旧 request_key 仍可找回。保护与提交意图使用同一任务库串行判断。常规定向解除核对修复依据及记录版本，应急全量解除核对完整集合预览及明确确认。参见[保护排障与解除](agent-tools.md#api-保护排障与解除)。
 
 生成请求前，SQLite 同事务保存占位、提交 intent、epoch 和跟踪起点。发出前／后中断，或收到 ID 尚未落账，均保留未知和占位；不自动重复 POST。`retry_not_created` 需要内部核对能力和可靠证明，并由显式动作授权新尝试。证明与原尝试历史保留。本地 request_key 去重不承诺上游 exactly-once。
 

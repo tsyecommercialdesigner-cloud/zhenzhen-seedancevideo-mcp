@@ -12,6 +12,17 @@ from .error_codes import PUBLIC_ERROR_CODES
 from .windows_security import protect_directory, reject_reparse_path
 
 CATALOG = {
+    "API_PROTECTED": ("当前范围的派发已受保护，请查询范围及原因", False, ("list_api_protections",)),
+    "PROTECTION_PREVIEW_EXPIRED": (
+        "保护集合已变化，请重新预览并确认",
+        False,
+        ("emergency_clear_api_protections",),
+    ),
+    "PROTECTION_VERIFICATION_FAILED": (
+        "本次查询未能核实上游恢复",
+        False,
+        ("list_api_protections",),
+    ),
     "REMOTE_TASK_FAILED": ("供应商报告任务失败", False, ("get_task",)),
     "RESPONSE_INVALID": ("供应商响应无法按已确认契约解析", False, ("refresh_task",)),
     "CAPABILITY_UNVERIFIED": ("此接口能力尚未核实", False, ("get_capabilities",)),

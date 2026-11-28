@@ -8,7 +8,9 @@ import uuid
 from datetime import UTC, datetime
 
 from .artifact_manifest import ArtifactManifest
+from .error_codes import PublicOperationError
 from .material_readers import MaterialReadError, material_readers
+from .protections import Protections, blocked
 from .provider import NotCreatedEvidence, ProviderFailure
 from .storage import StorageError
 from .task_state import StateError, TaskState, _change, _load, _public, _version
@@ -55,6 +57,7 @@ class Scheduler:
         self.uploads = uploads
         self.readers = material_readers(database)
         self.state = TaskState(database)
+        self.protections = Protections(database, configuration, verification_binding=binding)
         self._dispatch_lock = asyncio.Lock()
         self._queries = {}
         self._query_slots = asyncio.Semaphore(configuration.limits["QUERY_CONCURRENCY"])
@@ -127,41 +130,35 @@ class Scheduler:
     async def _row(self, task_id):
         return await self.db.execute(lambda c: _load(c, task_id), write=False)
 
-    async def protect(self, scope):
-        if scope not in ("all", "seedance-video", "zhenzhen-upscaler") and not scope.startswith(
-            "model:"
-        ):
-            scope = "all"
-        await self.db.execute(
-            lambda c: (
-                c.execute(
-                    "INSERT OR REPLACE INTO preferences "
-                    "VALUES (?, 'true',1,'provider_adapter',?,NULL)",
-                    ("dispatch:" + scope, stamp(self.now())),
-                ).rowcount
-            )
+    async def protect(self, scope, *, failure=None, phase=None, task_id=None):
+        await self.protections.activate(
+            scope, now=stamp(self.now()), failure=failure, phase=phase, task_id=task_id
         )
 
     async def _blocked(self, row):
         return await self.db.execute(
-            lambda c: (
-                c.execute(
-                    "SELECT 1 FROM preferences WHERE name IN (?,?,?) AND value='true'",
-                    ("dispatch:all", "dispatch:" + row["api_id"], "dispatch:model:" + row["model"]),
-                ).fetchone()
-                is not None
-            ),
+            lambda c: blocked(c, row["api_id"], row["model"]),
             write=False,
         )
 
-    async def clear_protection(self, scope, *, evidence):
-        if evidence not in ("configuration_repaired_restart", "verified_non_billable_check"):
+    async def verify_protection(self, record):
+        row = await self._row(record["task_id"])
+        if (
+            row["api_id"] != record["scope"]
+            or not row["remote_id"]
+            or row["connection_binding"] != self.binding
+        ):
             raise StateError("PROTECTION_CLEAR_EVIDENCE_REQUIRED")
-        await self.db.execute(
-            lambda c: (
-                c.execute("DELETE FROM preferences WHERE name=?", ("dispatch:" + scope,)).rowcount
-            )
-        )
+        async with self._query_slots:
+            if self._closed or self.db.storage_fault or not self.leases.network_allowed:
+                raise StateError("NETWORK_WORK_PAUSED")
+            try:
+                async with asyncio.timeout(self.config.limits["REQUEST_TIMEOUT_SECONDS"]):
+                    observation = await self.adapter.query(row)
+            except (ProviderFailure, TimeoutError, OSError, ValueError):
+                raise PublicOperationError("PROTECTION_VERIFICATION_FAILED") from None
+        if observation.remote_id != row["remote_id"] or observation.model != row["model"]:
+            raise PublicOperationError("PROTECTION_VERIFICATION_FAILED")
 
     async def _attention(self, task_id, reason, epoch=None):
         def save(c):
@@ -259,7 +256,9 @@ class Scheduler:
                         raise
                     except ProviderFailure as error:
                         if error.scope:
-                            await self.protect(error.scope)
+                            await self.protect(
+                                error.scope, failure=error, phase="upload", task_id=row["task_id"]
+                            )
                         else:
                             await self._attention(row["task_id"], error.code, row["epoch"])
                         return None
@@ -335,7 +334,9 @@ class Scheduler:
                     raise
                 except (ProviderFailure, TimeoutError, OSError, ValueError) as error:
                     if isinstance(error, ProviderFailure) and error.scope:
-                        await self.protect(error.scope)
+                        await self.protect(
+                            error.scope, failure=error, phase="submit", task_id=row["task_id"]
+                        )
                     await self._attention(row["task_id"], "SUBMISSION_UNKNOWN", state["epoch"])
                 results.append(row["task_id"])
             return results
@@ -468,7 +469,9 @@ class Scheduler:
                     )
                 )
                 if failure.scope:
-                    await self.protect(failure.scope)
+                    await self.protect(
+                        failure.scope, failure=failure, phase="query", task_id=task_id
+                    )
                 if not explicit:
                     remaining = max(0, budget["remaining_budget"] - int(failure.temporary))
                     failed = self.config.limits["QUERY_RETRIES"] - remaining

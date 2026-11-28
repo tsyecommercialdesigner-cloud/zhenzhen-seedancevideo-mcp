@@ -237,6 +237,7 @@ class UploadService:
         if claimed[0] == "cached":
             return claimed[1]
         result, failure, temporary, scope = None, None, False, None
+        http_status = None
         try:
             path = owned_path(self.config.root / "materials", mid + ".input")
             if str(path) != material["managed_path"]:
@@ -263,6 +264,7 @@ class UploadService:
             if isinstance(error, ProviderFailure) and error.scope:
                 failure = "UPLOAD_AUTH_OR_PERMISSION"
                 scope = error.scope
+                http_status = error.http_status
 
         # Cancellation deliberately leaves the durable intent and consumed budget.
         def finish(c):
@@ -334,5 +336,5 @@ class UploadService:
 
         value = await self.db.execute(finish)
         if scope:
-            raise ProviderFailure("UPLOAD_AUTH_OR_PERMISSION", scope=scope)
+            raise ProviderFailure("UPLOAD_AUTH_OR_PERMISSION", scope=scope, http_status=http_status)
         return value
