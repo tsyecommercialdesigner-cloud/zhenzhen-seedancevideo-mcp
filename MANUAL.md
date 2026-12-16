@@ -1,10 +1,10 @@
 # 成员安装与维护手册
 
-本文对应 `v0.1.0` 正式发布候选，**待发布**。安装及升级命令以目标标签为准，请等正式 Release 公开后再执行。
+[v0.1.0 正式版](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.0) 已于 2026-12-16 18:25:35（北京时间）发布。安装和升级前请核对标签提交 `7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16`。标签内手册保留发布前状态，发布结果见 [main 分支手册](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/blob/main/MANUAL.md)。
 
 ## 1. 环境准备与适用范围
 
-目标包版本为 `0.1.0`，预期标签为 `v0.1.0`。正式提交 SHA、发布时间、CI 与发布运行、资产及摘要均待确认。完整产物集合和部分模型仍待核实。协议探针历史偶发失败的根因尚未定位，Job 生命周期限制仍存在。
+包版本为 `0.1.0`，对应标签 `v0.1.0`。完整产物集合和部分模型仍待核实。协议探针历史偶发失败的根因尚未定位，Job 生命周期限制仍存在。
 
 仅 Windows；需要 Git、PowerShell 7、uv、可获得的 Python 3.12.14 和 GitHub/包源访问权限。锁定 MCP SDK 2.3.0；传输为本地 stdio，协议版本由客户端与 SDK 协商，具体版本以检查输出为准。uv 安装时按锁文件取得依赖；代理／包源问题应在安装阶段处理。MCP 的网络代理配置不会自动配置 uv。Codex Desktop、Claude Desktop和DeepSeek Harness Desktop已有工具发现/共享查询证据，Codex与DSH已有跨Host主视频交付证据；具体版本和范围见[验证记录](docs/verification-add-local-video-generation-service.md)，不代表任意Host兼容保证。
 
@@ -19,7 +19,7 @@
 ```powershell
 $ErrorActionPreference = 'Stop'
 $ProjectDir = 'D:\MCP\zhenzhen-seedancevideo-mcp'
-$ExpectedCommit = Read-Host '输入已发布 Release 中经核对的完整标签提交 SHA'
+$ExpectedCommit = '7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16'
 if ($ExpectedCommit -notmatch '^[0-9a-fA-F]{40}$') { throw '需要完整的 40 位提交 SHA。' }
 if (Test-Path -LiteralPath $ProjectDir) { throw '目标已存在，请按升级步骤处理。' }
 New-Item -ItemType Directory -Path 'D:\MCP' -Force | Out-Null
@@ -187,19 +187,19 @@ API Key 用于供应商；本地前后端 RPC 使用受当前用户目录权限�
 
 ### 升级与回滚
 
-**目标为 `v0.1.0`，正式升级验收待确认。** 旧的 `v0.1.0.dev4` 是预发布版，其标签不含维护工具和资格附件。请在正式 Release 公开后使用独立维护副本。相同版本、预发布目标或缺少可信证据都会在切换前停止。
+**已在隔离 Windows 环境验证从 `v0.1.0.dev4` 升级到 `v0.1.0` 并回滚。** 旧的 `v0.1.0.dev4` 是预发布版，其标签不含维护工具和资格附件。请使用正式版的独立维护副本。相同版本、预发布目标或缺少可信证据都会在切换前停止。
 
 **准备维护环境**
 
-1. 仅适用于 Windows 本地 Git 安装、独立项目虚拟环境、可核验的旧提交和兼容的数据库。起始版本按 `0.1.0.dev4` 的工具契约验证，当前只完成隔离演练。其他起点、解压目录、迁移及强制覆盖均不在本流程内。保留原目录，先请维护者核实兼容性。
-2. 从[官方仓库](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp)在安装目录和数据目录之外单独取得完整维护副本。维护固定提交 **待发布确认**。核对维护者公布的 40 位小写 SHA、官方 HTTPS origin、HEAD 和干净工作树，确认脚本及辅助模块均来自该提交。用 Windows 上的 PowerShell 7、Git、已登录且能读取该仓库 Release 和 Actions 的 GitHub CLI、uv 0.12.9，按维护副本的锁文件准备独立无开发依赖环境（Python 3.12.14、MCP SDK 2.3.0）。保留整个副本和锁定环境直到恢复验收结束。获取依赖需要包源或已准备好的缓存。
+1. 仅适用于 Windows 本地 Git 安装、独立项目虚拟环境、可核验的旧提交和兼容的数据库。起始版本按 `0.1.0.dev4` 的工具契约验证，已使用公开标签和真实 Release 资格记录完成隔离验收。其他起点、解压目录、迁移及强制覆盖均不在本流程内。保留原目录，先请维护者核实兼容性。
+2. 从[官方仓库](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp)在安装目录和数据目录之外单独取得完整维护副本。本次维护工具与目标版本均固定到 `7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16`。核对维护者公布的 40 位小写 SHA、官方 HTTPS origin、HEAD 和干净工作树，确认脚本及辅助模块均来自该提交。用 Windows 上的 PowerShell 7、Git、已登录且能读取该仓库 Release 和 Actions 的 GitHub CLI、uv 0.12.9，按维护副本的锁文件准备独立无开发依赖环境（Python 3.12.14、MCP SDK 2.3.0）。保留整个副本和锁定环境直到恢复验收结束。获取依赖需要包源或已准备好的缓存。
 3. 等待任务、下载和清理完成，处理待核对项。关闭所有相关 Host 及其自动重启功能，确认前后端均退出，暂停其他文件写入。使用 Host 同一 Windows 用户、启动环境和路径设置。核对安装根、实际工作区、任务库所在的 `state` 目录、当前输出及所有历史输出目录。输出须独立于安装目录。链接、路径重叠、配置来源不明或仍有占用时停止。另行保留工作区内手动交付的副本。
 4. 确保安装盘预留至少 512 MiB 及足够的构建空间，用户本地盘至少预留受保护数据两倍加 64 MiB，并留足数据库校验空间。备份位于 `%LOCALAPPDATA%\ZhenzhenMaintenance\<备份ID>`，含敏感配置、数据、权限记录和绑定当前用户的校验信息。仅本机保管，不转发。确认以下变量与实际值一致，非默认输出请修改。
 
 ```powershell
 $ProjectDir = 'D:\MCP\zhenzhen-seedancevideo-mcp'
 $MaintenanceDir = 'D:\MCP\seedance-maintenance'
-$MaintenanceCommit = Read-Host '经独立核对的官方维护工具完整 SHA'
+$MaintenanceCommit = '7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16'
 $StateDir = Join-Path $env:LOCALAPPDATA 'ZhenzhenSeedanceVideo\state'
 $OutputDir = Join-Path $env:LOCALAPPDATA 'ZhenzhenSeedanceVideo\outputs'
 ```
@@ -207,7 +207,7 @@ $OutputDir = Join-Path $env:LOCALAPPDATA 'ZhenzhenSeedanceVideo\outputs'
 **升级**　仅在有符合资格的正式版本后，使用该版本手册。独立从正式 Release 取得目标标签和完整提交，不从待检目录推导。确认已停机才传 `-HostsStopped`。
 
 ```powershell
-$ExpectedCommit = Read-Host '经核对的目标 Release 完整提交 SHA'
+$ExpectedCommit = '7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16'
 pwsh -NoProfile -File "$MaintenanceDir/scripts/upgrade.ps1" -ProjectDir $ProjectDir -Tag v0.1.0 -ExpectedCommit $ExpectedCommit -MaintenanceCommit $MaintenanceCommit -StateDir $StateDir -OutputDir $OutputDir -HostsStopped
 ```
 
@@ -258,7 +258,20 @@ pwsh -NoProfile -File "$MaintenanceDir/scripts/rollback.ps1" -ProjectDir $Projec
 
 ## 验收记录
 
-v0.1.0 的正式发布验证、公开标签安装、升级回滚和实际 Host 验收均待确认。维护入口的本地隔离演练见[四级 CI 验证记录](docs/verification-four-tier-ci.md)。以下为历史证据。
+v0.1.0 的[主分支检查](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49767738779)和[受控发布](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49771533147)均通过。Windows 发布验证独立运行 874 项测试，全部通过。源码包和 wheel 分别完成独立安装与协议检查，均返回 `protocol=2025-11-25 tools=26 resources=0 templates=0 prompts=0 local=ok`。
+
+公开后另从正式标签安装，使用独立维护副本验证升级和回滚。两次切换后，测试 `.env`、任务库、初始化标记和模拟产物的 SHA-256 均保持不变。本轮未接入实际 Host 或真实供应商。
+
+[正式版附件](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.0) 的大小和摘要如下。GitHub 自动生成的仓库快照不在此表内。
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| zhenzhen_seedancevideo_mcp-0.1.0.tar.gz | 355093 | 979ea7392820025c596b47edd99730f955150e1ef106ddb7cf40a521bc7c4421 |
+| zhenzhen_seedancevideo_mcp-0.1.0-py3-none-any.whl | 116524 | 2180b19d8e462b3da42db66d718375911d73e320395999ebecb9489fd71e089c |
+| SHA256SUMS.txt | 222 | 954ef41c98353f39e825f33d76320d419b3418824830274be49f0af6ea021f9f |
+| qualification.json | 1262 | 9fff360baf93cbc058e3b7e101ba6250f80ff2abde75cf096c1963178281691a |
+
+以下为历史证据。
 
 Windows Sandbox 安装、三款实际 Host 工具发现和 Codex／DSH 的一次真实跨 Host 主视频交付分别有证据；见[验证记录](docs/verification-add-local-video-generation-service.md)及[业务验收](docs/host-delivery-acceptance-plan.md)。同版本安装切换隔离演练不代表跨版本升级／回滚通过；历史[验收模板](docs/windows-host-acceptance.md)中的旧状态按记录时点阅读。
 
