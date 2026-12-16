@@ -4,9 +4,14 @@ import importlib.util
 import subprocess
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.component
+
 spec = importlib.util.spec_from_file_location(
     "ci_evidence", Path(__file__).resolve().parents[1] / "scripts" / "ci_evidence.py"
 )
+assert spec is not None and spec.loader is not None
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 input_fingerprint = module.input_fingerprint

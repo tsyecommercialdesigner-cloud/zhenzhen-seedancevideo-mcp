@@ -145,7 +145,7 @@ def local_links(root, names):
                 if child.type not in {"link_open", "image"}:
                     continue
                 target = child.attrGet("href") or child.attrGet("src") or ""
-                parsed = urlsplit(target)
+                parsed = urlsplit(str(target))
                 if parsed.scheme or parsed.netloc or not parsed.path:
                     continue
                 resolved = (file.parent / unquote(parsed.path)).resolve()
@@ -161,7 +161,9 @@ def gh_json(endpoint):
     return json.loads(raw)
 
 
-def release_source_reachable(release_commit, target="HEAD", main="refs/remotes/origin/main"):
+def release_source_reachable(
+    release_commit, target="HEAD", main="refs/remotes/origin/main", *, verified_dev=None
+):
     """Accept a published main merge when its release-source parent is in the target."""
 
     def ancestor(left, right):
@@ -179,7 +181,35 @@ def release_source_reachable(release_commit, target="HEAD", main="refs/remotes/o
     if ancestor(release_commit, target):
         return True
     parents = git("rev-list", "--parents", "-n", "1", release_commit).split()
-    return len(parents) == 3 and ancestor(parents[2], target)
+    return len(parents) == 3 and parents[2] == verified_dev and ancestor(parents[2], target)
+
+
+def release_identity(base, target, *, lookup_dev=None):
+    """Return None for ordinary edits, False for unverified published facts."""
+    try:
+        patch = git("diff", "--unified=0", "--no-ext-diff", base, target, "--", "MANUAL.md")
+        changes = [
+            line[1:]
+            for line in patch.splitlines()
+            if line.startswith(("+", "-")) and not line.startswith(("+++", "---"))
+        ]
+        if not any(
+            re.search(r"已发布|发布事实|验收记录|/releases/|[0-9a-f]{40}", line) for line in changes
+        ):
+            return None
+        version = tomllib.loads(git("show", target + ":pyproject.toml"))["project"]["version"]
+        if not re.fullmatch(r"[0-9A-Za-z.]+", version):
+            return False
+        commit = git("rev-parse", "--verify", f"refs/tags/v{version}^{{commit}}").strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return False
+        if release_source_reachable(commit, target):
+            return True
+        if lookup_dev is None:
+            return False
+        return release_source_reachable(commit, target, verified_dev=lookup_dev(commit))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return False
 
 
 def verify_release(repository, root, base, head):

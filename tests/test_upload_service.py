@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import math
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,9 +15,11 @@ from zhenzhen_seedance_video.config import load_configuration
 from zhenzhen_seedance_video.provider import ProviderFailure
 from zhenzhen_seedance_video.scheduler import Scheduler
 from zhenzhen_seedance_video.storage import Database
-from zhenzhen_seedance_video.task_state import _change, _load
-from zhenzhen_seedance_video.upload_service import UploadService
+from zhenzhen_seedance_video.task_state import StateError, _change, _load
+from zhenzhen_seedance_video.upload_service import UploadService, at, stamp
 from zhenzhen_seedance_video.uploads import UploadedReference
+
+pytestmark = pytest.mark.component
 
 
 class Sender:
@@ -25,7 +28,7 @@ class Sender:
         self.fail = False
         self.expiry = 20
         self.started = asyncio.Event()
-        self.block = None
+        self.block: asyncio.Event | None = None
         self.stream = None
 
     async def __call__(self, network, stream, **kwargs):
@@ -237,6 +240,37 @@ async def test_duplicate_prepare_single_upload_and_cached_reference(setup):
     task = await row(engine, tid)
     a, b = await asyncio.gather(uploads.prepare(task), uploads.prepare(task))
     assert a == b and sender.calls == 1
+
+
+@pytest.mark.parametrize("phase", ["dispatch", "cached", "backoff"])
+async def test_same_microsecond_is_not_clock_rollback(setup, phase):
+    engine, _, uploads, sender, adapter, tid, clock, _ = setup
+    clock.utc = math.nextafter(clock.utc + 0.000001, -math.inf)
+    recorded = at(stamp(clock.utc))
+    assert recorded is not None
+    assert clock.utc < recorded and stamp(clock.utc) == stamp(recorded)
+    if phase == "backoff":
+        sender.fail = True
+        assert await engine.dispatch() == []
+        assert not await uploads.eligible(await row(engine, tid))
+        assert not (await engine.state.get(tid))["attention"]
+        assert sender.calls == 1 and not adapter.posts
+        return
+    if phase == "cached":
+        task = await row(engine, tid)
+        prepared = await uploads.prepare(task)
+        assert prepared and await uploads.prepare(task) == prepared
+    assert await engine.dispatch() == [tid]
+    assert sender.calls == len(adapter.posts) == 1
+
+
+async def test_one_microsecond_rollback_still_fails_guard(setup):
+    engine, _, uploads, _, adapter, tid, clock, _ = setup
+    await uploads.prepare(await row(engine, tid))
+    clock.utc -= 0.000001
+    with pytest.raises(StateError, match="UPLOAD_CLOCK_ROLLBACK"):
+        await engine.db.execute(lambda c: uploads.guard(c, tid), write=False)
+    assert not adapter.posts
 
 
 async def test_clock_rollback_does_not_extend_reuse(setup):

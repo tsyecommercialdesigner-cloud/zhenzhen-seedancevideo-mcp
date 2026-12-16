@@ -1,6 +1,7 @@
 import asyncio
 from dataclasses import replace
 from types import SimpleNamespace
+from typing import Literal
 
 import pytest
 
@@ -12,6 +13,8 @@ from zhenzhen_seedance_video.scheduler import Scheduler
 from zhenzhen_seedance_video.storage import Database
 from zhenzhen_seedance_video.task_state import StateError
 
+pytestmark = pytest.mark.component
+
 
 class SyntheticAdapter:
     capabilities = Capabilities()
@@ -21,7 +24,7 @@ class SyntheticAdapter:
         self.queries = []
         self.query_failure = False
         self.submit_failure = False
-        self.status = "in_progress"
+        self.status: Literal["queued", "in_progress", "completed", "failed"] = "in_progress"
 
     async def prepare(self, row):
         return {"synthetic": True}

@@ -2,6 +2,8 @@ import pytest
 
 from zhenzhen_seedance_video.storage import Database, StorageError
 
+pytestmark = pytest.mark.component
+
 
 @pytest.fixture
 async def database(tmp_path):

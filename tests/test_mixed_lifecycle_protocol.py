@@ -11,6 +11,8 @@ from test_tools import call, protocol
 from test_windows_integration import backend as backend
 from test_windows_integration import until
 
+pytestmark = pytest.mark.release_only
+
 
 async def submit_mixed(session, tmp_path):
     content = []

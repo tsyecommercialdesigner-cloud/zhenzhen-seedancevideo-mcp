@@ -12,6 +12,8 @@ from zhenzhen_seedance_video.network import NetworkError, NetworkPolicy, origin
 from zhenzhen_seedance_video.provider import ProviderFailure
 from zhenzhen_seedance_video.uploads import UploadError, decode_upload, upload_once
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.fixture
 def response():

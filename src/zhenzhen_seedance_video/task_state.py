@@ -1,11 +1,27 @@
 """Transactional orthogonal task facts and version/epoch control."""
 
 import json
+import sqlite3
 import uuid
 
 from .cleanup_rules import enqueue_cleanup
 from .protections import blocked
-from .storage import Database
+from .query_diagnostics import CONFLICTS, latest_query_issue, reference_for, store_query_issue
+from .storage import Database, StorageError
+
+QUERY_ATTENTION = {
+    "QUERY_RETRIES_EXHAUSTED",
+    "TRACKING_TIMEOUT",
+    "SUBMISSION_UNKNOWN",
+    "QUERY_REQUEST_TIMEOUT",
+    "QUERY_RESPONSE_INVALID",
+    "PROVIDER_AUTH_OR_PERMISSION",
+    "PROVIDER_RESPONSE_REJECTED",
+    "PROVIDER_TEMPORARY",
+    "CONNECTION_IDENTITY_UNVERIFIED",
+    "CLOCK_ROLLBACK_REQUIRES_REVIEW",
+}
+
 
 TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 REMOTE_STATES = {
@@ -75,6 +91,27 @@ def _change(connection, row, updates, *, kind, now, force=False):
 class TaskState:
     def __init__(self, database: Database):
         self.database = database
+        self.diagnostics = None
+
+    async def query_error(self, task_id, *, epoch, now, code, details, attention):
+        def save(c):
+            row = _load(c, task_id)
+            if row["epoch"] != epoch:
+                return _public(row)
+            previous = latest_query_issue(c, task_id)
+            current = reference_for(self.diagnostics, previous, task_id, code, details)
+            updates = {}
+            if attention and row["auto_mode"] != "abandoned":
+                reasons = set(json.loads(row["attention"])) | {attention}
+                updates.update(auto_mode="needs_attention", attention=json.dumps(sorted(reasons)))
+            result = _change(
+                c, row, updates, kind="query_error", now=now, force=current != previous
+            )
+            if current != previous:
+                store_query_issue(c, row, current, now)
+            return result
+
+        return await self.database.execute(save)
 
     async def get(self, task_id):
         return await self.database.execute(lambda c: _public(_load(c, task_id)), write=False)
@@ -212,7 +249,9 @@ class TaskState:
 
         return await self.database.execute(transaction)
 
-    async def observe(self, task_id, observation, *, operation_epoch, now):
+    async def observe(
+        self, task_id, observation, *, operation_epoch, now, query_binding=None, explicit=False
+    ):
         """Only already-correlated parser observations enter this internal method.
 
         Explicit refresh/resume authorization remains the scheduler's job. An
@@ -221,6 +260,10 @@ class TaskState:
 
         def transaction(c):
             row = _load(c, task_id)
+            if query_binding is not None and (
+                query_binding != row["connection_binding"] or not row["remote_id"]
+            ):
+                raise StateError("QUERY_IDENTITY_UNAVAILABLE")
             if observation.model != row["model"] or (
                 row["remote_id"] is not None and row["remote_id"] != observation.remote_id
             ):
@@ -233,9 +276,51 @@ class TaskState:
                 "AND terminal_conflict=0 ORDER BY rowid DESC LIMIT 1",
                 (task_id,),
             ).fetchone()
-            progress_changed = (
-                previous is not None
-                and json.loads(previous[0]).get("progress") != observation.progress
+            prior = json.loads(previous[0]) if previous else {}
+            prior_issue = latest_query_issue(c, task_id)
+            issue = {}
+            if prior_issue.get("code") in CONFLICTS:
+                issue = prior_issue
+            facts = {
+                "progress": observation.progress,
+                "url": observation.video_url,
+                "error_code": observation.error_code,
+                "provider_status": observation.provider_status,
+                "last_frame_url": observation.last_frame_url,
+                "draft_task_id": observation.draft_task_id,
+            }
+            if remote == "failed" and not conflict:
+                if observation.provider_code == "1501":
+                    facts["provider_code"] = "1501"
+                if (
+                    row["remote_state"] == "failed"
+                    and prior.get("error_code") == "PROVIDER_INPUT_IMAGE_REJECTED"
+                ):
+                    facts.update(
+                        error_code=prior["error_code"], provider_code=prior.get("provider_code")
+                    )
+                charge = observation.charge
+                if observation.charge_issue:
+                    facts["charge_issue"] = observation.charge_issue
+                elif prior.get("charge_issue") and (
+                    charge is None or charge.amount is None or charge.currency is None
+                ):
+                    facts["charge_issue"] = prior["charge_issue"]
+                failure_code = facts["error_code"]
+                if failure_code not in ("PROVIDER_INPUT_IMAGE_REJECTED", "video_generation_failed"):
+                    failure_code = "REMOTE_TASK_FAILED"
+                facts["failure_diagnostic"] = reference_for(
+                    self.diagnostics, prior.get("failure_diagnostic"), task_id, failure_code
+                )
+            changed = previous is not None and any(
+                prior.get(k) != facts.get(k)
+                for k in (
+                    "progress",
+                    "error_code",
+                    "provider_code",
+                    "charge_issue",
+                    "provider_status",
+                )
             )
             c.execute(
                 """INSERT INTO remote_observations(observation_id,task_id,epoch,remote_id,
@@ -249,29 +334,32 @@ class TaskState:
                     observation.status,
                     now,
                     "compatibility-parser",
-                    json.dumps(
-                        {
-                            "progress": observation.progress,
-                            "url": observation.video_url,
-                            "error_code": observation.error_code,
-                            "provider_status": observation.provider_status,
-                            "last_frame_url": observation.last_frame_url,
-                            "draft_task_id": observation.draft_task_id,
-                        }
-                    ),
+                    json.dumps(facts),
                     int(conflict or regression),
                 ),
             )
-            c.execute("UPDATE tasks SET last_observed_at=? WHERE task_id=?", (now, task_id))
+            if not conflict and not regression:
+                c.execute("UPDATE tasks SET last_observed_at=? WHERE task_id=?", (now, task_id))
             updates = {"remote_id": observation.remote_id}
             if conflict or regression:
                 reason = "REMOTE_TERMINAL_CONFLICT" if conflict else "REMOTE_STATE_REGRESSION"
+                field = (
+                    "data.status"
+                    if observation.provider_status
+                    in ("NOT_START", "IN_PROGRESS", "SUCCESS", "FAILURE")
+                    else "status"
+                )
+                issue = reference_for(
+                    self.diagnostics, prior_issue, task_id, reason, {"field": field}
+                )
                 reasons = set(json.loads(row["attention"])) | {reason}
                 updates["attention"] = json.dumps(sorted(reasons))
                 if row["auto_mode"] != "abandoned":
                     updates["auto_mode"] = "needs_attention"
             else:
                 updates["remote_state"] = remote
+                if observation.charge_issue and row["charge_state"] != "confirmed":
+                    updates["charge_state"] = "invalid"
                 if remote in TERMINAL:
                     updates["generation_slot_held"] = 0
                 current = operation_epoch == row["epoch"] and row["auto_mode"] == "active"
@@ -289,21 +377,53 @@ class TaskState:
                             auto_mode="needs_attention",
                             attention=json.dumps([observation.attention]),
                         )
-                elif current and remote == "failed":
-                    updates.update(stage="settled", cleanup_state="pending")
+                elif remote == "failed" and (
+                    current or (explicit and operation_epoch == row["epoch"])
+                ):
+                    reasons = set(json.loads(row["attention"])) - QUERY_ATTENTION
+                    updates.update(
+                        stage="settled",
+                        attention=json.dumps(sorted(reasons)),
+                    )
+                    if row["auto_mode"] != "abandoned" and (
+                        row["stage"] != "settled" or not reasons
+                    ):
+                        updates["auto_mode"] = "needs_attention" if reasons else "active"
+                    if (
+                        row["cleanup_state"] == "none"
+                        and c.execute(
+                            "SELECT 1 FROM material_copies WHERE task_id=? AND state!='cleaned'",
+                            (task_id,),
+                        ).fetchone()
+                    ):
+                        updates["cleanup_state"] = "pending"
             _change(
                 c,
                 row,
                 updates,
                 kind="remote_observation",
                 now=now,
-                force=progress_changed and not conflict and not regression,
+                force=(changed and not conflict and not regression) or prior_issue != issue,
             )
+            if prior_issue != issue:
+                store_query_issue(c, row, issue, now)
 
             if observation.charge is not None and not conflict and not regression:
                 from .charges import record_charge_transaction
 
                 record_charge_transaction(c, task_id, observation.charge, now=now)
-            return _public(_load(c, task_id))
+            result = _public(_load(c, task_id))
+            if query_binding is not None:
+                result["query_succeeded"] = not conflict and not regression
+            return result
 
-        return await self.database.execute(transaction)
+        def persist(c):
+            try:
+                return transaction(c)
+            except sqlite3.IntegrityError as error:
+                # A rejected terminal fact cannot be handled as a user input conflict.
+                if observation.status == "failed":
+                    raise StorageError("STORAGE_FAULT") from error
+                raise
+
+        return await self.database.execute(persist)

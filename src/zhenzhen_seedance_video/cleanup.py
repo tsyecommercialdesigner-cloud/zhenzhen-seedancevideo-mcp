@@ -7,6 +7,7 @@ import json
 import time
 from ctypes import wintypes
 from datetime import UTC, datetime
+from typing import cast
 
 import pywintypes
 import win32con
@@ -45,17 +46,17 @@ def delete_copy(root, material):
                 return
             raise RuntimeError("CLEANUP_FILE_BUSY_OR_DENIED") from None
         try:
-            attributes = win32file.GetFileInformationByHandle(handle)[0]
+            attributes = win32file.GetFileInformationByHandle(int(handle))[0]
             if attributes & (
                 win32con.FILE_ATTRIBUTE_REPARSE_POINT | win32con.FILE_ATTRIBUTE_DIRECTORY
             ):
                 raise RuntimeError("CLEANUP_UNSAFE_FILE")
             digest, size = hashlib.sha256(), 0
             while True:
-                _, chunk = win32file.ReadFile(handle, 1024 * 1024)
+                _, chunk = win32file.ReadFile(int(handle), 1024 * 1024)
                 if not chunk:
                     break
-                digest.update(chunk)
+                digest.update(cast(bytes, chunk))  # ReadFile returns binary data on Python 3.
                 size += len(chunk)
             if digest.hexdigest() != material["sha256"] or size != material["size_bytes"]:
                 raise RuntimeError("CLEANUP_CONTENT_CHANGED")

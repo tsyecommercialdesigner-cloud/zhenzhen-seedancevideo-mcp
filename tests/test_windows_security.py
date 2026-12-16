@@ -7,6 +7,8 @@ from zhenzhen_seedance_video.windows_security import (
     current_user_sid,
 )
 
+pytestmark = pytest.mark.component
+
 
 def test_bindings_survive_restart_without_plaintext(tmp_path):
     key = "synthetic-secret-do-not-log"

@@ -12,6 +12,8 @@ from test_tools import call, emergency_args, protocol, submit
 from zhenzhen_seedance_video.config import load_configuration
 from zhenzhen_seedance_video.storage import Database
 
+pytestmark = pytest.mark.integration
+
 WORKER = Path(__file__).with_name("synthetic_backend.py")
 
 
@@ -114,6 +116,7 @@ async def test_two_frontends_dedup_copy_conflict_and_forced_frontend_exit(
             text=True,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
+        assert front.stdin is not None and front.stdout is not None
         try:
             front.stdin.write(
                 json.dumps(
@@ -155,11 +158,13 @@ async def test_two_frontends_dedup_copy_conflict_and_forced_frontend_exit(
         assert (await call(b, "get_service_status"))["pid"] == status["pid"]
         http.responses.append((200, {}, video()))
         (control / "complete").touch()
+        row = None
         for _ in range(30):
             row = await call(b, "get_task", task_id=identifier)
             if row["delivery"] == "ready":
                 break
             await asyncio.sleep(0.1)
+        assert row is not None
         assert row["delivery"] == "ready"
         artifact = (await call(b, "list_artifacts", task_id=identifier))["items"][0]
         copied = await call(
@@ -206,11 +211,13 @@ async def test_real_backend_crash_restart_by_phase(backend, phase):
             if phase != "download_after_publish":
                 http.responses.append((200, {}, video()))
             (control / "complete").touch()
+            row = None
             for _ in range(50):
                 row = await call(session, "get_task", task_id=found["task_id"])
                 if row["delivery"] == "ready":
                     break
                 await asyncio.sleep(0.1)
+            assert row is not None
             assert row["delivery"] == "ready"
         assert len((control / "posts.jsonl").read_text().splitlines()) == 1
 
@@ -292,10 +299,12 @@ async def test_storage_fault_protects_then_reconciles_in_child(backend):
         http.responses.append((200, {}, video()))
         (control / "complete").touch()
         (control / "repair").touch()
+        row = None
         for _ in range(40):
             row = await call(b, "get_task", task_id=first["task_id"])
             if row["delivery"] == "ready":
                 break
             await asyncio.sleep(0.1)
+        assert row is not None
         assert row["delivery"] == "ready"
         assert not (await call(b, "get_service_status"))["storage_fault"]

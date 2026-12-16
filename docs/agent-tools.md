@@ -101,3 +101,11 @@ uv run --frozen pytest tests/test_tools.py -q
 
 
 主视频协议复验：独立stdio客户端的提交、等待、主视频下载／复制，以及最后客户端退出、发布前后崩溃和下载待处理恢复，见[端到端验证说明](main-video-protocol-validation.md)。此为合成供应商、多进程协议证据；实际Host和供应商仍未验收。
+
+## 历史查询异常的单次核对（本地候选）
+
+`list_tasks({"attention_reason":"QUERY_RESPONSE_INVALID"})` 只查本地，`refresh_task({"task_id":"本地任务ID"})` 使用原授权、绑定和远端 ID 单次查询。生成成功可能启动下载，终态释放占位后其他已授权任务可能开始计费。未核实结果不得重新提交。待处理任务仍在生成时，按最新版本显式恢复跟踪。
+
+刷新附加 query_succeeded。详情、列表、等待、找回和刷新共用快照。查询成功且 raw_status=FAILURE、normalized_status=failed、remote_state=failed 时，查看 remote_error_code 和 failure_diagnostic。PROVIDER_INPUT_IMAGE_REJECTED 对应核实过的 provider_code 字符串 1501，检查图片，换图需明确新建请求。未知原因显示 REMOTE_TASK_FAILED，扁平 video_generation_failed 仍保留。原任务不会自动重试。charge_issue 与业务失败分开，实扣零不证明退款到账。
+
+查询无法采纳时查看 query_diagnostic.details 的 reason、field（能定位时），current_status_verified=false。progress_is_last_known 表示进度对应 last_observed_at。终态冲突保留原事实。用 `get_diagnostic({"diagnostic_id":"返回的诊断ID"})` 反查，轮转后仍可读任务摘要。回滚限制见[手册](../MANUAL.md)。

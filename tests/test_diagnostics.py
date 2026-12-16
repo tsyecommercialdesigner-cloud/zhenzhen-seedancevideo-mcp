@@ -2,6 +2,8 @@ import asyncio
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from zhenzhen_seedance_video.diagnostics import Diagnostics, safe_record
 from zhenzhen_seedance_video.error_codes import (
     PUBLIC_ERROR_CODES,
@@ -13,6 +15,8 @@ from zhenzhen_seedance_video.provider import ProviderFailure, classify_http
 from zhenzhen_seedance_video.storage import StorageError
 from zhenzhen_seedance_video.task_state import StateError
 from zhenzhen_seedance_video.tools import Tools
+
+pytestmark = pytest.mark.unit
 
 
 def test_dynamic_public_codes_have_matching_safe_diagnostics():
@@ -82,28 +86,31 @@ def test_trusted_error_identity_and_diagnostic_roundtrip(tmp_path):
     facade.db = SimpleNamespace(storage_fault=False)
     facade.diagnostics = Diagnostics(tmp_path / "logs")
 
-    async def get_task(**kwargs):
+    async def unknown(**kwargs):
         raise RuntimeError("TASK_NOT_FOUND")
 
-    result = asyncio.run(facade._handler(get_task)({}))
+    unknown.__name__ = "get_task"
+    result = asyncio.run(facade._handler(unknown)({}))
     assert result["error"] == result["diagnostic"]["code"] == "INTERNAL_ERROR"
 
     class ForgedError(Exception):
         code = "TASK_NOT_FOUND"
 
-    async def get_task(**kwargs):
+    async def forged(**kwargs):
         raise ForgedError("private")
 
-    result = asyncio.run(facade._handler(get_task)({}))
+    forged.__name__ = "get_task"
+    result = asyncio.run(facade._handler(forged)({}))
     assert result["error"] == result["diagnostic"]["code"] == "INTERNAL_ERROR"
 
     class ForgedStateError(StateError):
         pass
 
-    async def get_task(**kwargs):
+    async def forged_state(**kwargs):
         raise ForgedStateError("TASK_NOT_FOUND", {"secret": "SYNTHETIC_PRIVATE"})
 
-    result = asyncio.run(facade._handler(get_task)({}))
+    forged_state.__name__ = "get_task"
+    result = asyncio.run(facade._handler(forged_state)({}))
     assert result["error"] == result["diagnostic"]["code"] == "INTERNAL_ERROR"
     assert "SYNTHETIC_PRIVATE" not in json.dumps(result)
 
@@ -129,10 +136,11 @@ def test_broken_unknown_exception_never_inspects_its_attributes():
         def __str__(self):
             raise RuntimeError("private-string")
 
-    async def get_task(**kwargs):
+    async def broken(**kwargs):
         raise Broken()
 
-    response = asyncio.run(facade._handler(get_task)({}))
+    broken.__name__ = "get_task"
+    response = asyncio.run(facade._handler(broken)({}))
     assert response["error"] == response["diagnostic"]["code"] == "INTERNAL_ERROR"
     assert "private" not in json.dumps(response)
 
@@ -241,6 +249,7 @@ def test_redaction_before_limits_and_unknown_error():
 def test_rotation_and_restart_query_are_bounded(tmp_path):
     store = Diagnostics(tmp_path / "logs", max_bytes=1200, backups=2)
     first = store.record("QUERY_FAILED", "query")
+    last = first
     for _ in range(30):
         last = store.record("QUERY_FAILED", "query")
     store.close()
@@ -296,6 +305,7 @@ def test_legacy_unknown_code_falls_back_safely(tmp_path):
     (tmp_path / "logs/events.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
     reopened = Diagnostics(tmp_path / "logs")
     restored = reopened.get(record["diagnostic_id"])
+    assert restored is not None
     assert restored["code"] == "INTERNAL_ERROR"
     assert "private" not in json.dumps(restored)
     reopened.close()

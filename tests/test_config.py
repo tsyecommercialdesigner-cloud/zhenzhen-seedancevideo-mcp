@@ -11,6 +11,8 @@ from zhenzhen_seedance_video.config import (
     load_configuration,
 )
 
+pytestmark = pytest.mark.component
+
 RESOLVE_INSTALLATION = config_module.installation_root
 READ_USER_ENVIRONMENT = config_module._read_user_environment
 
@@ -64,7 +66,10 @@ def test_snapshot_does_not_change_with_environment(env):
     assert cfg.api_key == "synthetic-key"
     assert cfg.limits["GENERATION_CONCURRENCY"] == 3
     with pytest.raises(TypeError):
-        cfg.limits["GENERATION_CONCURRENCY"] = 7
+        # Deliberately attempt a write as an untyped caller would.
+        from typing import cast
+
+        cast(dict[str, int | None], cfg.limits)["GENERATION_CONCURRENCY"] = 7
     assert "synthetic-key" not in repr(cfg)
 
 

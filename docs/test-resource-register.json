@@ -1,5 +1,37 @@
 [
   {
+    "path": ".cache/four-tier-ci",
+    "purpose": "isolated test runs, caches, synthetic Git repositories, build and install checks",
+    "version": "0.1.0.dev4 workspace",
+    "task": "adopt-four-tier-ci",
+    "owner": "Agent",
+    "created": "2026-12-16",
+    "status": "cleaned",
+    "verified": "2026-12-16 Windows, 381 fixture links removed, isolated installs and caches absent, original worktree and managed .venv retained",
+    "release_condition": "record results and verify process exit",
+    "cleanup": "verify resolved task paths, unlink test links, remove dedicated root and rescan"
+  },
+  {
+    "path": ".cache/failure-replay",
+    "purpose": "offline response replay, isolated pytest state, upgrade and rollback installations, build outputs",
+    "version": "v0.1.0.dev4 / local candidate",
+    "task": "fix-provider-failure-response-handling",
+    "owner": "Agent",
+    "status": "removed after 6.1 and 6.2; regression data, isolated state, caches and builds absent; no matching process or extra worktree",
+    "release_condition": "record results and verify test clients and backend have exited",
+    "cleanup": "remove only this verified directory after checking for links, then rescan"
+  },
+  {
+    "path": ".cache/dev3-dev4-upgrade",
+    "purpose": "isolated Git tag upgrade and rollback with local MCP, shared fixture state and offline dependency installs",
+    "version": "v0.1.0.dev3 to v0.1.0.dev4 and rollback",
+    "task": "cross-version install and data preservation verification",
+    "owner": "Agent",
+    "status": "removed; dedicated directory absent and no matching process",
+    "release_condition": "record results and confirm isolated backend and probe processes exit",
+    "cleanup": "verified dedicated path, absence of reparse points and exited test processes; removed clone, environment, state, fixtures and scripts, then rescanned"
+  },
+  {
     "path": ".cache/release-dev4-local",
     "purpose": "offline candidate package and local protocol checks",
     "version": "v0.1.0.dev4 candidate",
@@ -1177,5 +1209,35 @@
     "status": "removed; dedicated root absent and no matching test backend alive",
     "release_condition": "verification recorded on 2026-11-16",
     "cleanup": "verified and unlinked 31 in-root test links, removed exact root, rescanned"
+  },
+  {
+    "path": ".cache/maintenance",
+    "purpose": "isolated Git installs, simulated release, tests and build",
+    "version": "workspace after v0.1.0.dev4",
+    "task": "adopt-four-tier-ci 9",
+    "owner": "Agent",
+    "status": "removed; root absent, no active test processes, only original worktree",
+    "release_condition": "local tests recorded",
+    "cleanup": "checked 228 internal pytest symlinks, removed links then private root, verified absent 2026-12-16"
+  },
+  {
+    "path": ".cache/v010-candidate",
+    "purpose": "candidate version, manual, checks and local build",
+    "version": "0.1.0 candidate",
+    "task": "adopt-four-tier-ci integration",
+    "owner": "Agent",
+    "status": "removed after local verification",
+    "release_condition": "local candidate checks recorded",
+    "cleanup": "verified 101 internal pytest links before removal, no matching active process, temporary root absent"
+  },
+  {
+    "path": ".cache/ci-link",
+    "purpose": "Git index symlink fixture reproduction",
+    "version": "0.1.0 candidate",
+    "task": "adopt-four-tier-ci 2.2",
+    "owner": "Agent",
+    "status": "removed, no active process, verified absent",
+    "release_condition": "fixture verified",
+    "cleanup": "verified and removed 37 internal pytest links and temporary root"
   }
 ]

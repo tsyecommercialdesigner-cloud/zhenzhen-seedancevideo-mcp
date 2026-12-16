@@ -1,6 +1,10 @@
 from pathlib import Path
 
+import pytest
+
 from zhenzhen_seedance_video.config import INT_DEFAULTS, load_configuration
+
+pytestmark = [pytest.mark.contract, pytest.mark.documentation]
 
 DOCS = Path(__file__).parents[1] / "docs"
 

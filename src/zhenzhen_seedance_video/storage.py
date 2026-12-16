@@ -7,6 +7,7 @@ import queue
 import sqlite3
 import threading
 from pathlib import Path
+from typing import Literal
 
 from .windows_security import protect_directory, reject_reparse_path
 
@@ -318,7 +319,7 @@ class Database:
         finally:
             connection.close()
 
-    async def execute(self, function, *, write=True):
+    async def execute(self, function, *, write: bool | Literal["reconcile"] = True):
         future = concurrent.futures.Future()
         with self._submit_lock:
             if self._closed:

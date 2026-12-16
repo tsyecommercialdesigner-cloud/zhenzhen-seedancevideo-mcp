@@ -3,6 +3,8 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
+from typing import cast
 
 import pytest
 import win32api
@@ -17,6 +19,9 @@ from zhenzhen_seedance_video.ownership import OwnershipError, ProcessIdentity, c
 from zhenzhen_seedance_video.rpc import read_frame, write_frame
 from zhenzhen_seedance_video.runtime import connect_or_start
 from zhenzhen_seedance_video.storage import Database
+from zhenzhen_seedance_video.windows_security import close_owned_handle
+
+pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
@@ -225,6 +230,7 @@ asyncio.run(main())
     b = None
     record = None
     try:
+        assert process.stdout is not None and process.stderr is not None
         line = await asyncio.wait_for(asyncio.to_thread(process.stdout.readline), 15)
         assert line, process.stderr.read()
         result = json.loads(line)
@@ -235,12 +241,14 @@ asyncio.run(main())
             b = await connect_or_start(startup_timeout=10)
             record = json.loads((runtime_environment / "discovery.json").read_text())
             handle = win32api.OpenProcess(win32con.PROCESS_QUERY_INFORMATION, False, result["pid"])
-            host_job = win32job.OpenJobObject(win32job.JOB_OBJECT_QUERY, False, result["job_name"])
+            # pywin32 returns a job handle although the stub declares None.
+            open_job = cast(Callable[[int, bool, str], int], win32job.OpenJobObject)
+            host_job = open_job(win32job.JOB_OBJECT_QUERY, False, result["job_name"])
             try:
                 assert not win32job.IsProcessInJob(handle, host_job)
             finally:
-                host_job.Close()
-                handle.Close()
+                close_owned_handle(host_job)
+                close_owned_handle(handle)
             await asyncio.to_thread(process.communicate, "\n", timeout=10)
             assert (await b.call("get_service_status"))["pid"] == result["pid"]
     finally:

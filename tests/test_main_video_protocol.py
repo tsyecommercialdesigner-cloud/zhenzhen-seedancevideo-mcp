@@ -11,6 +11,8 @@ from test_tools import call, protocol, submit
 from test_windows_integration import backend as backend
 from test_windows_integration import until
 
+pytestmark = pytest.mark.integration
+
 WORKER = Path(__file__).with_name("main_video_backend.py")
 
 

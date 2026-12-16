@@ -340,3 +340,12 @@ PR #14 的 Windows 完整检查成功；PR #15 验证并复用该运行，另行
 - 离线向隔离任务库登记一个合成 MP4 结构夹具；升级及回滚后 `list_artifacts` 和 `verify_artifact` 均识别同一登记及摘要。SQLite `integrity_check=ok`、schema 1，任务与产物登记的关键字段保持一致；安装目录内产物、安装目录外合成文件的 SHA-256，及占位 `.env` 内容摘要和完整 `icacls` 输出均保持一致。
 - 此次只覆盖显式 local、单条未提交的合成任务、人工登记的产物和当前 schema；不代表真实可播放视频、真实用户任务库、供应商任务恢复或其他版本／schema 迁移均已验证。客户端采用独立用户数据目录、占位密钥及外部网络拦截；探针使用独立 local 状态。本轮未调用供应商或修改实际 Host 配置。协议探针历史偶发 `ExceptionGroup` 仍未定位，供应商完整产物集合继续待核实。
 - 测试退出码为 0；核对无匹配测试进程和重解析点后，删除专用隔离安装、状态、产物和测试脚本，复扫确认目录不存在；资源清单已更新。
+
+## 2026-11-28 dev3 至 dev4 Git 标签升级与回滚隔离验证
+
+- 在 Windows 本机从 GitHub 单标签克隆 `v0.1.0.dev3`（`66a9c1075a1253361c2fb532f7dfc91f3c4a852e`），执行 `git fetch origin tag v0.1.0.dev4`，核对取得的标签指向 `9f2d0f2f86896b0c439c4646adeea090fdf2996a`。用 `git switch --detach --no-overwrite-ignore` 在原隔离安装目录切换到目标标签，再切回记录的 dev3 提交。两个标签的 SHA 与 GitHub refs 一致，每个阶段的跟踪文件和普通未跟踪文件检查均为空。
+- 三阶段以 uv 0.12.9 运行 `uv --offline --directory <隔离安装> sync --frozen --no-dev`，Python 均为 3.12.14，30 个非项目依赖的名称和版本清单一致。入口版本依次为 `0.1.0.dev3`、`0.1.0.dev4`、`0.1.0.dev3`。依赖安装使用已有 uv 缓存。
+- 每阶段运行发布包自带的 `python -m zhenzhen_seedance_video.protocol_probe`，均报告 `protocol=2025-11-25`、`local=ok`，工具数量依次为 23、26、23。使用独立 MCP SDK stdio 客户端核对 dev4 保留原有工具，并发现 `list_api_protections`、`clear_api_protection` 和 `emergency_clear_api_protections`。保护列表和默认应急预览调用成功，常规解除仅检查 Schema。回滚后新增工具退出清单。
+- 三个阶段使用同一份隔离状态和占位 `.env`。通过原请求标识找回同一条未提交合成任务，状态、远端 ID 和占位等工具字段保持一致。SQLite `integrity_check` 均为 `ok`，`user_version` 均为 1。安装目录内外各登记一份合成 MP4 结构夹具，三阶段 `list_artifacts`、`verify_artifact` 所返回的路径、状态与摘要均一致，原文件 SHA-256 保持不变。`.env` 的 SHA-256 及完整 `icacls` 输出保持一致。
+- 演练脚本退出 0。每次切换前均核对上一阶段的隔离后端已退出，实际业务客户端显式 local 并限制到回环网络。未调用真实供应商，未修改实际 Host 配置。验收范围为这两个版本和单条 local 合成任务，不包括其他数据库 schema、真实用户库、可播放视频、运行中付费任务或实际 Host 的升级表现。
+- 确认专用目录内无重解析点、无匹配测试进程后，删除隔离克隆、依赖环境、运行状态、合成产物、测试脚本及探针缓存。复扫目录不存在、无匹配进程，已更新资源清单。

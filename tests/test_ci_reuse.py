@@ -6,9 +6,12 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 spec = importlib.util.spec_from_file_location("ci_reuse", SCRIPTS / "ci_reuse.py")
+assert spec is not None and spec.loader is not None
 reuse = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reuse)
 

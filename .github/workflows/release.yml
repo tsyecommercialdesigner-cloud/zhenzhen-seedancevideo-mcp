@@ -4,100 +4,184 @@ on:
   workflow_dispatch:
     inputs:
       main_sha:
-        description: Full SHA of the reviewed main merge
-        required: true
+        description: Reviewed main push SHA
         type: string
-      candidate_run:
-        description: Successful dev-to-main candidate CI run ID
         required: true
+      main_run_id:
+        description: Successful main push quality run ID
         type: string
+        required: true
       notes:
         description: Reviewed release notes
-        required: true
         type: string
-      prerelease:
-        description: Publish as a prerelease
         required: true
-        default: false
-        type: boolean
       acceptance_reviewed:
-        description: Confirm required manual acceptance and outstanding limitations were reviewed
+        description: Required acceptance and limitations reviewed
+        type: boolean
         required: true
         default: false
-        type: boolean
 
 permissions: {}
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+env:
+  RELEASE_ENABLED: ${{ vars.FOUR_TIER_RELEASE_ENABLED }}
 
 jobs:
-  prepare:
+  qualify:
     runs-on: windows-latest
-    timeout-minutes: 45
     permissions:
-      contents: read
       actions: read
-      pull-requests: read
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      identity_sha: ${{ steps.check.outputs.identity_sha }}
     steps:
-      - name: Require main dispatch
-        shell: pwsh
-        env:
-          ACCEPTANCE_REVIEWED: ${{ inputs.acceptance_reviewed }}
-        run: |
-          if ($env:GITHUB_REF -ne 'refs/heads/main') { throw 'Release must be dispatched on main' }
-          if ($env:ACCEPTANCE_REVIEWED -ne 'true') { throw 'Manual acceptance review is required' }
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ inputs.main_sha }}
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
-      - run: uv sync --frozen
-      - name: Verify candidate and prepare assets
-        shell: pwsh
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          sparse-checkout: scripts
+      - id: check
         env:
           GH_TOKEN: ${{ github.token }}
-          MAIN_SHA: ${{ inputs.main_sha }}
-          CANDIDATE_RUN: ${{ inputs.candidate_run }}
-        run: |
-          uv run --frozen python scripts/release_control.py prepare --repository $env:GITHUB_REPOSITORY --main-sha $env:MAIN_SHA --run-id $env:CANDIDATE_RUN --folder "$env:RUNNER_TEMP/release-ready"
-          if ($LASTEXITCODE -ne 0) { throw 'Release preparation failed' }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: prepared-release-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/release-ready/*.whl
-            ${{ runner.temp }}/release-ready/*.tar.gz
-            ${{ runner.temp }}/release-ready/SHA256SUMS.txt
-            ${{ runner.temp }}/release-ready/RELEASE_PREPARED.json
-          if-no-files-found: error
-          retention-days: 7
+        run: python -E -s control/scripts/release_control.py qualify
 
-  publish:
-    needs: prepare
+  regression:
+    needs: qualify
     runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      packages_id: ${{ steps.packages.outputs.artifact-id }}
+      qualification_id: ${{ steps.qualification.outputs.artifact-id }}
+      proof_sha: ${{ steps.freeze.outputs.proof_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.main_sha }}
+          path: source
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: "0.12.9"
+          enable-cache: false
+      - name: Identify regression job
+        working-directory: control/scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $id = python -c "import os,ci_platform as c; e=os.environ; print(c.job_for(e['GITHUB_REPOSITORY'],e['GITHUB_RUN_ID'],e['GITHUB_RUN_ATTEMPT'],'regression')['id'])"
+          if ($LASTEXITCODE -ne 0) { throw 'No regression job' }
+          "REGRESSION_JOB=$id" >> $env:GITHUB_ENV
+      - name: Validate and build
+        working-directory: source
+        env:
+          MAIN_SHA: ${{ inputs.main_sha }}
+          VERSION: ${{ needs.qualify.outputs.version }}
+          PYRIGHT_PYTHON_FORCE_VERSION: '1.1.414'
+        run: |
+          uv sync --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Locked install failed' }
+          uv run --frozen python ../control/scripts/ci_release.py
+      - name: Upload regression evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: regression-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/regression.json
+          if-no-files-found: error
+      - name: Upload packages
+        id: packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: packages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/frozen
+          if-no-files-found: error
+      - name: Freeze qualification
+        id: freeze
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
+          PACKAGES_ID: ${{ steps.packages.outputs.artifact-id }}
+        run: python -E -s control/scripts/release_control.py freeze
+      - name: Upload qualification
+        id: qualification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qualification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/frozen/qualification.json
+          if-no-files-found: error
+
+  draft:
+    needs: [qualify, regression]
+    runs-on: windows-latest
+    environment: release-draft
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: write
+    outputs:
+      draft_id: ${{ steps.write.outputs.draft_id }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ inputs.main_sha }}
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: prepared-release-${{ github.run_id }}
-          path: ${{ runner.temp }}/release-ready
-      - name: Publish verified assets
-        shell: pwsh
+          artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/frozen
+      - name: Verify and draft
+        id: write
         env:
           GH_TOKEN: ${{ github.token }}
-          MAIN_SHA: ${{ inputs.main_sha }}
-          RELEASE_NOTES: ${{ inputs.notes }}
-          PRERELEASE: ${{ inputs.prerelease }}
-        run: |
-          if ($env:GITHUB_REF -ne 'refs/heads/main') { throw 'Release must be dispatched on main' }
-          $notes = Join-Path $env:RUNNER_TEMP 'release-notes.txt'
-          [IO.File]::WriteAllText($notes, $env:RELEASE_NOTES, [Text.UTF8Encoding]::new($false))
-          $params = @('run', '--no-project', '--python', '3.12.14', 'python', 'scripts/release_control.py', 'publish', '--repository', $env:GITHUB_REPOSITORY, '--main-sha', $env:MAIN_SHA, '--folder', "$env:RUNNER_TEMP/release-ready", '--notes', $notes)
-          if ($env:PRERELEASE -eq 'true') { $params += '--prerelease' }
-          & uv @params
-          if ($LASTEXITCODE -ne 0) { throw 'Publishing failed; inspect any draft and tag before retrying' }
+          IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
+          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
+          QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
+          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
+        run: python -E -s control/scripts/release_control.py draft
+
+  publish:
+    needs: [qualify, regression, draft]
+    runs-on: windows-latest
+    environment: release-publish
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/frozen
+      - name: Verify and publish
+        id: write
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
+          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
+          QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
+          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
+          DRAFT_ID: ${{ needs.draft.outputs.draft_id }}
+        run: python -E -s control/scripts/release_control.py publish

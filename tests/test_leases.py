@@ -1,4 +1,8 @@
+import pytest
+
 from zhenzhen_seedance_video.leases import LeaseManager
+
+pytestmark = pytest.mark.unit
 
 
 def manager(clock):

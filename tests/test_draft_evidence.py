@@ -10,6 +10,8 @@ from zhenzhen_seedance_video.parameters import ParameterError
 from zhenzhen_seedance_video.provider import ProviderFailure
 from zhenzhen_seedance_video.tools import Tools
 
+pytestmark = pytest.mark.component
+
 intake = test_admission.intake
 surface = test_tools.surface
 

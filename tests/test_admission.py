@@ -10,6 +10,8 @@ from zhenzhen_seedance_video.config import load_configuration
 from zhenzhen_seedance_video.materials import MaterialError, locked_source, receive
 from zhenzhen_seedance_video.storage import Database, StorageError
 
+pytestmark = pytest.mark.component
+
 
 @pytest.fixture
 async def intake(monkeypatch):
@@ -25,7 +27,7 @@ async def intake(monkeypatch):
 
 
 def request(source=None):
-    value = {"model": "seedance-2.0-mini-t2v", "prompt": "fox", "seconds": "5"}
+    value: dict = {"model": "seedance-2.0-mini-t2v", "prompt": "fox", "seconds": "5"}
     if source:
         value.update(model="seedance-2.0-mini-i2v", images=[{"local_path": str(source)}])
     return value
