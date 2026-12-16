@@ -2,6 +2,8 @@ import pytest
 
 from zhenzhen_seedance_video.models import UPSCALER, VIDEO_MODELS, get_model
 
+pytestmark = pytest.mark.unit
+
 EXPECTED = """
 seedance-2.5-global-standard-draft-to-video
 seedance-2.5-standard-draft-to-video

@@ -7,6 +7,8 @@ import pytest
 from zhenzhen_seedance_video.config import load_configuration
 from zhenzhen_seedance_video.network import NetworkError, NetworkPolicy, bypass, origin
 
+pytestmark = pytest.mark.component
+
 
 @pytest.fixture
 def configuration(monkeypatch):
@@ -250,7 +252,7 @@ async def test_real_tls_custom_ca_required(configuration, network_guard, tmp_pat
             self.end_headers()
             self.wfile.write(b"ok")
 
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

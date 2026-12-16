@@ -8,7 +8,9 @@ import secrets
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 import pywintypes
 import win32api
@@ -36,7 +38,12 @@ from .rpc import RPCServer, _publish, read_frame, write_frame
 from .scheduler import Scheduler
 from .storage import Database
 from .tools import Tools
-from .windows_security import CredentialBindings, protect_directory, reject_reparse_path
+from .windows_security import (
+    CredentialBindings,
+    close_owned_handle,
+    protect_directory,
+    reject_reparse_path,
+)
 
 
 class RuntimeErrorCode(RuntimeError):
@@ -71,7 +78,9 @@ def launch_hidden(runtime_directory):
     executable = str(Path(sys.executable).resolve())
     command = subprocess.list2cmdline([executable, "-m", "zhenzhen_seedance_video", "backend"])
     flags = win32con.CREATE_SUSPENDED | win32con.CREATE_NO_WINDOW
-    if win32job.IsProcessInJob(win32api.GetCurrentProcess(), None):
+    # The Windows API accepts a null job to query membership in any job.
+    in_job = cast(Callable[[int, int | None], bool], win32job.IsProcessInJob)
+    if in_job(win32api.GetCurrentProcess(), None):
         flags |= win32process.CREATE_BREAKAWAY_FROM_JOB
     startup = win32process.STARTUPINFO()
     startup.dwFlags |= win32con.STARTF_USESHOWWINDOW
@@ -107,8 +116,8 @@ def launch_hidden(runtime_directory):
         win32process.ResumeThread(thread)
         return record
     finally:
-        thread.Close()
-        process.Close()
+        close_owned_handle(thread)
+        close_owned_handle(process)
 
 
 class BackendClient:
@@ -276,7 +285,9 @@ async def connect_or_start(*, startup_timeout=30):
         lock.close()
 
 
-async def run_backend(*, adapter_factory=None, network_factory=NetworkPolicy, upload_factory=None):
+async def run_backend(
+    *, adapter_factory=None, network_factory: Callable = NetworkPolicy, upload_factory=None
+):
     configuration = load_configuration()
     directory = configuration.root / "runtime"
     previous = read_record(directory / "discovery.json")
@@ -320,9 +331,10 @@ async def run_backend(*, adapter_factory=None, network_factory=NetworkPolicy, up
 
             await quarantine_unapproved(database)
 
-            def adapter_factory(db, config):
+            def production_adapter(db, config):
                 return ProductionAdapter(network, db)
 
+            adapter_factory = production_adapter
             upload_factory = ProductionUploads
         if adapter_factory is not None:
             scheduler = Scheduler(
@@ -348,11 +360,13 @@ async def run_backend(*, adapter_factory=None, network_factory=NetworkPolicy, up
             leases=leases,
             diagnostics=diagnostics,
         )
+        frame_limit = configuration.limits["RPC_FRAME_BYTES_LIMIT"]
+        assert frame_limit is not None
         server = RPCServer(
             configuration,
             facade.handlers(),
             leases=leases,
-            frame_limit=configuration.limits["RPC_FRAME_BYTES_LIMIT"],
+            frame_limit=frame_limit,
         )
         await server.start()
         server.publish_discovery(directory, launch_id=os.environ.get("ZHENZHEN_BACKEND_LAUNCH_ID"))

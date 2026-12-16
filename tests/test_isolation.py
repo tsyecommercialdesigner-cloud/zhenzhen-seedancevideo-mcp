@@ -4,6 +4,8 @@ import socket
 import httpx2
 import pytest
 
+pytestmark = pytest.mark.component
+
 
 def test_environment_is_isolated(tmp_path):
     assert os.environ["LOCALAPPDATA"] == str(tmp_path / "local-app-data")

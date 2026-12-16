@@ -10,6 +10,8 @@ from test_tools import call, protocol
 from test_windows_integration import backend as backend
 from test_windows_integration import until
 
+pytestmark = pytest.mark.release_only
+
 
 async def submit_local(session, source):
     await asyncio.to_thread(source.write_bytes, ORIGINAL)

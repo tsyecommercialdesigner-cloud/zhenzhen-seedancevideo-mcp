@@ -9,9 +9,12 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.component
+
 scripts = str(Path(__file__).resolve().parents[1] / "scripts")
 sys.path.insert(0, scripts)
 spec = importlib.util.spec_from_file_location("ci_backfill", Path(scripts) / "ci_backfill.py")
+assert spec is not None and spec.loader is not None
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 

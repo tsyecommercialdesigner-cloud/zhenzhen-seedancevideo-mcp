@@ -250,9 +250,11 @@ def _parse_configuration(root, values, sources) -> Configuration:
         ("DIAGNOSTIC_BYTES_LIMIT", "TOOL_RESPONSE_BYTES_LIMIT"),
         ("TOOL_RESPONSE_BYTES_LIMIT", "RPC_FRAME_BYTES_LIMIT"),
     ):
-        if limits[lower] > limits[upper]:
+        low, high = limits[lower], limits[upper]
+        if low is None or high is None or low > high:
             raise ConfigurationError(lower, f"must not exceed {upper}")
-    if limits["HEARTBEAT_SECONDS"] >= limits["LEASE_TIMEOUT_SECONDS"]:
+    heartbeat, timeout = limits["HEARTBEAT_SECONDS"], limits["LEASE_TIMEOUT_SECONDS"]
+    if heartbeat is None or timeout is None or heartbeat >= timeout:
         raise ConfigurationError("LEASE_TIMEOUT_SECONDS", "must exceed heartbeat interval")
 
     output = _absolute_local_path(values.get("OUTPUT_DIR", str(root / "outputs")), "OUTPUT_DIR")
@@ -343,7 +345,7 @@ def accept_explicit_configuration(backend, root, explicit, sources=None) -> Conf
         left = getattr(backend, fields[name]) if name in fields else backend.limits[name]
         right = getattr(candidate, fields[name]) if name in fields else candidate.limits[name]
         equal = (
-            hmac.compare_digest(left.encode(), right.encode())
+            hmac.compare_digest(backend.api_key.encode(), candidate.api_key.encode())
             if name == "API_KEY"
             else left == right
         )

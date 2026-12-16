@@ -15,6 +15,8 @@ from zhenzhen_seedance_video.ownership import (
     process_identity,
 )
 
+pytestmark = pytest.mark.component
+
 
 def test_live_process_never_taken_over_and_handle_released(tmp_path):
     identity = process_identity(os.getpid())

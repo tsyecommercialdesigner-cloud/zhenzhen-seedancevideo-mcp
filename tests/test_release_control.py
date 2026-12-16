@@ -1,93 +1,26 @@
-"""Release decisions use synthetic metadata and never contact GitHub."""
+"""Isolated qualification, staged writes and recovery using only synthetic records."""
 
+import base64
 import hashlib
-import importlib.util
+import json
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
-scripts = Path(__file__).resolve().parents[1] / "scripts"
-sys.path.insert(0, str(scripts))
-spec = importlib.util.spec_from_file_location("release_control", scripts / "release_control.py")
-release = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(release)
+pytestmark = pytest.mark.component
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_release as checks  # noqa: E402
+import release_control as release  # noqa: E402
 
-
-def test_run_identity_requires_actual_merged_main_candidate():
-    sha, head, repo = "a" * 40, "b" * 40, "example/repo"
-    run = {
-        "status": "completed",
-        "conclusion": "success",
-        "event": "pull_request",
-        "path": ".github/workflows/pr-checks.yml",
-        "head_repository": {"full_name": repo},
-        "run_attempt": 1,
-        "head_sha": head,
-    }
-    pr = {
-        "merged_at": "2026-01-01",
-        "merge_commit_sha": sha,
-        "base": {"ref": "main"},
-        "head": {"sha": head, "repo": {"full_name": repo}},
-    }
-    release.validate_run(run, [pr], repo, sha)
-    with pytest.raises(ValueError):
-        release.validate_run(run, [{**pr, "merge_commit_sha": "c" * 40}], repo, sha)
-    with pytest.raises(ValueError):
-        release.validate_run({**run, "conclusion": "failure"}, [pr], repo, sha)
-
-
-def test_candidate_looks_up_main_merge_not_dev_head(monkeypatch):
-    main_sha, head, repo = "a" * 40, "b" * 40, "example/repo"
-    run = {
-        "status": "completed",
-        "conclusion": "success",
-        "event": "pull_request",
-        "path": ".github/workflows/pr-checks.yml",
-        "head_repository": {"full_name": repo},
-        "run_attempt": 1,
-        "head_sha": head,
-    }
-    pr = {
-        "merged_at": "2026-01-01",
-        "merge_commit_sha": main_sha,
-        "base": {"ref": "main"},
-        "head": {"sha": head, "repo": {"full_name": repo}},
-    }
-    seen = []
-
-    def api(endpoint):
-        seen.append(endpoint)
-        if endpoint.endswith("/actions/runs/123"):
-            return run
-        if endpoint.endswith(f"/commits/{main_sha}/pulls"):
-            return [pr]
-        if "/jobs?" in endpoint:
-            return {
-                "jobs": [
-                    {
-                        "name": "windows",
-                        "conclusion": "success",
-                        "steps": [
-                            {"name": name, "conclusion": "success"}
-                            for name in (
-                                "Build packages",
-                                "Record candidate identity and checksums",
-                                "Check lint and formatting",
-                                "Run isolated tests",
-                            )
-                        ],
-                    }
-                ]
-            }
-        if "/artifacts?" in endpoint:
-            return {"artifacts": [{"name": "windows-candidate-123", "expired": False}]}
-        pytest.fail(f"Unexpected API endpoint: {endpoint}")
-
-    monkeypatch.setattr(release, "api", api)
-    assert release.candidate_run(repo, "123", main_sha) == (run, "full", True)
-    assert any(f"/commits/{main_sha}/pulls" in endpoint for endpoint in seen)
+SHA = "a" * 40
+CONTROL = "b" * 40
+VERSION = "1.2.3"
+TAG = "v" + VERSION
+REPO = release.REPOSITORY
 
 
 def test_release_assets_are_exact_and_verified(tmp_path):
@@ -111,323 +44,389 @@ def test_release_assets_are_exact_and_verified(tmp_path):
         release.verify_assets(tmp_path, "0.1.0.dev1")
 
 
-def test_release_requires_build_and_full_or_reused_tests():
-    def job(lint, test, build="success"):
-        return [
-            {
-                "name": "windows",
-                "conclusion": "success",
-                "steps": [
-                    {"name": "Build packages", "conclusion": build},
-                    {"name": "Record candidate identity and checksums", "conclusion": "success"},
-                    {"name": "Check lint and formatting", "conclusion": lint},
-                    {"name": "Run isolated tests", "conclusion": test},
-                ],
-            }
-        ]
-
-    assert release.validate_jobs(job("success", "success")) == "full"
-    assert release.validate_jobs(job("skipped", "skipped")) == "reused"
-    with pytest.raises(ValueError):
-        release.validate_jobs(job("skipped", "success"))
-    with pytest.raises(ValueError):
-        release.validate_jobs(job("success", "success", "skipped"))
-
-
-def test_candidate_evidence_binds_tree_run_and_merge_head():
-    tree, head, source_sha = "a" * 40, "b" * 40, "c" * 40
-    run = {"head_sha": head, "run_attempt": 1}
-    source = {"tree": {"sha": tree}, "parents": [{"sha": head}]}
-    metadata = {
-        "source_commit": source_sha,
-        "source_tree": tree,
-        "run_id": "123",
-        "event": "pull_request",
-        "run_attempt": "1",
-        "scope": "full-windows-lint-format-tests-build",
+def test_workflow_authority():
+    raw = (ROOT / ".github/workflows/release.yml").read_text()
+    spec = yaml.load(raw, Loader=yaml.BaseLoader)
+    assert list(spec["on"]) == ["workflow_dispatch"]
+    assert set(spec["on"]["workflow_dispatch"]["inputs"]) == {
+        "main_sha",
+        "main_run_id",
+        "notes",
+        "acceptance_reviewed",
     }
-    release.validate_source(run, source, tree, metadata, "full", "123")
-    for broken in ({**metadata, "source_tree": "d" * 40}, {**metadata, "run_id": "124"}):
-        with pytest.raises(ValueError):
-            release.validate_source(run, source, tree, broken, "full", "123")
-    with pytest.raises(ValueError):
-        release.validate_source(run, {**source, "parents": []}, tree, metadata, "full", "123")
+    assert spec["permissions"] == {} and spec["concurrency"]["cancel-in-progress"] == "false"
+    assert "github.repository" in spec["concurrency"]["group"]
+    assert "candidate_run" not in raw and "ci_reuse" not in raw
+    assert spec["jobs"]["regression"]["needs"] == "qualify"
+    for name, job in spec["jobs"].items():
+        writer = name in {"draft", "publish"}
+        assert job["permissions"] == {"contents": "write" if writer else "read", "actions": "read"}
+        if writer:
+            assert job["environment"] == "release-" + name
+            assert "regression" in job["needs"]
+            assert "actions/download-artifact" in str(job)
+            for step in job["steps"]:
+                if step.get("uses", "").startswith("actions/checkout"):
+                    assert step["with"]["ref"] == "${{ github.workflow_sha }}"
+                if "run" in step:
+                    assert step["run"] == "python -E -s control/scripts/release_control.py " + name
+    assert "draft" in spec["jobs"]["publish"]["needs"]
 
 
-def test_reused_evidence_requires_equal_runtime_and_inputs():
-    keys = (
-        "schema",
-        "source_tree",
-        "operational_inputs_sha256",
-        "excluded_passive_fact_files",
-        "repository",
-        "python",
-        "uv",
-        "git",
-        "gh",
-        "runner_os",
-        "runner_arch",
-        "image_os",
-        "image_version",
+@pytest.fixture
+def env(tmp_path):
+    event = tmp_path / "dispatch"
+    event.write_text(
+        json.dumps(
+            dict(
+                inputs=dict(
+                    main_sha=SHA, main_run_id="12", notes="reviewed", acceptance_reviewed="true"
+                )
+            )
+        )
     )
-    candidate = dict.fromkeys(keys, "same")
-    previous = {**candidate, "scope": "full-windows-lint-format-tests-build"}
-    release.validate_reused(candidate, previous)
-    release.validate_reused(candidate, {**previous, "source_tree": "different-tree"})
-    with pytest.raises(ValueError, match="differs"):
-        release.validate_reused(candidate, {**previous, "image_version": "changed"})
-    with pytest.raises(ValueError, match="differs"):
-        release.validate_reused(candidate, {**previous, "scope": "candidate-build-reused-checks"})
+    return dict(
+        GITHUB_EVENT_NAME="workflow_dispatch",
+        GITHUB_REF="refs/heads/main",
+        GITHUB_REF_PROTECTED="true",
+        GITHUB_REPOSITORY=REPO,
+        GITHUB_WORKFLOW_SHA=CONTROL,
+        GITHUB_SHA=CONTROL,
+        GITHUB_WORKFLOW_REF=f"{REPO}/.github/workflows/release.yml@refs/heads/main",
+        RELEASE_ENABLED="true",
+        GITHUB_RUN_ID="91",
+        GITHUB_RUN_ATTEMPT="2",
+        RUNNER_TEMP=str(tmp_path),
+        GITHUB_EVENT_PATH=str(event),
+        DRAFT_ID="10",
+        PACKAGES_ID="93",
+        QUALIFICATION_ID="94",
+    )
 
 
 @pytest.mark.parametrize(
-    ("changed", "previous_fingerprint", "valid"),
+    "key",
     [
-        (b"README.md\0", "same", True),
-        (b"docs/test-resource-register.json\0", "same", True),
-        (b"MANUAL.md\0", "same", False),
-        (b"README.md\0src/server.py\0", "same", False),
-        (b"README.md\0", "tampered", False),
+        "GITHUB_EVENT_NAME",
+        "GITHUB_REF",
+        "GITHUB_REF_PROTECTED",
+        "GITHUB_REPOSITORY",
+        "GITHUB_WORKFLOW_SHA",
+        "RELEASE_ENABLED",
+        "candidate_run",
+        "acceptance_reviewed",
     ],
 )
-def test_candidate_fact_backfill_rechecks_git_inputs(
-    tmp_path, monkeypatch, changed, previous_fingerprint, valid
-):
-    repo, head, old_head = "example/repo", "a" * 40, "b" * 40
-    candidate_sha, previous_sha, candidate_tree, previous_tree = (
-        "c" * 40,
-        "d" * 40,
-        "e" * 40,
-        "f" * 40,
-    )
-    shared = dict.fromkeys(
-        (
-            "schema",
-            "excluded_passive_fact_files",
-            "python",
-            "uv",
-            "git",
-            "gh",
-            "runner_os",
-            "runner_arch",
-            "image_os",
-            "image_version",
-        ),
-        "same",
-    )
-    shared.update(
-        repository=repo,
-        operational_inputs_sha256="same",
-        event="pull_request",
-        run_attempt="1",
-        workflow_ref=f"{repo}/.github/workflows/pr-checks.yml@refs/pull/1/merge",
-    )
-    candidate = {
-        **shared,
-        "source_commit": candidate_sha,
-        "source_tree": candidate_tree,
-        "run_id": "2",
-        "scope": "candidate-build-reused-checks",
-        "reused_run_id": "1",
-    }
-    previous = {
-        **shared,
-        "source_commit": previous_sha,
-        "source_tree": previous_tree,
-        "run_id": "1",
-        "scope": "full-windows-lint-format-tests-build",
-    }
-    (tmp_path / "CANDIDATE_EVIDENCE.json").write_text(
-        release.json.dumps(candidate), encoding="utf-8"
-    )
-    previous_run = {
-        "conclusion": "success",
-        "event": "pull_request",
-        "run_attempt": 1,
-        "head_sha": old_head,
-        "path": ".github/workflows/pr-checks.yml",
-        "head_repository": {"full_name": repo},
-    }
+def test_no_implicit_dispatch(key, env):
+    event = Path(env["GITHUB_EVENT_PATH"])
+    if key in env:
+        env[key] = "false"
+    else:
+        raw = json.loads(event.read_text())
+        raw["inputs"][key] = "false"
+        event.write_text(json.dumps(raw))
+    with pytest.raises(ValueError):
+        release.dispatch(env)
 
-    def api(endpoint):
-        if endpoint.endswith(candidate_sha):
-            return {"tree": {"sha": candidate_tree}, "parents": [{"sha": head}]}
-        if endpoint.endswith(previous_sha):
-            return {"tree": {"sha": previous_tree}, "parents": [{"sha": old_head}]}
-        if endpoint.endswith("/actions/runs/1"):
-            return previous_run
-        if endpoint.endswith("/artifacts?per_page=100"):
-            return {"artifacts": [{"name": "windows-candidate-1", "expired": False}]}
-        if endpoint.endswith("/pulls"):
+
+@pytest.fixture
+def platform(tmp_path, monkeypatch, env):
+    identity, _ = release.dispatch(env)
+    data = dict(identity, version=VERSION, tag=TAG, main={"run_id": 12, "attempt": 1})
+    folder = tmp_path / "frozen"
+    folder.mkdir()
+    names = [
+        f"zhenzhen_seedancevideo_mcp-{VERSION}" + ext for ext in (".tar.gz", "-py3-none-any.whl")
+    ]
+    for name in names:
+        (folder / name).write_bytes(name.encode())
+    (folder / release.SUMS).write_text(
+        "".join(f"{release.digest(folder / n)}  {n}\n" for n in names)
+    )
+    state: dict = dict(
+        writes=[],
+        members=[],
+        public=False,
+        approval="draft",
+        head=CONTROL,
+        tag=None,
+        history=SHA,
+        uploads=[],
+        attempt=2,
+        bad_lock=False,
+        wrong_tag=False,
+    )
+    job = dict(
+        id=123,
+        conclusion="success",
+        head_sha=CONTROL,
+        status="completed",
+        steps=[
+            {"name": name, "conclusion": "success"}
+            for name in (
+                "Validate and build",
+                "Upload packages",
+                "Freeze qualification",
+                "Upload qualification",
+            )
+        ],
+    )
+    state["job"] = job
+    assets = [
+        dict(id=93 + i, expired=False, name=f"{name}-91-2", workflow_run={"id": 91})
+        for i, name in enumerate(("packages", "qualification"))
+    ]
+    state["assets"] = assets
+
+    def api(path):
+        if path.endswith("/git/ref/heads/main"):
+            return {"object": {"sha": state["head"]}}
+        if "/compare/" in path:
+            return dict(status="ahead", merge_base_commit=dict(sha=state["history"]))
+        if "/contents/" in path:
+            ver = "1.2.4" if "uv.lock" in path and state["bad_lock"] else VERSION
+            heading = "[[package]]\nsource={editable='.'}" if "uv.lock" in path else "[project]"
+            raw = f"{heading}\nname='zhenzhen-seedancevideo-mcp'\nversion='{ver}'"
+            return dict(
+                type="file", encoding="base64", content=base64.b64encode(raw.encode()).decode()
+            )
+        if path.endswith("/approvals"):
             return [
-                {
-                    "merged_at": "yes",
-                    "merge_commit_sha": "9" * 40,
-                    "base": {"ref": "dev"},
-                    "head": {"sha": old_head, "repo": {"full_name": repo}},
-                }
+                dict(
+                    user=dict(id=2),
+                    state="approved",
+                    environments=[dict(name="release-" + state["approval"])],
+                )
             ]
-        pytest.fail(f"unexpected API endpoint {endpoint}")
+        if path.endswith("/actions/runs/91"):
+            return dict(
+                id=91,
+                workflow_id=20,
+                run_attempt=state["attempt"],
+                head_sha=CONTROL,
+                event="workflow_dispatch",
+                head_branch="main",
+                status="in_progress",
+                path=release.ci.RELEASE_WORKFLOW,
+                repository=dict(full_name=REPO),
+            )
+        if path.endswith("/release.yml"):
+            return dict(id=20, path=release.ci.RELEASE_WORKFLOW)
+        if "matching-refs" in path:
+            return [{"ref": "refs/tags/" + TAG}] if state["tag"] else []
+        if "/git/ref/tags/" in path:
+            return dict(object=dict(type="commit", sha=state["tag"]))
+        if path.endswith("/releases/10"):
+            return dict(
+                id=10,
+                draft=not state["public"],
+                prerelease=False,
+                tag_name=TAG,
+                name=TAG,
+                body=state.get("notes", "reviewed"),
+                published_at="sample",
+            )
+        raise AssertionError(path)
 
-    def download(repo, run_id, folder):
-        (folder / "VERIFICATION_EVIDENCE.json").write_text(
-            release.json.dumps(previous), encoding="utf-8"
-        )
+    def pages(path, *args):
+        if path.endswith("/artifacts"):
+            return assets
+        if path.endswith("/releases"):
+            return state["members"]
+        if path.endswith("/assets"):
+            return [
+                dict(
+                    state="uploaded",
+                    name=n,
+                    size=(folder / n).stat().st_size,
+                    digest="sha256:" + release.digest(folder / n),
+                )
+                for n in state["uploads"]
+            ]
+        raise AssertionError(path)
 
-    monkeypatch.setattr(release, "api", api)
-    monkeypatch.setattr(release, "download_run", download)
-    monkeypatch.setattr(
-        release.subprocess,
-        "run",
-        lambda *args, **kwargs: release.subprocess.CompletedProcess(args, 0),
-    )
-    monkeypatch.setattr(release.subprocess, "check_output", lambda *args, **kwargs: changed)
-    monkeypatch.setattr(
-        release,
-        "input_fingerprint",
-        lambda rev: previous_fingerprint if rev == previous_sha else "same",
-    )
-    monkeypatch.setattr(release, "verify_assets", lambda *args: {"current-package": "digest"})
-    run = {"head_sha": head, "run_attempt": 1}
-    if valid:
-        assert release.verify_candidate(
-            repo, "2", run, "reused", tmp_path, candidate_tree, "1"
-        ) == {"current-package": "digest"}
+    def mutate(path, method, payload):
+        state["writes"].append(method)
+        if path.endswith("/git/refs"):
+            assert payload["sha"] == SHA
+            state["tag"] = CONTROL if state["wrong_tag"] else SHA
+        if method == "PATCH":
+            state["public"] = True
+        return {"id": 10, "draft": True, "tag_name": TAG}
+
+    def upload(args, **kw):
+        state["writes"].append("upload")
+        if state.get("fail_upload"):
+            raise TimeoutError
+        state["uploads"].append(Path(args[-1]).name)
+
+    monkeypatch.setattr(release.ci, "api", api)
+    monkeypatch.setattr(release.ci, "verified_push", lambda *a: data["main"])
+    monkeypatch.setattr(release.ci, "pages", pages)
+    monkeypatch.setattr(release.ci, "job_for", lambda *a: job)
+    monkeypatch.setattr(release, "mutate", mutate)
+    monkeypatch.setattr(release.subprocess, "run", upload)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    env["IDENTITY_SHA"] = release.fingerprint(data)
+    release.main("freeze", env)
+    env["PROOF_SHA"] = release.digest(folder / release.PROOF)
+    return state, folder
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "ok",
+        "head",
+        "history",
+        "lock",
+        "unverified",
+        "stale",
+        "job",
+        "skipped",
+        "expired",
+        "missing",
+        "wrong_id",
+        "mixed",
+        "tampered",
+        "extra",
+        "proof",
+        "no_approval",
+        "tag",
+        "occupied",
+        "wrong_tag",
+        "partial",
+        "no_public",
+        "changed_notes",
+        "changed_assets",
+    ],
+)
+def test_release_pipeline(platform, env, monkeypatch, case):
+    state, folder = platform
+    if case == "head":
+        state["head"] = SHA
+    if case == "history":
+        state["history"] = CONTROL
+    if case == "lock":
+        state["bad_lock"] = True
+    if case == "unverified":
+
+        def reject(*args):
+            raise ValueError("Only a PR succeeded")
+
+        monkeypatch.setattr(release.ci, "verified_push", reject)
+    if case == "stale":
+        env["IDENTITY_SHA"] = "f" * 64
+    if case == "job":
+        state["job"]["conclusion"] = "failure"
+    if case == "skipped":
+        state["job"]["steps"][0]["conclusion"] = "skipped"
+    if case == "expired":
+        state["assets"][0]["expired"] = True
+    if case == "missing":
+        state["assets"].pop()
+    if case == "mixed":
+        state["attempt"] = 3
+    if case == "wrong_id":
+        env["PACKAGES_ID"] = "95"
+    if case == "tampered":
+        next(folder.glob("*.whl")).write_bytes(b"corrupted")
+    if case == "extra":
+        (folder / "extra").touch()
+    if case == "proof":
+        (folder / release.PROOF).write_bytes(b"{}")
+    if case == "no_approval":
+        state["approval"] = "publish"
+    if case == "tag":
+        state["tag"] = SHA
+    if case == "occupied":
+        state["members"].append(dict(name=TAG, tag_name=TAG))
+    if case == "wrong_tag":
+        state["wrong_tag"] = True
+    if case == "partial":
+        state["fail_upload"] = True
+    if case not in ("ok", "head", "no_public", "changed_notes", "changed_assets"):
+        with pytest.raises((ValueError, TimeoutError)):
+            release.main("draft", env)
+        expected = {"partial": ["POST", "POST", "upload"], "wrong_tag": ["POST"]}
+        assert state["writes"] == expected.get(case, [])
+        return
+    release.main("qualify", env)
+    release.main("draft", env)
+    assert state["writes"] == ["POST", "POST"] + ["upload"] * 4
+    if case != "no_public":
+        state["approval"] = "publish"
+    if case == "changed_notes":
+        state["notes"] = "changed"
+    if case == "changed_assets":
+        state["uploads"].pop()
+    if case in ("ok", "head"):
+        release.main("publish", env)
+        assert state["public"] and state["writes"].count("PATCH") == 1
     else:
         with pytest.raises(ValueError):
-            release.verify_candidate(repo, "2", run, "reused", tmp_path, candidate_tree, "1")
+            release.main("publish", env)
+        assert not state["public"] and "PATCH" not in state["writes"]
 
 
-def test_prepare_rebuilds_only_if_artifact_expired(tmp_path, monkeypatch):
-    main_sha, tree = "a" * 40, "b" * 40
-    folder = tmp_path / "assets"
+def test_install_failure_never_freezes(monkeypatch, tmp_path):
+    monkeypatch.setattr(checks, "run", lambda *a: None)
+
+    def fail(*a):
+        raise subprocess.CalledProcessError(1, "install")
+
+    monkeypatch.setattr(checks, "verify_install", fail)
+    with pytest.raises(subprocess.CalledProcessError):
+        checks.build(tmp_path / "output", VERSION)
+    assert not (tmp_path / "output" / release.SUMS).exists()
+
+
+@pytest.mark.parametrize("mode", ["first", "later", "failure"])
+def test_explicit_regression_no_prior_checks(monkeypatch, tmp_path, mode):
+    import ci_check
+    import coverage
+    from ci_evidence import Record
+
     calls = []
-    monkeypatch.setattr(release, "run", lambda *args: tree if "HEAD^{tree}" in args else main_sha)
-    monkeypatch.setattr(release, "api", lambda endpoint: {"object": {"sha": main_sha}})
-    monkeypatch.setattr(release, "version_at", lambda root: "0.1.0.dev1")
-    monkeypatch.setattr(release, "candidate_run", lambda *args: ({}, "full", False))
-    monkeypatch.setattr(release, "rebuild_candidate", lambda *args: calls.append("rebuild"))
-    monkeypatch.setattr(release, "verify_assets", lambda *args: {"file": "hash"})
-    monkeypatch.setattr(release, "verify_install", lambda *args: calls.append("install"))
-    release.prepare("example/repo", main_sha, "123", folder)
-    assert calls == ["rebuild", "install"]
-    prepared = release.json.loads((folder / "RELEASE_PREPARED.json").read_text())
-    assert prepared["scope"] == "rebuilt-full"
-    assert prepared["main_sha"] == main_sha
+    rec = Record("release", "workflow_dispatch", "main", None, SHA)
+    monkeypatch.setattr(checks, "run", lambda *a: calls.append(a[-1]))
+    monkeypatch.setattr(checks, "documents", lambda *a: calls.append("docs"))
+    monkeypatch.setattr(checks, "audit", lambda: calls.append("audit"))
+    monkeypatch.setattr(checks, "build", lambda *a: calls.append("build"))
+    from unittest.mock import MagicMock
 
+    fake_coverage = MagicMock()
+    fake_coverage.return_value.report.return_value = 42
+    monkeypatch.setattr(coverage, "Coverage", fake_coverage)
+    monkeypatch.setattr(ci_check, "ROOT", ci_check.ROOT)
 
-def test_rebuild_runs_full_checks_before_constructing_manifest(tmp_path, monkeypatch):
-    commands = []
+    def regression(tier, record):
+        calls.append(tier)
+        return int(mode == "failure")
 
-    def fake_run(command, **kwargs):
-        commands.append(command)
-        if command[:2] == ["uv", "build"]:
-            for name in (
-                "zhenzhen_seedancevideo_mcp-0.1.0.dev1.tar.gz",
-                "zhenzhen_seedancevideo_mcp-0.1.0.dev1-py3-none-any.whl",
-            ):
-                (tmp_path / name).write_bytes(name.encode())
-
-    monkeypatch.setattr(release.subprocess, "run", fake_run)
-    result = release.rebuild_candidate(tmp_path, "0.1.0.dev1")
-    assert len(result) == 2
-    assert [cmd[3] if cmd[1] == "run" else cmd[1] for cmd in commands] == [
-        "ruff",
-        "ruff",
-        "pytest",
-        "build",
-    ]
-
-
-def test_rebuild_failure_stops_before_build(tmp_path, monkeypatch):
-    commands = []
-
-    def fake_run(command, **kwargs):
-        commands.append(command)
-        if command[3] == "pytest":
-            raise release.subprocess.CalledProcessError(1, command)
-
-    monkeypatch.setattr(release.subprocess, "run", fake_run)
-    with pytest.raises(release.subprocess.CalledProcessError):
-        release.rebuild_candidate(tmp_path, "0.1.0.dev1")
-    assert len(commands) == 3
-
-
-def test_publish_refuses_changed_main_before_any_mutation(tmp_path, monkeypatch):
-    main_sha, tree = "a" * 40, "b" * 40
-    (tmp_path / "RELEASE_PREPARED.json").write_text(
-        release.json.dumps(
-            {
-                "repository": "example/repo",
-                "main_sha": main_sha,
-                "version": "0.1.0.dev1",
-                "tree": tree,
-                "assets": {"file": "hash"},
-            }
-        )
-    )
-    monkeypatch.setattr(release, "version_at", lambda root: "0.1.0.dev1")
-    monkeypatch.setattr(release, "run", lambda *args: tree)
-    monkeypatch.setattr(release, "verify_assets", lambda *args: {"file": "hash"})
-    monkeypatch.setattr(release, "api", lambda endpoint: {"object": {"sha": "c" * 40}})
-    monkeypatch.setattr(release.subprocess, "run", lambda *args, **kwargs: pytest.fail("mutation"))
-    with pytest.raises(ValueError, match="main changed"):
-        release.publish("example/repo", main_sha, tmp_path, tmp_path / "notes", False)
-
-
-@pytest.mark.parametrize("digest_matches", [True, False])
-def test_publish_only_promotes_verified_draft(tmp_path, monkeypatch, digest_matches):
-    main_sha, tree = "a" * 40, "b" * 40
-    checksums = tmp_path / "SHA256SUMS.txt"
-    checksums.write_text("checksum", encoding="ascii")
-    hashes = {"package.whl": "c" * 64}
-    (tmp_path / "RELEASE_PREPARED.json").write_text(
-        release.json.dumps(
-            {
-                "repository": "example/repo",
-                "main_sha": main_sha,
-                "version": "0.1.0.dev1",
-                "tree": tree,
-                "assets": hashes,
-            }
-        )
-    )
-    monkeypatch.setattr(release, "version_at", lambda root: "0.1.0.dev1")
-    monkeypatch.setattr(release, "run", lambda *args: tree)
-    monkeypatch.setattr(release, "verify_assets", lambda *args: hashes)
-    monkeypatch.setattr(release, "remote_tag_absent", lambda tag: None)
-    asset_digest = "c" * 64 if digest_matches else "d" * 64
-    checksum_digest = hashlib.sha256(checksums.read_bytes()).hexdigest()
-    calls = []
-
-    def api(endpoint):
-        if "/heads/" in endpoint:
-            return {"object": {"sha": main_sha}}
-        if "/git/ref/tags/" in endpoint:
-            return {"object": {"type": "commit", "sha": main_sha}}
-        if "?per_page=100" in endpoint and not calls:
-            calls.append("existing-check")
-            return []
-        calls.append(endpoint)
-        result = {
-            "draft": len(calls) == 2,
-            "tag_name": "v0.1.0.dev1",
-            "assets": [
-                {"name": "package.whl", "digest": f"sha256:{asset_digest}"},
-                {"name": "SHA256SUMS.txt", "digest": f"sha256:{checksum_digest}"},
-            ],
-        }
-        return [result] if "?per_page=100" in endpoint else result
-
-    monkeypatch.setattr(release, "api", api)
-    commands = []
-    monkeypatch.setattr(release.subprocess, "run", lambda args, **kwargs: commands.append(args))
-    if digest_matches:
-        release.publish("example/repo", main_sha, tmp_path, tmp_path / "notes", False)
-        assert [command[1] for command in commands] == ["api", "release", "release"]
-        assert [command[2] for command in commands[1:]] == ["create", "edit"]
+    monkeypatch.setattr(ci_check, "run_suite", regression)
+    if mode == "failure":
+        with pytest.raises(subprocess.CalledProcessError):
+            checks.full(rec, tmp_path / "bundle", VERSION)
+        assert "build" not in calls
     else:
-        with pytest.raises(ValueError, match="Draft assets"):
-            release.publish("example/repo", main_sha, tmp_path, tmp_path / "notes", False)
-        assert [command[1] for command in commands] == ["api", "release"]
-        assert commands[1][2] == "create"
+        checks.full(rec, tmp_path / "bundle", VERSION)
+        assert calls[-1] == "build"
+    assert calls.count("release") == 1
+    assert calls.index("audit") < calls.index("release")
+
+
+def test_secret_review_scoped_to_exact_synthetic_literals():
+    name = "tests/test_diagnostics.py"
+    fake = '"https://example.com/video?X-Tos-' + 'Signature=private"'
+    assert not checks.secret_found(name, fake)
+    assert checks.secret_found("other.py", fake)
+    assert checks.secret_found(name, fake.replace("private", "another"))
+    assert checks.secret_found(name, fake + " sk-" + "x" * 32)
+
+
+def test_invalid_distribution(tmp_path):
+    (tmp_path / "wrong.whl").touch()
+    with pytest.raises(ValueError):
+        checks.inspect_packages(tmp_path, VERSION)

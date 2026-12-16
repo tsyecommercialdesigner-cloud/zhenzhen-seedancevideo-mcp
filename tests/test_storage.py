@@ -6,6 +6,8 @@ import pytest
 
 from zhenzhen_seedance_video.storage import Database, StorageError
 
+pytestmark = pytest.mark.component
+
 TASK_SQL = """INSERT INTO tasks(task_id, request_key, api_id, model, kind, rule_version,
  intent_digest, effective_parameters, output_dir, connection_binding, created_at)
  VALUES (?, ?, 'seedance-video', 'synthetic-model', 't2v', '1', 'hash', '{}',

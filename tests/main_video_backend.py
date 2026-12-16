@@ -69,6 +69,14 @@ def sample(name):
 
 
 async def respond(request):
+    if phase == "failure-replay":
+        record("query" if request.method == "GET" else "unexpected")
+        assert (
+            request.method == "GET"
+            and request.url.path == "/v1/video/generations/task_anon_domestic_01"
+        )
+        body = (fixtures.parent / "failure-observed/query-failure.json").read_bytes()
+        return httpx2.Response(200, content=body)
     if request.url.host == "api.seedance.nz":
         assert request.headers["authorization"] == "Bearer synthetic"
         if request.url.path == "/v1/files/upload":
@@ -83,6 +91,7 @@ async def respond(request):
             while not (control / "release-upload").exists():  # noqa: ASYNC110 -- process gate
                 await asyncio.sleep(0.02)
             body = await request.aread()
+            mixed = None
             if multi_mode:
                 index = next(i for i in range(3) if f"synthetic-input-{i}".encode() in body)
                 kind, suffix, mime = mixed_kinds[index]
@@ -94,6 +103,7 @@ async def respond(request):
                     json.loads(line)["kind"] == f"material-{index}"
                     for line in (control / "requests.jsonl").read_text().splitlines()
                 )
+                mixed = (index, kind, seen)
                 if index == 1 and phase.startswith("material-multi-cleanup"):
                     (control / "second-inflight").touch()
                     while not (control / "release-second").exists():  # noqa: ASYNC110 -- process gate
@@ -115,14 +125,15 @@ async def respond(request):
             crash("material-upload")
             value = json.loads((fixtures.parent / "documented/upload-success.json").read_text())
             value.update(url=upload_url, size=len(input_bytes))
-            if multi_mode:
+            if mixed is not None:
+                index, kind, seen = mixed
                 value.update(
                     url=material_url(index),
                     size=len(f"synthetic-input-{index}"),
                     file_type=kind,
                 )
-            if multi_mode and index == expiry_index and seen == 1:
-                value["expires_in"] = 1
+                if index == expiry_index and seen == 1:
+                    value["expires_in"] = 1
             if phase == "material-expiry" and attempts == 1:
                 value["expires_in"] = 1
             return httpx2.Response(200, json=value)

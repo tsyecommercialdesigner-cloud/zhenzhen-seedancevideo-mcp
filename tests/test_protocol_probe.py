@@ -7,6 +7,8 @@ import sys
 
 import pytest
 
+pytestmark = pytest.mark.integration
+
 
 def test_probe_local_mode(tmp_path):
     environment = dict(os.environ)

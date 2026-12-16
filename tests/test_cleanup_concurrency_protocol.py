@@ -13,6 +13,8 @@ from test_tools import call, protocol
 from test_windows_integration import backend as backend
 from test_windows_integration import until
 
+pytestmark = [pytest.mark.release_only, pytest.mark.concurrency]
+
 
 @pytest.mark.parametrize("action", ["cancel_task", "abandon_task"])
 async def test_concurrent_cleanup_retry_versions_restart(backend, tmp_path, monkeypatch, action):

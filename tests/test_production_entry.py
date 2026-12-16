@@ -19,6 +19,8 @@ from zhenzhen_seedance_video.production import CODE, ProductionAdapter, quaranti
 from zhenzhen_seedance_video.provider import ProviderFailure
 from zhenzhen_seedance_video.storage import Database, StorageError
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def harness(monkeypatch):

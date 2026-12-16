@@ -23,6 +23,12 @@ def at(value):
     return datetime.fromisoformat(value).timestamp() if value else None
 
 
+def _clock_rolled_back(now: float, started_at: str) -> bool:
+    # stamp() rounds to UTC microseconds. Compare at that precision only for
+    # rollback detection, leaving expiry and backoff deadlines unchanged.
+    return datetime.fromtimestamp(now, UTC) < datetime.fromisoformat(started_at)
+
+
 class UploadService:
     def __init__(
         self, database, configuration, binding, network, *, send=upload_once, wall=time.time
@@ -93,7 +99,7 @@ class UploadService:
                 "ORDER BY rowid DESC LIMIT 1",
                 (u["upload_id"],),
             ).fetchone()
-            if latest and self.wall() < at(latest[0]):
+            if latest and _clock_rolled_back(self.wall(), latest[0]):
                 raise StateError("UPLOAD_CLOCK_ROLLBACK")
 
     async def eligible(self, row):
@@ -116,7 +122,7 @@ class UploadService:
                 ).fetchone()
                 if (
                     a
-                    and now >= at(a["started_at"])
+                    and not _clock_rolled_back(now, a["started_at"])
                     and a["next_attempt_at"]
                     and now < at(a["next_attempt_at"])
                 ):
@@ -202,7 +208,7 @@ class UploadService:
                     "UPDATE attempts SET state='reconciled',finished_at=? WHERE attempt_id=?",
                     (stamp(now), previous["attempt_id"]),
                 )
-            if previous and now < at(previous["started_at"]):
+            if previous and _clock_rolled_back(now, previous["started_at"]):
                 self._attention(c, row, "UPLOAD_CLOCK_ROLLBACK")
                 return None
             if u["state"] == "ready" and u["expires_at"] and at(u["expires_at"]) > now:

@@ -53,7 +53,7 @@ def decode_upload(body, *, expected_size, expected_type, limit=65536):
         if not isinstance(url, str) or len(url) > 16384 or origin(url)[0] != "https":
             raise ValueError()
         host = urlsplit(url).hostname
-        if not all(host.split(".")):
+        if not host or not all(host.split(".")):
             raise ValueError()
         try:
             address = ipaddress.ip_address(host)

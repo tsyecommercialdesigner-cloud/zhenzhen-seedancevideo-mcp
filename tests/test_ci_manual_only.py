@@ -1,11 +1,12 @@
 """Exercise the real workflow precheck against isolated Git histories."""
 
-import os
 import subprocess
-import textwrap
+import sys
 from pathlib import Path
 
 import pytest
+
+pytestmark = pytest.mark.integration
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/pr-checks.yml"
 
@@ -48,87 +49,58 @@ def release_repo(tmp_path, monkeypatch):
     return git, source, release
 
 
-def precheck(tmp_path, base, head, *, fails=False):
-    workflow = WORKFLOW.read_text(encoding="utf-8-sig")
-    section = workflow.split("      - name: Identify manual-only published backfill\n", 1)[1]
-    section = section.split("      - uses: astral-sh/setup-uv@", 1)[0]
-    script = textwrap.dedent(section.split("        run: |\n", 1)[1])
-    output, summary = tmp_path / "gate-output", tmp_path / "gate-summary"
-    output.unlink(missing_ok=True)
-    summary.unlink(missing_ok=True)
-    env = dict(
-        os.environ,
-        BASE_SHA=base,
-        HEAD_SHA=head,
-        GITHUB_OUTPUT=str(output),
-        GITHUB_STEP_SUMMARY=str(summary),
-    )
-    result = subprocess.run(
-        ["pwsh", "-NoProfile", "-NonInteractive", "-Command", script],
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=20,
-        check=False,
-    )
-    if fails:
-        assert result.returncode != 0
-        return result.stderr
-    assert result.returncode == 0, result.stderr
-    return output.read_text(encoding="utf-8-sig").strip(), (
-        summary.read_text(encoding="utf-8-sig") if summary.exists() else ""
-    )
+@pytest.fixture
+def precheck(tmp_path, monkeypatch):
+    sys.path.insert(0, str(WORKFLOW.parents[2] / "scripts"))
+    import ci_check
+
+    monkeypatch.setattr(ci_check, "ROOT", tmp_path)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "check_manual.py").write_text("raise SystemExit(0)")
+    calls = []
+    monkeypatch.setattr(ci_check, "run_suite", lambda tier, docs: calls.append(docs) or 0)
+
+    def check(base, head):
+        assert ci_check.branch_check("main", base, head, lookup_dev=lambda commit: base) == 0
+        return calls[-1]
+
+    return check
 
 
-def test_published_merge_source_manual_only_is_lightweight(release_repo, tmp_path):
+def test_published_merge_source_manual_only_is_lightweight(release_repo, precheck):
     git, base, release = release_repo
     assert subprocess.run(["git", "merge-base", "--is-ancestor", release, "HEAD"]).returncode == 1
-    output, summary = precheck(tmp_path, base, git("rev-parse", "HEAD"))
-    assert output == "manual_only=true"
-    assert "no tests, build, Release API validation or artifact reuse" in summary
-    assert "not full release acceptance" in summary
-
-
-def test_other_changes_and_unknown_release_fall_back(release_repo, tmp_path):
-    git, base, _ = release_repo
-    (tmp_path / "runtime.py").write_text("modified\n")
-    git("add", "runtime.py")
-    git("commit", "-m", "code change")
-    assert precheck(tmp_path, base, git("rev-parse", "HEAD"))[0] == "manual_only=false"
-    git("reset", "--hard", "HEAD^")
+    assert precheck(base, git("rev-parse", "HEAD"))
     git("tag", "-d", "v0.1.0.dev1")
-    assert precheck(tmp_path, base, git("rev-parse", "HEAD"))[0] == "manual_only=false"
+    assert not precheck(base, git("rev-parse", "HEAD"))
 
 
-def test_manual_other_sections_fall_back(release_repo, tmp_path):
+def test_mixed_and_ordinary(release_repo, tmp_path, precheck):
     git, base, _ = release_repo
-    (tmp_path / "MANUAL.md").write_text("## 更改安装步骤\n", encoding="utf-8")
+    before = git("rev-parse", "HEAD")
+    with (tmp_path / "MANUAL.md").open("a", encoding="utf8") as stream:
+        stream.write("\n## Commands\n")
     git("add", "MANUAL.md")
-    git("commit", "-m", "unrelated manual change")
-    assert precheck(tmp_path, base, git("rev-parse", "HEAD"))[0] == "manual_only=false"
-
-
-def test_manual_fenced_command_changes_fall_back(release_repo, tmp_path):
-    git, base, _ = release_repo
-    with (tmp_path / "MANUAL.md").open("a", encoding="utf-8") as file:
-        file.write("\n```powershell\nInvoke-Example\n```\n")
-    git("add", "MANUAL.md")
-    git("commit", "-m", "add command")
-    assert precheck(tmp_path, base, git("rev-parse", "HEAD"))[0] == "manual_only=false"
+    git("commit", "-m", "ordinary")
+    assert precheck(before, git("rev-parse", "HEAD"))
+    (tmp_path / "runtime.py").write_text("changed")
+    git("add", "runtime.py")
+    git("commit", "-m", "mixed")
+    assert not precheck(base, git("rev-parse", "HEAD"))
 
 
 @pytest.mark.parametrize(
     ("suffix", "message"),
     [
-        (" [missing](missing.md)", "Manual local link"),
-        (" [outside](../outside.md)", "Manual local link"),
+        (" [missing](missing.md)", "Invalid local link"),
+        (" [outside](../outside.md)", "Invalid local link"),
         (" sk-" + "x" * 28, "Secret pattern"),
         ("   ", "Manual diff formatting"),
     ],
 )
-def test_manual_rejects_bad_links_secrets_and_whitespace(release_repo, tmp_path, suffix, message):
+def test_manual_rejects_bad_links_secrets_and_whitespace(
+    release_repo, tmp_path, suffix, message, precheck
+):
     git, base, _ = release_repo
     (tmp_path / "MANUAL.md").write_text(
         "本手册对应 **0.1.0.dev1**，已发布。" + suffix + "\n\n## 验收记录\n已验收。\n",
@@ -136,7 +108,12 @@ def test_manual_rejects_bad_links_secrets_and_whitespace(release_repo, tmp_path,
     )
     git("add", "MANUAL.md")
     git("commit", "-m", "backfill")
-    assert message in precheck(tmp_path, base, git("rev-parse", "HEAD"), fails=True)
+    if message == "Manual diff formatting":
+        with pytest.raises(subprocess.CalledProcessError):
+            precheck(base, git("rev-parse", "HEAD"))
+    else:
+        with pytest.raises(ValueError, match=message):
+            precheck(base, git("rev-parse", "HEAD"))
 
 
 def test_release_relation_accepts_source_and_rejects_unrelated(release_repo, tmp_path):
@@ -148,10 +125,17 @@ def test_release_relation_accepts_source_and_rejects_unrelated(release_repo, tmp
     spec = importlib.util.spec_from_file_location(
         "ci_backfill_relation", Path(scripts) / "ci_backfill.py"
     )
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    git, _, release = release_repo
-    assert module.release_source_reachable(release)
+    git, source, release = release_repo
+    assert module.release_source_reachable(release, release)
+    assert not module.release_source_reachable(release)
+    assert module.release_source_reachable(release, verified_dev=source)
+    assert module.release_identity(source, "HEAD", lookup_dev=lambda sha: source)
+    assert not module.release_identity(source, "HEAD", lookup_dev=lambda sha: "f" * 40)
+    git("tag", "-d", "v0.1.0.dev1")
+    assert not module.release_identity(source, "HEAD", lookup_dev=lambda sha: source)
     git("switch", "--orphan", "unrelated")
     (tmp_path / "orphan.txt").write_text("unrelated")
     git("add", "orphan.txt")

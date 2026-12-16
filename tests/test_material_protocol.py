@@ -12,6 +12,8 @@ from test_tools import call, protocol
 from test_windows_integration import backend as backend
 from test_windows_integration import until
 
+pytestmark = pytest.mark.integration
+
 ORIGINAL = b"synthetic-original-image"
 
 

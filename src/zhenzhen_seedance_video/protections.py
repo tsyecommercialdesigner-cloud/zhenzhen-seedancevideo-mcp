@@ -291,7 +291,7 @@ class Protections:
             latest, response = inspect(c)
             if response is not None:
                 return response
-            if latest["evidence_kind"] != evidence_kind:
+            if latest is None or latest["evidence_kind"] != evidence_kind:
                 raise PublicOperationError("PROTECTION_CLEAR_EVIDENCE_REQUIRED")
             now = datetime.now(UTC).isoformat()
             c.execute("DELETE FROM preferences WHERE name=?", (name,))

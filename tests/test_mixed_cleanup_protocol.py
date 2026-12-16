@@ -13,6 +13,8 @@ from test_tools import call, protocol
 from test_windows_integration import backend as backend
 from test_windows_integration import until
 
+pytestmark = pytest.mark.release_only
+
 
 def deletions(control):
     kinds = [

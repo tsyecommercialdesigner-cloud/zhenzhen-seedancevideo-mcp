@@ -30,7 +30,7 @@ class ActualCharge:
             )
         ):
             raise ValueError("INVALID_ACTUAL_CURRENCY")
-        if self.raw_status not in ("SUCCESS", "completed", "failed"):
+        if self.raw_status not in ("SUCCESS", "FAILURE", "completed", "failed"):
             raise ValueError("UNVERIFIED_CHARGE_STATUS")
         if len(self.evidence_digest) != 64 or any(
             char not in "0123456789abcdef" for char in self.evidence_digest

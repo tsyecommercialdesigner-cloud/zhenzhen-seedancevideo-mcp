@@ -1,0 +1,26 @@
+{
+  "code": "success",
+  "data": {
+    "task_id": "task_anon_domestic_01",
+    "status": "FAILURE",
+    "progress": "100%",
+    "fail_reason": "The input image may contain sensitive information, please replace it and try again. | 输入图像可能包含敏感信息，请您更换后重试",
+    "result_url": "The input image may contain sensitive information, please replace it and try again. | 输入图像可能包含敏感信息，请您更换后重试",
+    "usage": {
+      "amount": 0,
+      "currency": "¥"
+    },
+    "properties": {
+      "origin_model_name": "seedance-2.0-fast-multi"
+    },
+    "data": {
+      "id": "task_anon_domestic_01",
+      "model": "seedance-2.0-fast-multi",
+      "status": "failed",
+      "error": {
+        "code": "1501",
+        "message": "The input image may contain sensitive information, please replace it and try again. | 输入图像可能包含敏感信息，请您更换后重试"
+      }
+    }
+  }
+}

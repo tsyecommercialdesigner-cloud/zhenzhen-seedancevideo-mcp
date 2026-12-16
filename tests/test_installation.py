@@ -9,6 +9,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from test_lifecycle import factory as factory
@@ -19,6 +20,8 @@ from zhenzhen_seedance_video.admission import AdmissionService
 from zhenzhen_seedance_video.ownership import ProcessIdentity
 from zhenzhen_seedance_video.scheduler import Scheduler
 from zhenzhen_seedance_video.storage import Database
+
+pytestmark = pytest.mark.integration
 
 REPO = Path(__file__).resolve().parents[1]
 VERSION = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
@@ -132,6 +135,13 @@ async def test_clean_source_install_stdio_discovery_and_external_state(tmp_path)
             await session.initialize()
             tools = (await session.list_tools()).tools
             assert "submit_video" in {tool.name for tool in tools}
+            status = (await session.call_tool("get_service_status", {})).structured_content
+            assert status["execution_mode"] == "local"
+            assert not status["dispatch_allowed"]
+            invalid = await session.call_tool(
+                "submit_video", {"request_key": "invalid", "request": {"model": "unknown"}}
+            )
+            assert invalid.structured_content["error"] == "MODEL_NOT_SUPPORTED"
             assert not (await session.list_resources()).resources
             assert not (await session.list_prompts()).prompts
             result = await session.call_tool(

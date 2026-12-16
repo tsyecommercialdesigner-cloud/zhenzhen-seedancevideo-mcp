@@ -1,9 +1,13 @@
 import asyncio
 
+import pytest
+
 from zhenzhen_seedance_video.config import load_configuration
 from zhenzhen_seedance_video.leases import LeaseManager
 from zhenzhen_seedance_video.rpc import RPCServer, read_frame, write_frame
 from zhenzhen_seedance_video.runtime import serve_until_idle
+
+pytestmark = pytest.mark.release_only
 
 
 async def test_draining_rejects_rejoin_and_ends_inflight_with_bound(tmp_path, network_guard):

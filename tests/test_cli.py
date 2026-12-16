@@ -6,6 +6,8 @@ import pytest
 from zhenzhen_seedance_video import __version__
 from zhenzhen_seedance_video.cli import main
 
+pytestmark = [pytest.mark.integration, pytest.mark.documentation]
+
 
 def test_version_entrypoint():
     result = subprocess.run(

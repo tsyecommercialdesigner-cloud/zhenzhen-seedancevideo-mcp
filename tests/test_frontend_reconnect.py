@@ -4,6 +4,8 @@ import pytest
 
 from zhenzhen_seedance_video.frontend import ReconnectingClient
 
+pytestmark = pytest.mark.component
+
 
 class FakeConnection:
     def __init__(self, closed=False, fail=False):
