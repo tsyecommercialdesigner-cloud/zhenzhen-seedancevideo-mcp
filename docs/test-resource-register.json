@@ -1239,5 +1239,25 @@
     "status": "removed, no active process, verified absent",
     "release_condition": "fixture verified",
     "cleanup": "verified and removed 37 internal pytest links and temporary root"
+  },
+  {
+    "path": "GitHub Actions / FOUR_TIER_RELEASE_ENABLED",
+    "purpose": "temporary controlled release switch",
+    "version": "0.1.0",
+    "task": "adopt-four-tier-ci 8.4",
+    "owner": "Agent",
+    "status": "removed after successful run 49771533147",
+    "release_condition": "run completed or stopped",
+    "cleanup": "verified unchanged, deleted temporary switch and confirmed absent; permanent protection and environments retained"
+  },
+  {
+    "path": ".cache/v010-live",
+    "purpose": "independent installation, published tag upgrade and rollback, temporary synthetic state and backups",
+    "version": "v0.1.0.dev4 and v0.1.0",
+    "task": "adopt-four-tier-ci 8.4",
+    "owner": "Agent",
+    "status": "removed after successful upgrade and rollback 2026-12-16",
+    "release_condition": "after validation or interruption",
+    "cleanup": "checked private paths, no processes or reparse points, verified absent after removal; retained shared uv runtime and cache"
   }
 ]
