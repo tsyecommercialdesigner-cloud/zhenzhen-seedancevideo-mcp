@@ -85,3 +85,58 @@ dev 的唯一检查来自[旧 PR 运行](https://github.com/tsyecommercialdesign
 ### 2.2 · dev 集成后的符号链接夹具修复
 
 [首次 dev 推送](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49765683509) 在 6334880fd3f29e9f9ca0272f4410c3ceb1a47e80 执行 492 项，test_fallback[link] 失败，暂停推进 main。在临时仓库用进程级 core.symlinks=true 复现，ls-tree 确认第二次 commit -a 把索引中的 MANUAL.md 从 120000 改回 100644，因此实际差异只剩 README。改为只暂存 README，并断言最终链接及可执行位模式。分类规则未放宽。分别以 true 和 false 执行 tests/test_ci_docs.py，各 18 项通过。Ruff、格式及全仓 Pyright 通过。已移除 .cache/ci-link 和 37 个临时链接。远端复验以修复合入后的独立推送记录为准。
+
+## 2026-12-16 · 8.1、8.3、8.4 正式仓库与首次发布
+
+按维护者决定，使用现有候选和真实发布取证。保留只读全量检查、冻结、草稿和公开独立审批。未建立演练仓库，未向正式仓库注入故障。
+
+- [修复后 dev](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49766269173) 对 6be4caef51b4dfa01adc4be1b3005fe0ee22b5f8 通过 196 单元及 296 组件测试。首次失败后人工暂停推进，不据此推断平台自动阻断。
+- [PR 34](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/34) 的[有效候选](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49766602380) 782a7485344876299434916b363d6b2b30d0e049 及 [main 实际推送](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49767738779) 7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16 各通过 169 契约及 111 集成测试。共同树 05b68083a563baa196ca2cc3ee197d7d5b58fa25。上述事件发生在规则启用前。
+- 8.3 经单独授权于 18:07（UTC+8）启用 [main-release-protection](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/rules/29681703)。原规则、队列、在途 PR 和旧必需检查均无。回读 main 受保护，要求 PR、GitHub Actions 应用 15368 的 quality，禁止删除与强推，无绕过主体，未改 dev。应用绑定无法区分同应用同名工作流。独立运行 qualify 核对分支工作流路径、ID 418125227、推送事件、SHA、尝试 1、作业 153318357904 及步骤通过，后续合并仍须独立核验来源。
+- 两个审批环境仅允许 main 分支，指定维护者、允许本人审阅、禁止管理员绕过。确认标签与发行未占用后临时开启发布，18:08:32（UTC+8）发起[受控发布](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49771533147)。资格作业 153331279204 通过。
+
+### 第 4 层 · 尝试 1
+
+[只读作业 153331579245](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49771533147/job/153331579245) 通过。独立发现并执行 874 项（196 单元、296 组件、169 契约、111 集成、102 发布专属），跳过和失败均为 0，含压力、并发、恢复、大文件及历史兼容。全量步骤 703.89 秒，覆盖率 90.53%。锁、Ruff、格式、Pyright、文档与秘密检查、依赖审计、构建与双包干净安装检查均退出 0。未调用视频供应商或更改实际 Host。
+
+从 Actions 下载到内存验证三个归档的 SHA-256，回归记录 16985643906、包 16986184527、资格 16986407351。核实目标、推送运行、本次运行、尝试、作业、大小及各文件摘要一致。草稿在维护者审批前处于 waiting。冻结内容如下。
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| zhenzhen_seedancevideo_mcp-0.1.0.tar.gz | 355093 | 979ea7392820025c596b47edd99730f955150e1ef106ddb7cf40a521bc7c4421 |
+| zhenzhen_seedancevideo_mcp-0.1.0-py3-none-any.whl | 116524 | 2180b19d8e462b3da42db66d718375911d73e320395999ebecb9489fd71e089c |
+| SHA256SUMS.txt | 222 | 954ef41c98353f39e825f33d76320d419b3418824830274be49f0af6ea021f9f |
+| qualification.json | 1262 | 9fff360baf93cbc058e3b7e101ba6250f80ff2abde75cf096c1963178281691a |
+
+### 两次审批和正式标签验收
+
+维护者分别批准 release-draft（作业 153340073148）与 release-publish（153341066524）。二者均观察到等待审批及批准后成功。回读 [Release 484610406](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.0) 已于 2026-12-16 18:25:35（UTC+8）正式公开，非草稿、非预发布。标签与目标均为 7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16，四项附件大小与摘要逐一匹配。运行完成后确认开关未被其他人修改，删除本次创建的临时变量并回读确认不存在，保留分支保护及审批环境。
+
+使用 .cache/v010-live 两个独立 Git 安装、独立 LOCALAPPDATA、占位凭据及 local 模式。正式版从官方标签克隆，dev4 从该克隆的原版标签检出并核对官方 origin。uv 0.12.9 复用依赖缓存离线 sync --locked --no-dev，分别得到 0.1.0 与 0.1.0.dev4，两版 protocol_probe 均为协议 2025-11-25、26 工具、local=ok。调用正式 upgrade.ps1 核对线上来源、资格和实际 Git 标签，十步通过，UPGRADE_OK v0.1.0。随后在该测试副本用本次备份的 manifest.json 执行 rollback.ps1，十步通过，ROLLBACK_OK 9f2d0f2f86896b0c439c4646adeea090fdf2996a。两次切换后分别核对提交和 .env、含一条已结算模拟任务的 SQLite 库、初始化标记及模拟视频摘要，均未改变。未验证实际 Host 或供应商。保留协议探针历史偶发失败、供应商完整产物集合待核实及已关闭的 Job 生命周期限制。
+
+### 单手册回填与远端结论
+
+按授权仅提交 MANUAL.md。check_manual.py、ci_docs.check_document、git diff --cached --check 及线上四附件大小与摘要比对通过。审阅安装、维护和升级固定提交，历史限制不变。回填不修改标签或发行包。
+
+- [PR 35](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/35) 功能分支 86a0bc7603d6044ad0c98272a2a5ca7a73ee860d 无常规检查。[dev 推送](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49775289718) 758e99b14e08a6d292738a1390f3bf6f146afe36 通过 3 单元、3 组件。
+- [PR 36](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/36) 在必需检查待完成时显示 BLOCKED。草稿运行 49775544723 已取消，未借用结果。核验[当前候选](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49775559153) ad2d16e64b56771f4bf865fd1aa917330900f09e 通过 3 契约、5 集成，来源绑定上述 dev 运行。确认必需 quality 及各步骤成功、合并状态 CLEAN 后按源 SHA 正常合入。
+- [main 推送](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49775844118) 80d1c62747c457d5959fdf08f81b439e91939fa2 独立通过 3 契约、5 集成。回读三次 evidence.json，scope 均为 documentation，manual_exit 与 exit_code 均为 0，候选比较 changed 为空。两分支树相同，相对 v0.1.0 只改 MANUAL.md。未再次触发发布。复扫临时目录已移除，运行开关已恢复，保护保留。
+
+8.3 配置验收通过。8.1、8.4 正常发布与回填路径通过，完整远端故障验收部分通过。未实测错误手册、旧候选或缺失资格放行尝试、dev 失败时平台自动阻断、失败候选拒绝合并及 main 推送失败拒绝发布。待自然出现可验证的失败或另获隔离验收授权后补证。未启用队列，不适用。没有在正式仓库制造失败，未将本地负面测试或等待中状态算作上述阻断证据。
+
+## 2026-12-16 · 归档复核与已知限制
+
+维护者确认接受两项远端验收限制。[归档任务清单](../openspec/changes/archive/2026-12-16-adopt-four-tier-ci/tasks.md)保留 41/43 项完成，8.1、8.4 未勾选。8.3 已完成。上述发布和手册回填记录证明正常路径通过。归档不扩大验收范围。
+
+| 任务 | 已有证据 | 保留的远端验收限制 |
+| --- | --- | --- |
+| 8.1 | 正式发布独立执行 874 项测试。手册回填三次检查分别执行 6、8、8 项。旧运行取消，当前候选通过。 | 未在远端实测旧候选、错误手册示例或缺失资格被拒绝，也未逐一构造改名和缺失基线等回退情形。 |
+| 8.4 | dev 曾失败并由维护者暂停推进。PR 36 在等待必需检查时受阻，通过后合入。实际发布依次取得两次批准。 | 未实测 dev 失败时平台自动阻断推进、候选失败阻止合并、main 推送失败阻止发布。未启用合并队列，队列验收不适用。 |
+
+后续由维护者在自然发生相关失败或另获授权使用隔离目标时，补记提交、运行链接、阻断结果和修正后的新结果。正式仓库不注入故障。发现误放行时暂停受影响的合并或发布并单独跟踪修复。
+
+[工程实践主规范](../openspec/specs/engineering-practices/spec.md)新增 5 项、修改 1 项、移除 2 项已转为正式要求的审议稿。[Git 协作主规范](../openspec/specs/git-collaboration/spec.md)修改 4 项。保留原有标题、用途、未涉及要求和原有修改项的场景。工程指南已区分正式四级 CI 与仍在审议的双模式升级，[设计文档](../openspec/changes/archive/2026-12-16-adopt-four-tier-ci/design.md)已区分实施前基线和归档时状态。
+
+归档前 `openspec validate adopt-four-tier-ci --type change --strict` 和同步后 `openspec validate --specs --strict` 均退出 0，13 份主规范通过。逐项比对两份增量，无剩余同步差异。移动时核对全部 6 个文件的 SHA-256，保留 `.openspec.yaml`，随后调整任务清单的相对链接。`openspec list --json` 返回空的活动变更列表。本次仅核对文档和既有证据，未新增远端运行、供应商调用或 Host 验收。
+
+归档后复查通过。归档增量与两份主规范一致，`openspec validate --all --strict` 通过 13 项，`uv run --frozen python scripts/check_manual.py MANUAL.md` 和 `git diff --check` 均退出 0。对 10 份 Markdown 检查本地链接、代码围栏和敏感模式，核对资源清单 JSON 与任务计数，均通过。
