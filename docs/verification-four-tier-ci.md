@@ -81,3 +81,7 @@ dev 的唯一检查来自[旧 PR 运行](https://github.com/tsyecommercialdesign
 维护者选择准备正式候选 v0.1.0，经 PR 依次合入 dev 和 main。8.1、8.3、8.4 保持未完成，正常 PR 与推送检查不替代远端故障、保护切换或审批验收。正式发布和手册事实回填待门禁具备后另行进行。
 
 包版本、uv.lock、手册安装与升级命令已对齐。uv lock --check、uv sync --locked、入口版本 0.1.0、全仓 Ruff 检查及格式（249 文件）、Pyright 零诊断、手册与秘密检查、OpenSpec 严格校验通过。离线 pytest 专项覆盖 test_manual_gate、test_maintenance、test_configuration_docs、test_failure_protocol、test_failure_recovery、test_provider_response、test_release_control，212 通过，80.30 秒。uv build 构建 0.1.0 源码包和 wheel 并通过 inspect_packages，仅作本地内容检查，不用作发行资产。未联系供应商。临时目录 .cache/v010-candidate 已清理并复扫。
+
+### 2.2 · dev 集成后的符号链接夹具修复
+
+[首次 dev 推送](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49765683509) 在 6334880fd3f29e9f9ca0272f4410c3ceb1a47e80 执行 492 项，test_fallback[link] 失败，暂停推进 main。在临时仓库用进程级 core.symlinks=true 复现，ls-tree 确认第二次 commit -a 把索引中的 MANUAL.md 从 120000 改回 100644，因此实际差异只剩 README。改为只暂存 README，并断言最终链接及可执行位模式。分类规则未放宽。分别以 true 和 false 执行 tests/test_ci_docs.py，各 18 项通过。Ruff、格式及全仓 Pyright 通过。已移除 .cache/ci-link 和 37 个临时链接。远端复验以修复合入后的独立推送记录为准。

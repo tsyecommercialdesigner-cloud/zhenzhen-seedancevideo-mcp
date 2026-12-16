@@ -1229,5 +1229,15 @@
     "status": "removed after local verification",
     "release_condition": "local candidate checks recorded",
     "cleanup": "verified 101 internal pytest links before removal, no matching active process, temporary root absent"
+  },
+  {
+    "path": ".cache/ci-link",
+    "purpose": "Git index symlink fixture reproduction",
+    "version": "0.1.0 candidate",
+    "task": "adopt-four-tier-ci 2.2",
+    "owner": "Agent",
+    "status": "removed, no active process, verified absent",
+    "release_condition": "fixture verified",
+    "cleanup": "verified and removed 37 internal pytest links and temporary root"
   }
 ]

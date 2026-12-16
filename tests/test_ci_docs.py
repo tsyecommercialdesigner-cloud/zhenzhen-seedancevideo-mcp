@@ -81,7 +81,12 @@ def test_fallback(tmp_path, history, change):
         git("add", ".")
     git("commit", "-m", "non-doc")
     (tmp_path / "README.md").write_text("last")
-    git("commit", "-am", "docs only at tip")
+    # Do not re-stage the regular worktree file over the synthetic index mode.
+    git("add", "--", "README.md")
+    git("commit", "-m", "docs only at tip")
+    if change in {"link", "mode"}:
+        expected = "120000" if change == "link" else "100755"
+        assert git("ls-tree", "HEAD", "MANUAL.md").split()[0] == expected
     assert not docs.eligible(base, git("rev-parse", "HEAD"))
 
 
