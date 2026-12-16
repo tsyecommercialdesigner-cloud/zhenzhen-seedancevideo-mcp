@@ -1,0 +1,193 @@
+"""Validate the Windows member manual without running any embedded command."""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path, PureWindowsPath
+
+import yaml
+from ci_backfill import SECRET
+from ci_docs import check_document
+from markdown_it import MarkdownIt
+
+SERVICE = "zhenzhen-seedancevideo-mcp"
+CLI = "zhenzhen-seedance-video"
+SECTIONS = ("环境", "安装", "可用性", "客户端", "排障", "文件", "资源", "功能", "注意", "FAQ")
+PARSER = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [Text.Encoding]::UTF8
+$blocks = [Console]::In.ReadToEnd() | ConvertFrom-Json
+foreach ($block in $blocks) {
+    $errors = $null
+    $tokens = $null
+    $null = [Management.Automation.Language.Parser]::ParseInput(
+        $block.text, [ref]$tokens, [ref]$errors)
+    foreach ($item in $errors) {
+        Write-Output ($block.line + $item.Extent.StartLineNumber)
+    }
+}
+"""
+
+
+def config_example(language, body):
+    if language == "json":
+        config = json.loads(body)["mcpServers"][SERVICE]
+    elif language == "toml":
+        config = tomllib.loads(body)["mcp_servers"][SERVICE]
+    else:
+        plugin = yaml.safe_load(body)[0]["insert"][0]
+        config = plugin["config"]
+        if (plugin["id"], plugin["name"], config["serverName"], config["transport"]) != (
+            SERVICE,
+            "@deepseek-ai/dsh-mcp-client",
+            SERVICE,
+            "stdio",
+        ):
+            raise ValueError
+        upper = config["env"]["NO_PROXY"]
+        if not upper or upper != config["env"]["no_proxy"]:
+            raise ValueError
+        bypass = {entry.strip() for entry in upper.split(",")}
+        if not {"localhost", "127.0.0.1", "::1"} <= bypass or "[::1]" in bypass:
+            raise ValueError
+    args = config["args"]
+    if not isinstance(args, list) or len(args) != 6 or config["command"] != "uv":
+        raise ValueError
+    directory = PureWindowsPath(args[1])
+    if not directory.is_absolute() or ".." in directory.parts:
+        raise ValueError
+    if args != ["--directory", args[1], "run", "--no-sync", CLI, "stdio"]:
+        raise ValueError
+    return directory
+
+
+def powershell_errors(blocks):
+    if not blocks:
+        return []
+    result = subprocess.run(
+        ["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", PARSER],
+        input=json.dumps(blocks),
+        text=True,
+        encoding="utf8",
+        capture_output=True,
+        timeout=20,
+        check=True,
+    )
+    return [int(n) for n in result.stdout.splitlines()]
+
+
+def validate(root: Path):
+    manual = root / "MANUAL.md"
+    text = manual.read_text(encoding="utf8")
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf8"))["project"]
+    tag = "v" + project["version"]
+    errors = []
+
+    def report(rule, line=1):
+        errors.append(f"MANUAL.md:{line}: {rule}")
+
+    try:
+        check_document(root, "MANUAL.md")
+    except (ValueError, OSError):
+        report("repair Markdown fences or local links")
+    for number, line in enumerate(text.splitlines(), 1):
+        if SECRET.search(line) or re.search(
+            r'(?i)\b(?:ZHENZHEN_SEEDANCE_API_KEY|API_KEY)\b["\x27]?\s*[:=]\s*["\x27]?[A-Za-z0-9_-]{4,}',
+            line,
+        ):
+            report("remove embedded credentials or signed URLs", number)
+    heads = list(re.finditer(r"^## (.+)$", text, re.M))
+    for i, name in enumerate(SECTIONS, 1):
+        matches = [
+            (j, h) for j, h in enumerate(heads) if h[1].startswith(f"{i}. ") and name in h[1]
+        ]
+        if len(matches) != 1:
+            report(f"restore section {i} ({name})")
+            continue
+        j, h = matches[0]
+        end = heads[j + 1].start() if j + 1 < len(heads) else len(text)
+        if not text[h.end() : end].strip():
+            report(f"fill section {i}", text.count("\n", 0, h.start()) + 1)
+    seen = set()
+    directories = set()
+    blocks = []
+    for token in MarkdownIt("commonmark").parse(text):
+        if token.type != "fence":
+            continue
+        language = token.info.strip().lower()
+        if token.map is None:
+            raise ValueError("Missing example location")
+        line = token.map[0] + 1
+        if language in {"powershell", "pwsh"}:
+            blocks.append({"line": line, "text": token.content})
+        elif language in {"toml", "json", "yaml", "yml"}:
+            language = "yaml" if language == "yml" else language
+            try:
+                directories.add(config_example(language, token.content))
+                seen.add(language)
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError, yaml.YAMLError):
+                report(f"repair {language} stdio configuration", line)
+        elif language not in {"text", "plaintext"}:
+            report("use a supported example language", line)
+    if seen != {"toml", "json", "yaml"} or len(directories) != 1:
+        report("provide matching Codex, Claude and DSH installation paths")
+    for number in powershell_errors(blocks):
+        report("repair PowerShell syntax", number)
+    commands = "\n".join(block["text"] for block in blocks)
+    tags = re.findall(r"(?m)^\s*git clone .*?--branch\s+['\"]?([\w.-]+)", commands)
+    if tags != [tag] or f"/releases/tag/{tag}" not in text and "待发布" not in text:
+        report(f"align installation and release tag with {tag}")
+    if CLI not in project["scripts"] or not all(
+        x in commands
+        for x in (
+            "sync --frozen --no-dev",
+            CLI + " --version",
+            "zhenzhen_seedance_video.protocol_probe",
+            "rev-parse HEAD",
+            "ExpectedCommit",
+        )
+    ):
+        report("restore locked installation, SHA, version and protocol checks")
+    for tool in ("upgrade.ps1", "rollback.ps1", "smoke.py", "verify_upgrade.py"):
+        file = root / "scripts" / tool
+        if not file.is_file() or file.is_symlink() or not file.stat().st_size:
+            report(f"missing required maintenance entry scripts/{tool}")
+    for tool, flags in (
+        ("upgrade.ps1", ("-ProjectDir", "-Tag", "-ExpectedCommit")),
+        ("rollback.ps1", ("-ProjectDir", "-Manifest")),
+    ):
+        calls = [
+            line
+            for line in commands.splitlines()
+            if re.match(r"^\s*pwsh\s+-NoProfile\s+-File\s+", line, re.I)
+            and "scripts/" + tool in line.replace("\\", "/")
+        ]
+        if len(calls) != 1 or not all(flag + " " in calls[0] for flag in flags):
+            report(f"document one standalone {tool} invocation with required parameters")
+        elif tool == "upgrade.ps1" and not re.search(
+            r"-Tag\s+['\"]?" + re.escape(tag) + r"['\"]?(?:\s|$)", calls[0]
+        ):
+            report(f"align upgrade target with {tag}")
+    return errors
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manual", type=Path)
+    file = parser.parse_args().manual
+    if file.name != "MANUAL.md" or file.is_symlink():
+        parser.error("expected MANUAL.md")
+    try:
+        errors = validate(file.resolve().parent)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        errors = ["MANUAL.md:1: check project metadata, files and PowerShell parser availability"]
+    for error in errors[:25]:
+        print(error, file=sys.stderr)
+    return int(bool(errors))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

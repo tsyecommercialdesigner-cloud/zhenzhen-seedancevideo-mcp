@@ -174,3 +174,9 @@ CompatibilityAdapter 已将固定兼容路径、统一网络与 decode_response 
 
 
 2026-11-14 13.5更新：真实Mini i2v、国内2.5样片及其成片经统一队列/MCP下载复制通过，累计8/10、23.760998/¥。新增已关联NOT_START→queued解析，保留原状态且不允许重提；未观察的SUBMITTED仍拒绝。原Mini任务解析待处理后通过同库重启及显式刷新恢复，未重复POST。三模型完整脱敏响应及持久化回放见generation-queue-observed，详见[专项验收](generation-queue-acceptance.md)。当前61/67、剩余6项，完整集合与其他未知项保持，业务主规范未同步，change未归档。
+
+## 2026-12-16 国内版失败回执
+
+[单条事后 GET](../tests/fixtures/provider/failure-observed/query-failure.json)中，外层 FAILURE 和内层 failed 经原任务身份核实。仅 seedance-2.0-fast-multi 的 data.data.error.code 为字符串 "1501"，且 error.message 或 data.fail_reason 至少一处匹配夹具中的完整英文、中文或原组合，另一处无矛盾时，报告 PROVIDER_INPUT_IMAGE_REJECTED。允许首尾空白。数字码、其他模型、缺证或夹带指令按 REMOTE_TASK_FAILED，result_url 不参与判断。
+
+data.usage.amount 的数值 0 和 currency 的 ¥ 为本次明确实扣，不能证明退款到账。未返回、字段不全和非法费用分别报告 not_returned、incomplete、invalid，格式异常单列 charge_issue。仅按单次完整证据更新，不拼接或累加。其他模型错误码语义及国际版 403 的具体原因待核实。

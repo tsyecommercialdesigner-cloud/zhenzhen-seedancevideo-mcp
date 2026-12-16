@@ -56,6 +56,8 @@ class Tools:
     ):
         self.admission, self.artifacts, self.cleanup = admission, artifacts, cleanup
         self.scheduler, self.leases, self.diagnostics = scheduler, leases, diagnostics
+        if scheduler is not None:
+            scheduler.state.diagnostics = diagnostics
         self.db, self.config = admission.db, admission.config
         self.queries = Queries(self.db, self.config)
         self.state = TaskState(self.db)
@@ -206,7 +208,10 @@ class Tools:
 
     async def refresh_task(self, task_id: str) -> dict:
         """显式单次远端刷新，可能保存新事实并授权下载，不是只读操作。"""
-        return await self._scheduler().refresh(task_id)
+        result = await self._scheduler().refresh(task_id)
+        return (await self.queries.get(task_id)) | {
+            "query_succeeded": result.get("query_succeeded", False)
+        }
 
     async def list_api_protections(
         self, api_id=None, model_id=None, limit=None, cursor=None

@@ -7,6 +7,8 @@ from zhenzhen_seedance_video.provider_response import decode_response
 from zhenzhen_seedance_video.storage import Database
 from zhenzhen_seedance_video.task_state import StateError, TaskState
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.fixture
 async def state(tmp_path):
@@ -66,6 +68,7 @@ async def test_competing_management_actions_have_one_winner(state):
     assert sum(isinstance(item, StateError) for item in outcomes) == 1
     error = next(item for item in outcomes if isinstance(item, StateError))
     assert str(error) == "VERSION_CONFLICT"
+    assert error.snapshot is not None
     assert error.snapshot["version"] == 2
 
 

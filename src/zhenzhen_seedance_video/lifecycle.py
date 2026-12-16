@@ -37,7 +37,7 @@ class Lifecycle:
                         or row["remote_state"] in ("unknown", "queued", "running")
                     )
                 )
-                updates = {"generation_slot_held": held}
+                updates: dict[str, int | str] = {"generation_slot_held": held}
                 reasons = set(json.loads(row["attention"]))
                 if row["auto_mode"] == "active" and not row["locally_cancelled"]:
                     if row["connection_binding"] != self.binding and row["stage"] != "settled":

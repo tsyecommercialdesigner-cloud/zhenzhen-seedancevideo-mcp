@@ -14,6 +14,8 @@ from test_tools import call, protocol
 from test_windows_integration import backend as backend
 from test_windows_integration import until
 
+pytestmark = [pytest.mark.release_only, pytest.mark.recovery]
+
 
 @pytest.mark.parametrize("point", ["before", "after"])
 @pytest.mark.parametrize("retries,action", [(0, "cancel_task"), (1, "abandon_task")])

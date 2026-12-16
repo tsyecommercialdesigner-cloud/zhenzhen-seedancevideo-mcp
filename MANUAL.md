@@ -1,10 +1,10 @@
 # 成员安装与维护手册
 
-本文对应已发布的 `v0.1.0.dev4` 开发预发行版；实际验收范围及仍待核实的事项见下方记录。
+本文对应 `v0.1.0` 正式发布候选，**待发布**。安装及升级命令以目标标签为准，请等正式 Release 公开后再执行。
 
 ## 1. 环境准备与适用范围
 
-安装与升级命令对应已发布的 [v0.1.0.dev4 开发预发行版](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.0.dev4)，标签提交 SHA 为 `9f2d0f2f86896b0c439c4646adeea090fdf2996a`。源码包 SHA-256 为 `b5c0ccf43e6dbcd4b4807e038ea3989e86760739f6306a2be62d3253643b72fd`，wheel SHA-256 为 `0b60e01ef6849584e4189328612b189146b19707957935f79f0b31f731699440`，已核对 [SHA256SUMS.txt](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/download/v0.1.0.dev4/SHA256SUMS.txt)。完整产物集合和部分模型仍待核实。协议探针历史偶发失败的根因尚未定位，Job 生命周期限制仍存在。
+目标包版本为 `0.1.0`，预期标签为 `v0.1.0`。正式提交 SHA、发布时间、CI 与发布运行、资产及摘要均待确认。完整产物集合和部分模型仍待核实。协议探针历史偶发失败的根因尚未定位，Job 生命周期限制仍存在。
 
 仅 Windows；需要 Git、PowerShell 7、uv、可获得的 Python 3.12.14 和 GitHub/包源访问权限。锁定 MCP SDK 2.3.0；传输为本地 stdio，协议版本由客户端与 SDK 协商，具体版本以检查输出为准。uv 安装时按锁文件取得依赖；代理／包源问题应在安装阶段处理。MCP 的网络代理配置不会自动配置 uv。Codex Desktop、Claude Desktop和DeepSeek Harness Desktop已有工具发现/共享查询证据，Codex与DSH已有跨Host主视频交付证据；具体版本和范围见[验证记录](docs/verification-add-local-video-generation-service.md)，不代表任意Host兼容保证。
 
@@ -23,7 +23,7 @@ $ExpectedCommit = Read-Host '输入已发布 Release 中经核对的完整标签
 if ($ExpectedCommit -notmatch '^[0-9a-fA-F]{40}$') { throw '需要完整的 40 位提交 SHA。' }
 if (Test-Path -LiteralPath $ProjectDir) { throw '目标已存在，请按升级步骤处理。' }
 New-Item -ItemType Directory -Path 'D:\MCP' -Force | Out-Null
-git clone --branch v0.1.0.dev4 --single-branch https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp.git $ProjectDir
+git clone --branch v0.1.0 --single-branch https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp.git $ProjectDir
 if ($LASTEXITCODE -ne 0) { throw 'clone 失败，请检查仓库权限和网络。' }
 $ActualCommit = (git -C $ProjectDir rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $ActualCommit -ne $ExpectedCommit) { throw '标签提交不匹配。' }
@@ -36,7 +36,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $ProjectDir '.env'))) {
 }
 ```
 
-版本预期输出 `0.1.0.dev4`；标签 checkout 为 detached HEAD 是正常的。安装后用本地编辑器填写安装目录 `.env`。文件是明文，应限制 NTFS ACL，仅授权实际运行账户和必要管理账户读取。安装不依赖维护者 `.venv`、测试文件或用户 HOME 中的 `.env`。
+版本预期输出 `0.1.0`；标签 checkout 为 detached HEAD 是正常的。安装后用本地编辑器填写安装目录 `.env`。文件是明文，应限制 NTFS ACL，仅授权实际运行账户和必要管理账户读取。安装不依赖维护者 `.venv`、测试文件或用户 HOME 中的 `.env`。
 
 ### 配置与初始化
 
@@ -89,7 +89,7 @@ uv --directory 'D:\MCP\zhenzhen-seedancevideo-mcp' run --no-sync zhenzhen-seedan
 
 本版本协议检查使用独立 local 配置和状态，不要求切换用户的 provider 配置。v0.1.0.dev2 检查行为见该标签的手册；v0.1.0.dev0 不包含此模块。
 
-v0.1.0.dev2 的受控发布准备在 Windows CI 中分别安装源码包与 wheel，并运行版本及 local 协议检查；依赖通过锁文件获取，不代表空缓存离线安装通过。本版 Codex Desktop 验收覆盖新增只读操作，范围见下方验收记录。
+v0.1.0.dev2 的受控发布准备在 Windows CI 中分别安装源码包与 wheel，并运行版本及 local 协议检查；依赖通过锁文件获取，不代表空缓存离线安装通过。v0.1.0.dev4 的 Codex Desktop 验收覆盖新增只读操作，范围见下方验收记录。
 
 ```powershell
 uv --directory 'D:\MCP\zhenzhen-seedancevideo-mcp' run --no-sync python -m zhenzhen_seedance_video.protocol_probe
@@ -174,55 +174,63 @@ API Key 用于供应商；本地前后端 RPC 使用受当前用户目录权限�
 
 启动报配置冲突时，仅新 Host 被拒绝；统一配置并退出所有 Host 后重启。无法确认旧后端退出、schema 过新或库损坏时停止操作，不强杀生产后端，不删库或标记文件。排障见 [本地运行](docs/local-rpc.md) 和 [状态维护](docs/storage-recovery.md)。
 
+### 已提交任务卡在 QUERY_RESPONSE_INVALID
+
+以下用于含嵌套失败回执修复的版本。已发布的 `v0.1.0.dev4` 尚不能解析该回执，升级本身也不会批量重查旧任务。
+
+1. 调用 `list_tasks({"attention_reason":"QUERY_RESPONSE_INVALID"})` 只读筛选，分页时保留筛选条件。记下本地 `task_id`。旧进度可能只是最后一次可信观察。
+2. 确认原任务有执行授权、账号绑定一致且有可靠远端 ID，再调用 `refresh_task({"task_id":"本地任务ID"})`。这会查一次原任务并保存结果。不会重新上传或提交。成功可能自动下载，终态释放的槽位可能让其他已授权任务开始执行并计费。
+3. `query_succeeded=true` 表示查到了可信结果。若同时为 `remote_state=failed`，查看 `failure_diagnostic` 和 `charge`。图片被拒时请检查图片，换图须明确新建任务。原任务不会自动重试，无需为此解除保护。零金额不证明退款到账。仍在生成的待处理任务需显式恢复跟踪。
+4. `query_succeeded=false` 时查看 `query_diagnostic`，用 `get_diagnostic({"diagnostic_id":"返回的诊断ID"})` 反查。按最后观测时间理解进度，核对冲突，勿盲目重提。独立清理失败仍可单独处理。
+
+回滚前停机，保留当前任务库、配置和产物。旧版可能缺少失败详情，不能靠回滚找回已清理的托管素材。勿还原过期库或重放提交。
+
 ### 升级与回滚
 
-以下适用于以 `git clone` 安装的目录。先正常退出同一 Windows 用户下的全部 Host，并确认共享后端已退出；无法确认时停止。记录当前版本、完整提交 SHA 和 Host 路径；按[离线维护](docs/storage-recovery.md)在私有位置备份 `.env`、其权限、任务状态、托管素材及实际输出目录。**备份不能替代下面的数据兼容检查。**
+**目标为 `v0.1.0`，正式升级验收待确认。** 旧的 `v0.1.0.dev4` 是预发布版，其标签不含维护工具和资格附件。请在正式 Release 公开后使用独立维护副本。相同版本、预发布目标或缺少可信证据都会在切换前停止。
 
-从目标版本的 Release 核对标签与完整提交 SHA，并阅读该版本升级说明及数据库兼容要求。每次发布候选须提前将首次安装和下方升级命令中的目标标签、预期版本更新为本次目标，核对包版本及锁文件；尚未发生的发布和验收标为待确认。发布后按实际 Release 回填完整提交 SHA、Release 信息及验收范围，保留未验证项，不改写已发布标签及资产。原目录 `.env` 保持原样；如新版本有必需配置字段，按说明手动合并，不用新模板覆盖。建议将新任务的输出配置在安装目录外；已接收任务记录的输出目录不会自动改址，保留原产物并另行备份。
+**准备维护环境**
 
-安装时按标签克隆会处于 detached HEAD，因此不使用 `git pull` 跟随分支。下面先获取指定标签、核对 SHA，再切换到该标签；请替换目录和目标标签，输入 Release 中核对过的完整 SHA：
+1. 仅适用于 Windows 本地 Git 安装、独立项目虚拟环境、可核验的旧提交和兼容的数据库。起始版本按 `0.1.0.dev4` 的工具契约验证，当前只完成隔离演练。其他起点、解压目录、迁移及强制覆盖均不在本流程内。保留原目录，先请维护者核实兼容性。
+2. 从[官方仓库](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp)在安装目录和数据目录之外单独取得完整维护副本。维护固定提交 **待发布确认**。核对维护者公布的 40 位小写 SHA、官方 HTTPS origin、HEAD 和干净工作树，确认脚本及辅助模块均来自该提交。用 Windows 上的 PowerShell 7、Git、已登录且能读取该仓库 Release 和 Actions 的 GitHub CLI、uv 0.12.9，按维护副本的锁文件准备独立无开发依赖环境（Python 3.12.14、MCP SDK 2.3.0）。保留整个副本和锁定环境直到恢复验收结束。获取依赖需要包源或已准备好的缓存。
+3. 等待任务、下载和清理完成，处理待核对项。关闭所有相关 Host 及其自动重启功能，确认前后端均退出，暂停其他文件写入。使用 Host 同一 Windows 用户、启动环境和路径设置。核对安装根、实际工作区、任务库所在的 `state` 目录、当前输出及所有历史输出目录。输出须独立于安装目录。链接、路径重叠、配置来源不明或仍有占用时停止。另行保留工作区内手动交付的副本。
+4. 确保安装盘预留至少 512 MiB 及足够的构建空间，用户本地盘至少预留受保护数据两倍加 64 MiB，并留足数据库校验空间。备份位于 `%LOCALAPPDATA%\ZhenzhenMaintenance\<备份ID>`，含敏感配置、数据、权限记录和绑定当前用户的校验信息。仅本机保管，不转发。确认以下变量与实际值一致，非默认输出请修改。
 
 ```powershell
-$ErrorActionPreference = 'Stop'
 $ProjectDir = 'D:\MCP\zhenzhen-seedancevideo-mcp'
-$TargetTag = 'v0.1.0.dev4' # 目标标签发布后使用；其他版本请替换
-$ExpectedCommit = Read-Host '输入目标 Release 中经核对的完整提交 SHA'
-if ($ExpectedCommit -notmatch '^[0-9a-fA-F]{40}$') { throw '需要完整的 40 位提交 SHA。' }
-$Origin = git -C $ProjectDir remote get-url origin
-if ($LASTEXITCODE -ne 0 -or $Origin -ne 'https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp.git') { throw '仓库地址不符，请先核对。' }
-$Changes = git -C $ProjectDir status --porcelain --untracked-files=normal
-if ($LASTEXITCODE -ne 0) { throw '无法检查仓库状态。' }
-if ($Changes) { throw '存在本地改动或未跟踪文件；请先安全保留并处理，不要强制覆盖。' }
-$PreviousCommit = git -C $ProjectDir rev-parse HEAD
-if ($LASTEXITCODE -ne 0) { throw '无法记录原提交。' }
-Write-Host "升级前提交：$PreviousCommit；请妥善记录供回滚。"
-git -C $ProjectDir fetch origin tag $TargetTag
-if ($LASTEXITCODE -ne 0) { throw '获取标签失败，请核对网络及本地标签。' }
-$TargetCommit = git -C $ProjectDir rev-parse --verify "refs/tags/$TargetTag^{commit}"
-if ($LASTEXITCODE -ne 0 -or $TargetCommit -ne $ExpectedCommit) { throw '目标标签提交与 Release 不一致，停止升级。' }
-git -C $ProjectDir switch --detach --no-overwrite-ignore "refs/tags/$TargetTag"
-if ($LASTEXITCODE -ne 0) { throw '切换失败；请检查文件冲突，保留配置与数据。' }
-uv --directory $ProjectDir sync --frozen --no-dev
-if ($LASTEXITCODE -ne 0) { throw '锁定安装失败；不要启动 Host。' }
-uv --directory $ProjectDir run --no-sync zhenzhen-seedance-video --version
-if ($LASTEXITCODE -ne 0) { throw '入口检查失败；不要启动 Host。' }
+$MaintenanceDir = 'D:\MCP\seedance-maintenance'
+$MaintenanceCommit = Read-Host '经独立核对的官方维护工具完整 SHA'
+$StateDir = Join-Path $env:LOCALAPPDATA 'ZhenzhenSeedanceVideo\state'
+$OutputDir = Join-Path $env:LOCALAPPDATA 'ZhenzhenSeedanceVideo\outputs'
 ```
 
-核对入口版本与目标 Release 一致后，在停机状态按第 3 节执行适用于目标版本的本地协议检查，再重启 Host 并检查工具发现和服务状态。原安装路径不变时无需修改 Host 路径；若保留的 `.env` 显式设置 `local`，升级不会自动改成 `provider`。本地检查不代表已验证供应商或跨版本升级。
+**升级**　仅在有符合资格的正式版本后，使用该版本手册。独立从正式 Release 取得目标标签和完整提交，不从待检目录推导。确认已停机才传 `-HostsStopped`。
 
-工作区中的未跟踪产物不一定阻止 Git 更新，但若目标版本需要写入同一路径则 Git 会拒绝；已跟踪文件的本地修改也可能造成冲突。本手册命令更保守：只要 `git status` 报告本地改动或未跟踪文件就停止。`.gitignore` 不涵盖所有输出目录，且被忽略文件不出现在普通状态中；`--no-overwrite-ignore` 会拒绝覆盖与目标版本冲突的忽略文件。不要用 `git reset --hard`、`git clean` 或强制切换处理产物。
+```powershell
+$ExpectedCommit = Read-Host '经核对的目标 Release 完整提交 SHA'
+pwsh -NoProfile -File "$MaintenanceDir/scripts/upgrade.ps1" -ProjectDir $ProjectDir -Tag v0.1.0 -ExpectedCommit $ExpectedCommit -MaintenanceCommit $MaintenanceCommit -StateDir $StateDir -OutputDir $OutputDir -HostsStopped
+```
 
-需要回滚时，先退出全部 Host 并确认后端停止，核对旧版本能够读取当前数据库 schema；不兼容时停止并保留当前库。确认兼容且工作区干净后，可用 `git -C $ProjectDir switch --detach --no-overwrite-ignore $PreviousCommit` 切回记录的提交，再执行 `uv --directory $ProjectDir sync --frozen --no-dev`、版本和本地协议检查。分别检查每条命令是否成功；失败不要启动 Host。回滚代码不会回滚数据或撤销远端任务。v0.1.0.dev1 → v0.1.0.dev2 → v0.1.0.dev1 已在 Windows 隔离 local 环境演练，使用合成本地任务和登记的测试产物；不代表真实用户数据、其他版本、schema 迁移或供应商任务均兼容，详见[验证记录](docs/verification-add-local-video-generation-service.md)。
+工具锁定实例，核对正式发布及 CI、停机数据和备份，再切换到精确提交、锁定安装并独立检查版本和隔离 stdio 发现。原有 `.env` 和访问权限须保持不变，显式 `local` 继续生效。仅退出码 0 且唯一的 `UPGRADE_OK <标签> <完整SHA> <备份ID>` 全部匹配才可重启 Host。核对实际启动路径、版本、工具发现和服务状态。协议发现不代表真实 Host、业务功能或供应商已经验证。
 
-数据备份不能当作程序回滚。旧备份会遗漏备份后发生的远端请求；禁止恢复 queued 快照后直接启动派发。必须先在离线副本中将所有未结束任务置为需要核对、保留未知占位，结合原库和远端可靠证据处理窗口。未核实上游反查时保持待处理，不自动重派。详见状态维护说明；首期无自动恢复备份工具。
+**按需恢复**　不要在成功升级后接着执行回滚。遇到 `UPGRADE_FAILED`、非零退出或标记缺失时保持停机。第 1–5 步先纠正环境、占用、来源、路径或备份问题，不用未核验清单。第 6 步失败先核对 HEAD 与工作树，仍为完整原版时排除问题再试。已经切换时，核对本次备份 ID、提交和数据兼容性，使用同一维护副本及上述准备变量，另行执行以下命令。
+
+```powershell
+$Manifest = Read-Host '输入本次私有备份中 manifest.json 的完整绝对路径'
+pwsh -NoProfile -File "$MaintenanceDir/scripts/rollback.ps1" -ProjectDir $ProjectDir -Manifest $Manifest -MaintenanceCommit $MaintenanceCommit -StateDir $StateDir -OutputDir $OutputDir -HostsStopped
+```
+
+仅在数据与快照一致时恢复原提交和锁定依赖，复验入口和协议。退出码 0 且 `ROLLBACK_OK <原完整SHA> <备份ID>` 匹配后才可重新启动并复核 Host。遇到 `ROLLBACK_FAILED`、新任务、权限或文件变化、损坏或不可逆迁移，保留新旧数据与清单并交维护者离线核对。禁止直接覆盖任务库或重放提交。代码回滚不会撤销远端任务。历史演练见[验证记录](docs/verification-add-local-video-generation-service.md)。
 
 ## 6. 文件清单
+
+维护工具由独立固定 Git 副本提供，含 `scripts/upgrade.ps1`、`scripts/rollback.ps1`、`scripts/verify_upgrade.py`、`scripts/smoke.py` 及同提交辅助模块。发行源码包和 wheel 未包含这些维护脚本。
 
 仓库包含 `src/`、`pyproject.toml`、`uv.lock`、`.python-version`、测试、OpenSpec、CI、README 和本手册；`.venv`、本地缓存和构建输出由本机生成。默认安装目录为 `D:\MCP\zhenzhen-seedancevideo-mcp`，运行入口为 `zhenzhen-seedance-video`；任务库和默认产物位于 `%LOCALAPPDATA%\ZhenzhenSeedanceVideo`，输出目录可配置。不存在额外的成员 ZIP 交付。
 
 ## 7. 资源清单
 
-`v0.1.0.dev4` 提供 26 个工具，包括 `get_service_status`、`get_capabilities`、`preflight_video_task`、`submit_video`、`upscale_video`、`find_task_by_request_key`、`get_task`、`list_tasks`、`wait_task`、`refresh_task`、`resume_task_tracking`、`retry_unsubmitted_task`、`cancel_task`、`abandon_task`、`repair_task_materials`、`retry_material_cleanup`、`retry_task_download`、`list_artifacts`、`verify_artifact`、`copy_artifact`、`get_prompt_optimization_policy`、`set_prompt_optimization_policy`、`get_diagnostic`、`list_api_protections`、`clear_api_protection` 和 `emergency_clear_api_protections`。Resources、资源模板和 Prompts 当前无业务内容。参数及调用示例见[工具手册](docs/agent-tools.md)和实际 Host 的工具 schema；历史阶段记录以[最新验证记录](docs/verification-add-local-video-generation-service.md)为准。
+`v0.1.0` 提供 26 个工具，包括 `get_service_status`、`get_capabilities`、`preflight_video_task`、`submit_video`、`upscale_video`、`find_task_by_request_key`、`get_task`、`list_tasks`、`wait_task`、`refresh_task`、`resume_task_tracking`、`retry_unsubmitted_task`、`cancel_task`、`abandon_task`、`repair_task_materials`、`retry_material_cleanup`、`retry_task_download`、`list_artifacts`、`verify_artifact`、`copy_artifact`、`get_prompt_optimization_policy`、`set_prompt_optimization_policy`、`get_diagnostic`、`list_api_protections`、`clear_api_protection` 和 `emergency_clear_api_protections`。Resources、资源模板和 Prompts 当前无业务内容。参数及调用示例见[工具手册](docs/agent-tools.md)和实际 Host 的工具 schema；历史阶段记录以[最新验证记录](docs/verification-add-local-video-generation-service.md)为准。
 
 派发保护的操作流程见[保护排障与解除](docs/agent-tools.md#api-保护排障与解除)。
 
@@ -249,6 +257,8 @@ if ($LASTEXITCODE -ne 0) { throw '入口检查失败；不要启动 Host。' }
 
 
 ## 验收记录
+
+v0.1.0 的正式发布验证、公开标签安装、升级回滚和实际 Host 验收均待确认。维护入口的本地隔离演练见[四级 CI 验证记录](docs/verification-four-tier-ci.md)。以下为历史证据。
 
 Windows Sandbox 安装、三款实际 Host 工具发现和 Codex／DSH 的一次真实跨 Host 主视频交付分别有证据；见[验证记录](docs/verification-add-local-video-generation-service.md)及[业务验收](docs/host-delivery-acceptance-plan.md)。同版本安装切换隔离演练不代表跨版本升级／回滚通过；历史[验收模板](docs/windows-host-acceptance.md)中的旧状态按记录时点阅读。
 

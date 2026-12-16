@@ -13,7 +13,7 @@ import win32event
 import win32file
 import win32process
 
-from .windows_security import protect_directory, reject_reparse_path
+from .windows_security import close_owned_handle, protect_directory, reject_reparse_path
 
 
 class OwnershipError(RuntimeError):
@@ -38,7 +38,7 @@ def process_identity(pid):
             pid, win32process.GetProcessTimes(handle)["CreationTime"].isoformat()
         )
     finally:
-        handle.Close()
+        close_owned_handle(handle)
 
 
 def confirm_exited(identity: ProcessIdentity):
@@ -59,7 +59,7 @@ def confirm_exited(identity: ProcessIdentity):
     except pywintypes.error:
         raise OwnershipError("OLD_PROCESS_EXIT_UNCONFIRMED") from None
     finally:
-        handle.Close()
+        close_owned_handle(handle)
 
 
 class StableLock:

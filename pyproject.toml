@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "zhenzhen-seedancevideo-mcp"
-version = "0.1.0.dev4"
+version = "0.1.0"
 description = "Windows shared local video task service for MCP agents"
 requires-python = "==3.12.14"
 dependencies = [
@@ -31,7 +31,20 @@ only-include = ["src", "docs", "pyproject.toml", "uv.lock", ".python-version", "
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-ra"
+addopts = "-ra --strict-markers"
+markers = [
+    "unit: Pure logic",
+    "component: Local module with controlled dependencies",
+    "contract: Public interface or configuration",
+    "integration: Cross-module and process behavior",
+    "release_only: Extended regression",
+    "documentation: Applicable to document-only changes",
+    "stress: Load",
+    "concurrency: Concurrent operations",
+    "recovery: Crash recovery",
+    "large_file: Large inputs",
+    "compatibility: Historical formats",
+]
 
 [tool.ruff]
 target-version = "py312"
@@ -42,8 +55,20 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 
 [dependency-groups]
 dev = [
+    "coverage[toml]>=7.18.0",
     "markdown-it-py==3.0.0",
+    "pip-audit>=2.10.1",
+    "pyright>=1.1.414",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pyyaml==6.0.3",
     "ruff>=0.17.5",
 ]
+
+[tool.pyright]
+include = ["src", "scripts", "tests"]
+extraPaths = ["scripts", "src"]
+pythonVersion = "3.12"
+pythonPlatform = "Windows"
+venvPath = "."
+venv = ".venv"

@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         asyncio.run(run_backend() if args.mode == "backend" else run_frontend())
     except Exception as error:
-        pending = [error]
+        pending: list[BaseException] = [error]
         for _ in range(16):
             if not pending:
                 break

@@ -116,6 +116,7 @@ async def protection_snapshot(db):
     )
 
 
+@pytest.mark.integration
 async def test_api_protection_list_redaction_and_legacy(surface):
     facade, adapter, http = surface
     model = "seedance-2.0-mini-t2v"
@@ -207,6 +208,7 @@ def emergency_args(preview, operation_id="operator-1"):
 
 
 @pytest.mark.parametrize("change", ["insert", "update", "remove", "insert_remove"])
+@pytest.mark.integration
 async def test_emergency_preview_change_and_safe_retry(surface, change):
     facade, adapter, http = surface
     name = "emergency_clear_api_protections"
@@ -265,6 +267,7 @@ async def test_emergency_preview_change_and_safe_retry(surface, change):
 
 
 @pytest.mark.parametrize("query_fails", [False, True], ids=["query-success", "query-failure"])
+@pytest.mark.integration
 async def test_verified_protection_occurrence_cannot_clear_newer_protection(
     surface, monkeypatch, query_fails
 ):
@@ -335,6 +338,7 @@ async def test_verified_protection_occurrence_cannot_clear_newer_protection(
         assert (await call(b, tool, **args))["error"] == "PROTECTION_VERSION_CONFLICT"
 
 
+@pytest.mark.integration
 async def test_normal_clear_preserves_overlapping_gate_and_rolls_back_failed_receipt(surface):
     facade, _, _ = surface
     await facade.scheduler.protect("all")
@@ -363,6 +367,7 @@ async def test_normal_clear_preserves_overlapping_gate_and_rolls_back_failed_rec
         assert (await submit(b, "still-globally-protected"))["error"] == "API_PROTECTED"
 
 
+@pytest.mark.integration
 async def test_emergency_replay_survives_database_reopen_and_rollback(surface):
     facade, _, _ = surface
     protections = facade.protections
@@ -399,6 +404,7 @@ async def test_emergency_replay_survives_database_reopen_and_rollback(surface):
 
 
 @pytest.mark.parametrize("clear_kind", ["normal", "emergency"])
+@pytest.mark.integration
 async def test_protection_clear_preserves_tasks_and_safe_fifo(surface, clear_kind):
     facade, adapter, _ = surface
     scheduler = facade.scheduler
@@ -502,6 +508,7 @@ async def test_protection_clear_preserves_tasks_and_safe_fifo(surface, clear_kin
 
 
 @pytest.mark.parametrize("surface", ["provider"], indirect=True)
+@pytest.mark.integration
 async def test_unverified_artifacts_are_advisory_across_clients(surface, tmp_path):
     facade, adapter, http = surface
     source = tmp_path / "input.png"
@@ -558,6 +565,7 @@ async def test_unverified_artifacts_are_advisory_across_clients(surface, tmp_pat
         assert len(adapter.posts) == 1
 
 
+@pytest.mark.contract
 async def test_business_diagnostics_are_safe_and_actionable(surface):
     async with protocol() as session:
         request = {
@@ -648,6 +656,7 @@ async def test_business_diagnostics_are_safe_and_actionable(surface):
         assert "sensitive-value" not in json.dumps(unknown)
 
 
+@pytest.mark.contract
 async def test_storage_constraint_through_mcp_and_diagnostic(surface, monkeypatch):
     facade, _, _ = surface
     await facade.db.execute(lambda c: c.execute("CREATE TABLE code_sentinel (value TEXT UNIQUE)"))
@@ -670,6 +679,7 @@ async def test_storage_constraint_through_mcp_and_diagnostic(surface, monkeypatc
         )
 
 
+@pytest.mark.contract
 async def test_unapproved_provider_guard_through_mcp_handler(surface, monkeypatch):
     from zhenzhen_seedance_video.production import require_authorized
 
@@ -691,6 +701,7 @@ async def test_unapproved_provider_guard_through_mcp_handler(surface, monkeypatc
         assert not adapter.posts
 
 
+@pytest.mark.contract
 async def test_server_name_over_stdio(surface):
     environment = {
         key: value
@@ -708,6 +719,7 @@ async def test_server_name_over_stdio(surface):
             assert caps["apis"][0]["api_id"] == "seedance-video"
 
 
+@pytest.mark.contract
 async def test_agent_contract_discovery_and_safe_validation(surface):
     async with protocol() as session:
         tools = {tool.name: tool for tool in (await session.list_tools()).tools}
@@ -839,6 +851,7 @@ async def test_agent_contract_discovery_and_safe_validation(surface):
         assert upscale["ok"] and upscale["audio_source"] == "not_applicable"
 
 
+@pytest.mark.contract
 async def test_mcp_observed_and_legacy_raw_status(surface):
     facade, _, _ = surface
     fixture = Path(__file__).parent / "fixtures/provider/live-observed/query-success-usage.json"
@@ -882,6 +895,7 @@ async def test_mcp_observed_and_legacy_raw_status(surface):
             assert "secret" not in json.dumps(legacy)
 
 
+@pytest.mark.contract
 async def test_full_agent_workflow_and_all_tool_schemas(surface, tmp_path):
     facade, adapter, http = surface
     async with protocol() as session:
@@ -889,6 +903,7 @@ async def test_full_agent_workflow_and_all_tool_schemas(surface, tmp_path):
         assert {t.name for t in tools} == set(TOOL_NAMES)
         for tool in tools:
             assert tool.output_schema
+            assert tool.annotations is not None
             assert tool.annotations.read_only_hint == (tool.name in READ_ONLY)
         assert (await call(session, "get_capabilities"))["apis"][0]["model_count"] == 26
         assert (
@@ -1018,6 +1033,7 @@ async def test_full_agent_workflow_and_all_tool_schemas(surface, tmp_path):
         assert (await call(session, "list_tasks"))["items"]
 
 
+@pytest.mark.integration
 async def test_two_clients_pagination_wait_and_exception_visibility(surface):
     facade, _, _ = surface
     async with protocol() as a, protocol() as b:
@@ -1092,6 +1108,7 @@ async def test_two_clients_pagination_wait_and_exception_visibility(surface):
         assert invalid["ok"] is False
 
 
+@pytest.mark.integration
 async def test_local_queries_provider_gate_and_sanitized_errors(surface, monkeypatch):
     facade, _, _ = surface
     facade.scheduler = None
@@ -1121,6 +1138,7 @@ async def test_local_queries_provider_gate_and_sanitized_errors(surface, monkeyp
         assert "SYNTHETIC_SECRET_TOKEN" not in json.dumps(result)
 
 
+@pytest.mark.integration
 async def test_protocol_cancellation_and_committed_management(surface, monkeypatch):
     facade, _, _ = surface
     accepted = asyncio.Event()
@@ -1180,6 +1198,7 @@ async def test_protocol_cancellation_and_committed_management(surface, monkeypat
         assert current["locally_cancelled"] and current["version"] > found["version"]
 
 
+@pytest.mark.integration
 async def test_duplicate_resume_and_conflict_over_protocol(surface):
     facade, _, _ = surface
     async with protocol() as a, protocol() as b:
@@ -1227,6 +1246,7 @@ async def test_duplicate_resume_and_conflict_over_protocol(surface):
         assert stale["task"]["version"] == results[0]["version"]
 
 
+@pytest.mark.integration
 async def test_copy_cancellation_before_publish_preserves_target(surface, tmp_path, monkeypatch):
     facade, adapter, http = surface
     async with protocol() as a, protocol() as b:
@@ -1272,6 +1292,7 @@ async def test_copy_cancellation_before_publish_preserves_target(surface, tmp_pa
         assert (await call(b, "get_task", task_id=identifier))["delivery"] == "ready"
 
 
+@pytest.mark.integration
 async def test_bounded_pages_and_oversized_response_preserve_identity(surface, monkeypatch):
     facade, _, _ = surface
     from dataclasses import replace
@@ -1298,6 +1319,7 @@ async def test_bounded_pages_and_oversized_response_preserve_identity(surface, m
         assert "untrusted_extra" not in result
 
 
+@pytest.mark.integration
 async def test_observed_progress_changes_version_but_observation_time_does_not(surface):
     from dataclasses import replace
 

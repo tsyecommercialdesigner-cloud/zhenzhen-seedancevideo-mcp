@@ -8,12 +8,22 @@ import secrets
 import stat
 import uuid
 from pathlib import Path
+from typing import Protocol, cast
 
 import ntsecuritycon
 import win32api
 import win32con
 import win32crypt
 import win32security
+
+
+class _OwnedHandle(Protocol):
+    def Close(self) -> None: ...
+
+
+def close_owned_handle(handle: object) -> None:
+    """Owned pywin32 handles expose Close even when bindings annotate an int."""
+    cast(_OwnedHandle, handle).Close()
 
 
 class SecurityError(RuntimeError):
@@ -25,7 +35,7 @@ def current_user_sid():
     try:
         return win32security.GetTokenInformation(token, win32security.TokenUser)[0]
     finally:
-        token.Close()
+        close_owned_handle(token)
 
 
 def reject_reparse_path(path: Path):

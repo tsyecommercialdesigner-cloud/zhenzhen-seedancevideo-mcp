@@ -17,17 +17,19 @@ from zhenzhen_seedance_video.network import NetworkPolicy, origin
 from zhenzhen_seedance_video.scheduler import Scheduler
 from zhenzhen_seedance_video.storage import Database
 
+pytestmark = pytest.mark.release_only
+
 
 @pytest.fixture
 async def factory(monkeypatch, fake_http, clock):
     monkeypatch.setenv("ZHENZHEN_SEEDANCE_API_KEY", "synthetic")
     config = load_configuration()
-    adapter = SyntheticAdapter()
 
-    async def references(row):
-        return [{"url": fake_http.url + "/video"}]
+    class WithArtifacts(SyntheticAdapter):
+        async def artifacts(self, row):
+            return [{"url": fake_http.url + "/video"}]
 
-    adapter.artifacts = references
+    adapter = WithArtifacts()
 
     @asynccontextmanager
     async def open_services(*, binding="binding", limit=3, output=None):

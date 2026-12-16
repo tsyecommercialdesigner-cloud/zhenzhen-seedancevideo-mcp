@@ -14,6 +14,8 @@ from test_runtime import runtime_environment as runtime_environment
 from zhenzhen_seedance_video.ownership import OwnershipError, StableLock
 from zhenzhen_seedance_video.runtime import connect_or_start
 
+pytestmark = pytest.mark.release_only
+
 
 async def test_process_lifetimes_owner_lock_and_host_leases(runtime_environment):
     events = []

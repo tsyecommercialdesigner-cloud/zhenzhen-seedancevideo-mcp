@@ -1,31 +1,94 @@
 """Check conservative documentation classification and its actual checks."""
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 spec = importlib.util.spec_from_file_location("ci_docs", SCRIPTS / "ci_docs.py")
+assert spec is not None and spec.loader is not None
 docs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(docs)
 
 
+@pytest.fixture
+def history(tmp_path):
+    def git(*args):
+        return subprocess.check_output(["git", *args], text=True).strip()
+
+    git("init", "-b", "dev")
+    git("config", "user.email", "local@example.invalid")
+    git("config", "user.name", "Fixture")
+    for name in ("README.md", "MANUAL.md", "code.py"):
+        (tmp_path / name).write_text("a")
+    git("add", ".")
+    git("commit", "-m", "baseline")
+    return git, git("rev-parse", "HEAD")
+
+
+def test_full_diff_and_tier_selection(tmp_path, history):
+    git, base = history
+    for path in ("README.md", "MANUAL.md"):
+        (tmp_path / path).write_text("b")
+        git("commit", "-am", "edit")
+    head = git("rev-parse", "HEAD")
+    for tier in ("dev", "main"):
+        assert docs.scope(tier, base, head, validator_ready=True)[0] == ["MANUAL.md", "README.md"]
+        assert not docs.scope(tier, base, head, validator_ready=False)[0]
+        assert not docs.scope(tier, base, head, validator_ready=True, source_verified=False)[0]
+    assert not docs.scope("release", base, head, validator_ready=True)[0]
+    for missing in (head, "", "0" * 40, "f" * 40):
+        assert not docs.eligible(missing, head)
+
+
 @pytest.mark.parametrize(
-    ("change", "expected"),
+    "change",
     [
-        ("M\tdocs/guide.md\n", ["docs/guide.md"]),
-        ("M\tREADME.md\nM\tsrc/main.py\n", []),
-        ("M\tdocs/config.json\n", []),
-        ("D\tdocs/guide.md\n", []),
-        ("A\tunknown.md\n", []),
+        "rename",
+        "mode",
+        "link",
+        "delete",
+        "mixed",
+        "docs/x.json",
+        "docs/x.md",
+        "scripts/check_manual.py",
+        "uv.lock",
+        ".github/workflows/ci.yml",
+        "template.txt",
     ],
 )
-def test_classify_by_path_and_status(monkeypatch, change, expected):
-    monkeypatch.setattr(docs, "git", lambda *args: change)
-    assert docs.eligible("base", "HEAD") == expected
+def test_fallback(tmp_path, history, change):
+    git, base = history
+    if change == "rename":
+        git("mv", "code.py", "code.md")
+    elif change == "mode":
+        git("update-index", "--chmod=+x", "MANUAL.md")
+    elif change == "link":
+        blob = git("rev-parse", "HEAD:code.py")
+        git("update-index", "--cacheinfo", f"120000,{blob},MANUAL.md")
+    elif change == "delete":
+        git("rm", "MANUAL.md")
+    else:
+        path = tmp_path / ("code.py" if change == "mixed" else change)
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text("changed")
+        git("add", ".")
+    git("commit", "-m", "non-doc")
+    (tmp_path / "README.md").write_text("last")
+    git("commit", "-am", "docs only at tip")
+    assert not docs.eligible(base, git("rev-parse", "HEAD"))
+
+
+@pytest.mark.parametrize("data", [b"incomplete", b"truncated\0", b"\xff\0README.md\0"])
+def test_corrupt_diff(monkeypatch, data):
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: data)
+    assert not docs.eligible("a" * 40, "b" * 40)
 
 
 def test_links_and_fences(tmp_path):
@@ -41,25 +104,12 @@ def test_links_and_fences(tmp_path):
         docs.check_document(tmp_path, "guide.md")
 
 
-def test_dev_document_change_rejects_secret(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    output, summary = tmp_path / "out", tmp_path / "summary"
-    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    monkeypatch.setenv("BASE_REF", "dev")
-    monkeypatch.setenv("BASE_SHA", "a" * 40)
-    monkeypatch.setattr(docs, "eligible", lambda *args: ["README.md"])
-    monkeypatch.setattr(docs, "git", lambda *args: "+sk-" + "x" * 28)
-    monkeypatch.setattr(docs.subprocess, "run", lambda *args, **kwargs: None)
+def test_dev_document_change_rejects_secret(tmp_path):
+    (tmp_path / "README.md").write_text("sk-" + "x" * 28)
     with pytest.raises(ValueError, match="Secret"):
-        docs.main()
-    assert not output.exists()
+        docs.check_document(tmp_path, "README.md")
 
 
-def test_release_pr_does_not_use_daily_document_path(tmp_path, monkeypatch):
-    output = tmp_path / "out"
-    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    monkeypatch.setenv("BASE_REF", "main")
-    monkeypatch.setenv("BASE_SHA", "a" * 40)
-    assert docs.main() == 0
-    assert output.read_text().strip() == "docs=false"
+def test_release_never_uses_branch_document_scope(monkeypatch):
+    monkeypatch.setattr(docs, "eligible", lambda *a: ["README.md"])
+    assert not docs.scope("release", "a" * 40, "b" * 40, validator_ready=True)[0]

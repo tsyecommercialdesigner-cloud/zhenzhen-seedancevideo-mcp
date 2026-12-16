@@ -9,6 +9,8 @@ import ctypes
 import json
 import os
 import uuid
+from collections.abc import Callable
+from typing import cast
 
 import pytest
 import win32api
@@ -20,6 +22,9 @@ from test_runtime import runtime_environment as runtime_environment
 
 from zhenzhen_seedance_video.ownership import StableLock
 from zhenzhen_seedance_video.runtime import connect_or_start
+from zhenzhen_seedance_video.windows_security import close_owned_handle
+
+pytestmark = pytest.mark.release_only
 
 
 class HandleEntry(ctypes.Structure):
@@ -37,7 +42,9 @@ class HandleEntry(ctypes.Structure):
 
 def launcher_job(launcher, launcher_pid, backend):
     """Select by per-handle membership, never by hidden kernel object address."""
-    sentinel = win32job.CreateJobObject(None, "seedance-final-probe-" + uuid.uuid4().hex)
+    # The pywin32 stub omits the owned handle returned by CreateJobObject.
+    create_job = cast(Callable[[None, str], int], win32job.CreateJobObject)
+    sentinel = create_job(None, "seedance-final-probe-" + uuid.uuid4().hex)
     try:
         query = ctypes.WinDLL("ntdll").NtQuerySystemInformation
         query.argtypes = [ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
@@ -84,14 +91,14 @@ def launcher_job(launcher, launcher_pid, backend):
                         duplicate = None
                 finally:
                     if duplicate is not None:
-                        duplicate.Close()
+                        close_owned_handle(duplicate)
             assert len(matches) == 1, "Expected exactly one launcher-held Job containing backend"
             return matches.pop()
         finally:
             for handle, _ in matches:
-                handle.Close()
+                close_owned_handle(handle)
     finally:
-        sentinel.Close()
+        close_owned_handle(sentinel)
 
 
 @pytest.mark.parametrize("mode", ["no_extra_handle", "hold_then_release", "hold_then_grace"])
@@ -122,7 +129,7 @@ async def test_launcher_job_lifetime(runtime_environment, mode):
         assert not win32job.IsProcessInJob(launcher, held_job)
         evidence.update(launcher=start["pid"], backend=record["pid"], flags=hex(flags))
         if mode == "no_extra_handle":
-            held_job.Close()
+            close_owned_handle(held_job)
             held_job = None
         # Retained handle + verified creation time restrict termination to this test launcher.
         win32process.TerminateProcess(launcher, 73)
@@ -134,7 +141,8 @@ async def test_launcher_job_lifetime(runtime_environment, mode):
             assert after["pid"] == record["pid"] and after["host_count"] == 1
             evidence["rpc_alive_with_extra_handle"] = True
             if mode == "hold_then_release":
-                held_job.Close()
+                assert held_job is not None
+                close_owned_handle(held_job)
                 held_job = None
             else:
                 await client.close()
@@ -148,11 +156,11 @@ async def test_launcher_job_lifetime(runtime_environment, mode):
     finally:
         await client.close()
         if held_job is not None:
-            held_job.Close()
+            close_owned_handle(held_job)
         # Bounded failure cleanup uses only this test's retained process handles.
         for handle in (backend, launcher):
             if handle is not None:
                 if await asyncio.to_thread(win32event.WaitForSingleObject, handle, 5000) != 0:
                     win32process.TerminateProcess(handle, 74)
                     await asyncio.to_thread(win32event.WaitForSingleObject, handle, 5000)
-                handle.Close()
+                close_owned_handle(handle)

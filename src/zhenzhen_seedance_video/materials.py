@@ -47,7 +47,7 @@ def locked_source(value):
             win32file.FILE_FLAG_OPEN_REPARSE_POINT,
             None,
         )
-        fd = msvcrt.open_osfhandle(handle.Detach(), os.O_RDONLY | os.O_BINARY)
+        fd = msvcrt.open_osfhandle(int(handle.Detach()), os.O_RDONLY | os.O_BINARY)
         with os.fdopen(fd, "rb") as stream:
             before = os.fstat(stream.fileno())
             if not stat.S_ISREG(before.st_mode):
@@ -105,7 +105,7 @@ def receive(source, *, limit, destination=None, stop=None):
                     output.close()
         return {"sha256": digest.hexdigest(), "size_bytes": size}
     except BaseException:
-        if created:
+        if created and destination is not None:
             reject_reparse_path(destination)
             destination.unlink(missing_ok=True)
         raise

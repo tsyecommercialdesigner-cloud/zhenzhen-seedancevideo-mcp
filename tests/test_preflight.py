@@ -13,6 +13,8 @@ from zhenzhen_seedance_video.preflight import (
     serialize_snapshot,
 )
 
+pytestmark = pytest.mark.contract
+
 
 @pytest.mark.parametrize("model_id", VIDEO_MODELS)
 def test_each_model_capability_matches_identity_and_constraints(model_id):

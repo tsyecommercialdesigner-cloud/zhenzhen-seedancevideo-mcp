@@ -12,21 +12,9 @@ from .error_codes import PublicOperationError
 from .material_readers import MaterialReadError, material_readers
 from .protections import Protections, blocked
 from .provider import NotCreatedEvidence, ProviderFailure
+from .provider_response import ResponseError
 from .storage import StorageError
-from .task_state import StateError, TaskState, _change, _load, _public, _version
-
-QUERY_ATTENTION = {
-    "QUERY_RETRIES_EXHAUSTED",
-    "TRACKING_TIMEOUT",
-    "SUBMISSION_UNKNOWN",
-    "QUERY_REQUEST_TIMEOUT",
-    "QUERY_RESPONSE_INVALID",
-    "PROVIDER_AUTH_OR_PERMISSION",
-    "PROVIDER_RESPONSE_REJECTED",
-    "PROVIDER_TEMPORARY",
-    "CONNECTION_IDENTITY_UNVERIFIED",
-    "CLOCK_ROLLBACK_REQUIRES_REVIEW",
-}
+from .task_state import QUERY_ATTENTION, StateError, TaskState, _change, _load, _public, _version
 
 
 def stamp(seconds):
@@ -445,7 +433,7 @@ class Scheduler:
                 raise StateError("QUERY_IDENTITY_UNAVAILABLE")
             budget = await self._budget(row)
             if not explicit:
-                if row["auto_mode"] != "active":
+                if row["auto_mode"] != "active" or row["stage"] == "settled":
                     return _public(row)
                 if budget["remaining_budget"] <= 0:
                     return await self._attention(task_id, "QUERY_RETRIES_EXHAUSTED")
@@ -454,9 +442,6 @@ class Scheduler:
             try:
                 async with asyncio.timeout(self.config.limits["REQUEST_TIMEOUT_SECONDS"]):
                     observation = await self.adapter.query(row)
-                result = await self.state.observe(
-                    task_id, observation, operation_epoch=row["epoch"], now=stamp(self.now())
-                )
             except (ProviderFailure, TimeoutError, OSError, ValueError) as error:
                 failure = (
                     error
@@ -472,6 +457,7 @@ class Scheduler:
                     await self.protect(
                         failure.scope, failure=failure, phase="query", task_id=task_id
                     )
+                attention = None
                 if not explicit:
                     remaining = max(0, budget["remaining_budget"] - int(failure.temporary))
                     failed = self.config.limits["QUERY_RETRIES"] - remaining
@@ -483,12 +469,43 @@ class Scheduler:
                         "query_failed",
                     )
                     if not remaining or not failure.temporary:
-                        await self._attention(
-                            task_id,
-                            "QUERY_RETRIES_EXHAUSTED" if not remaining else failure.code,
-                            row["epoch"],
-                        )
-                return (await self.state.get(task_id)) | {"query_succeeded": False}
+                        attention = "QUERY_RETRIES_EXHAUSTED" if not remaining else failure.code
+                        if attention not in QUERY_ATTENTION | {
+                            "PROVIDER_EXECUTION_NOT_AUTHORIZED",
+                            "REMOTE_ID_PATH_UNVERIFIED",
+                        }:
+                            attention = "QUERY_RESPONSE_INVALID"
+                invalid = isinstance(error, ValueError)
+                details = (
+                    {"reason": error.reason, "field": error.field}
+                    if type(error) is ResponseError
+                    else {}
+                )
+                code = "QUERY_RESPONSE_INVALID" if invalid else "QUERY_FAILED"
+                if (
+                    type(error) is ProviderFailure
+                    and failure.code == "PROVIDER_EXECUTION_NOT_AUTHORIZED"
+                ):
+                    code = failure.code
+                result = await self.state.query_error(
+                    task_id,
+                    epoch=row["epoch"],
+                    now=stamp(self.now()),
+                    code=code,
+                    details=details,
+                    attention=attention,
+                )
+                return result | {"query_succeeded": False}
+            result = await self.state.observe(
+                task_id,
+                observation,
+                operation_epoch=row["epoch"],
+                now=stamp(self.now()),
+                query_binding=self.binding,
+                explicit=explicit,
+            )
+            if observation.status == "failed" or not result["query_succeeded"]:
+                return result
             if not explicit:
                 await self._record_query(
                     row,
@@ -501,7 +518,11 @@ class Scheduler:
                     row["tracking_deadline"] and self.now() >= seconds(row["tracking_deadline"])
                 ):
                     result = await self._attention(task_id, "TRACKING_TIMEOUT", row["epoch"])
-            return result | {"query_succeeded": True, "refresh_attention": observation.attention}
+            return result | {
+                "query_succeeded": True,
+                "refresh_attention": observation.attention,
+                "query_epoch": row["epoch"],
+            }
 
     async def _record_query(self, row, budget, remaining, due, kind):
         def record(c):
@@ -525,17 +546,16 @@ class Scheduler:
         await self.db.execute(record)
 
     async def refresh(self, task_id):
-        before = await self._row(task_id)
         result = await self.query(task_id, explicit=True)
-        if not result.get("query_succeeded"):
+        if not result.get("query_succeeded") or result["remote_state"] != "succeeded":
             return result
 
         def authorize_result(c):
             row = _load(c, task_id)
-            if row["epoch"] != before["epoch"]:
+            if row["epoch"] != result["query_epoch"]:
                 return _public(row)
-            if row["remote_state"] not in ("succeeded", "failed", "cancelled"):
-                return _public(row)  # A running refresh does not start automatic polling.
+            if row["remote_state"] != "succeeded":
+                return _public(row)
             reasons = set(json.loads(row["attention"]))
             if result.get("refresh_attention"):
                 reasons.add(result["refresh_attention"])
@@ -543,22 +563,17 @@ class Scheduler:
             if "REMOTE_TERMINAL_CONFLICT" in reasons or "REMOTE_STATE_REGRESSION" in reasons:
                 return _public(row)
             updates = {"attention": json.dumps(sorted(reasons)), "generation_slot_held": 0}
-            if row["remote_state"] == "succeeded":
+            updates.update(
+                auto_mode="needs_attention" if reasons - {"ARTIFACT_SET_UNVERIFIED"} else "active"
+            )
+            if row["delivery"] not in ("ready", "missing", "changed"):
                 updates.update(
-                    auto_mode="needs_attention"
-                    if reasons - {"ARTIFACT_SET_UNVERIFIED"}
-                    else "active"
+                    stage="downloading",
+                    delivery="partial" if row["delivery"] == "partial" else "pending",
                 )
-                if row["delivery"] not in ("ready", "missing", "changed"):
-                    updates.update(
-                        stage="downloading",
-                        delivery="partial" if row["delivery"] == "partial" else "pending",
-                    )
-            else:
-                updates.update(stage="settled", cleanup_state="pending", auto_mode="active")
             return _change(c, row, updates, kind="explicit_refresh_result", now=stamp(self.now()))
 
-        return await self.db.execute(authorize_result)
+        return (await self.db.execute(authorize_result)) | {"query_succeeded": True}
 
     async def resume(self, task_id, *, expected_version):
         def resume(c):

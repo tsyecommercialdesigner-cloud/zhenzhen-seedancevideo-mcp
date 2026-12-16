@@ -5,6 +5,8 @@ import pytest
 from zhenzhen_seedance_video.models import VIDEO_MODELS
 from zhenzhen_seedance_video.parameters import DraftFact, MediaFact, ParameterError, normalize
 
+pytestmark = pytest.mark.unit
+
 
 def media(kind="video_url", url="https://example.test/input"):
     return {"type": kind, kind: {"url": url}}

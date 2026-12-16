@@ -92,7 +92,7 @@ class RPCServer:
         frame_limit=8388608,
         max_connections=32,
         max_inflight=8,
-        auth_timeout=5,
+        auth_timeout: float = 5,
         leases=None,
     ):
         if frame_limit < 256 or min(max_connections, max_inflight, auth_timeout) <= 0:

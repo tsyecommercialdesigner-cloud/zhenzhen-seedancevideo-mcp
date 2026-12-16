@@ -24,6 +24,19 @@ CATALOG = {
         ("list_api_protections",),
     ),
     "REMOTE_TASK_FAILED": ("供应商报告任务失败", False, ("get_task",)),
+    "video_generation_failed": ("供应商报告视频生成失败", False, ("get_task",)),
+    "PROVIDER_INPUT_IMAGE_REJECTED": (
+        "供应商提示输入图片可能含敏感信息。请检查图片，换图须明确新建任务，原任务不会自动重试。",
+        False,
+        ("get_task",),
+    ),
+    "QUERY_RESPONSE_INVALID": (
+        "查询回执无法核实，请核对原任务，勿重复提交",
+        False,
+        ("get_task", "refresh_task"),
+    ),
+    "REMOTE_TERMINAL_CONFLICT": ("回执与已确认终态冲突，请核对原任务", False, ("get_task",)),
+    "REMOTE_STATE_REGRESSION": ("回执状态回退，请核对原任务", False, ("get_task",)),
     "RESPONSE_INVALID": ("供应商响应无法按已确认契约解析", False, ("refresh_task",)),
     "CAPABILITY_UNVERIFIED": ("此接口能力尚未核实", False, ("get_capabilities",)),
     "QUERY_FAILED": ("查询暂未取得有效结果", True, ("get_task", "refresh_task")),
@@ -91,6 +104,31 @@ STAGES = frozenset(
 )
 STATES = frozenset({"queued", "in_progress", "completed", "failed"})
 
+QUERY_REASONS = {
+    "REMOTE_STATUS_UNVERIFIED": "未知任务状态",
+    "FAILURE_STATUS_UNVERIFIED": "内层失败状态缺失或矛盾",
+    "INNER_STATUS_UNVERIFIED": "内外层状态组合未经核实或相互矛盾",
+    "INVALID_REMOTE_PROGRESS": "进度格式异常",
+    "RESPONSE_IDENTITY_MISMATCH": "模型或响应身份不符",
+    "REMOTE_ID_MISMATCH": "任务标识缺失或不符",
+    "INVALID_REMOTE_ID": "任务标识格式异常",
+    "INVALID_RESPONSE_JSON": "无法解析查询正文",
+    "INVALID_RESPONSE_ENVELOPE": "回执结构不受支持",
+    "DUPLICATE_RESPONSE_FIELD": "回执字段重复",
+    "NONFINITE_RESPONSE_NUMBER": "回执数字无效",
+    "RESPONSE_NUMBER_OUT_OF_RANGE": "回执数字超出可表示范围",
+    "RESPONSE_TOO_LARGE": "回执超过大小限制",
+    "DRAFT_TASK_ID_MISMATCH": "样片标识不符",
+    "INVALID_ACTUAL_AMOUNT": "实扣金额格式异常",
+    "INVALID_ACTUAL_USAGE": "实扣信息格式异常",
+    "SUCCESS_ENVELOPE_UNVERIFIED": "成功回执结构未核实",
+}
+QUERY_FIELDS = frozenset(
+    "status model object progress task_id id data.status data.progress data.task_id "
+    "data.properties.origin_model_name data.data data.data.status data.data.id "
+    "data.data.model data.usage data.usage.amount data.data.content.draft_task_id".split()
+)
+
 
 def _identifier(value):
     if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
@@ -119,6 +157,17 @@ def safe_record(code, stage, *, task_id=None, details=None, secrets=(), summary_
     }
     if isinstance(details, dict):
         field = details.get("field")
+        if code in (
+            "QUERY_RESPONSE_INVALID",
+            "REMOTE_TERMINAL_CONFLICT",
+            "REMOTE_STATE_REGRESSION",
+        ):
+            reason = details.get("reason")
+            if type(reason) is str and reason in QUERY_REASONS:
+                record["details"]["reason"] = reason
+                record["summary"] = QUERY_REASONS[reason] + "，请核对原任务，勿重复提交"
+            if type(field) is str and field in QUERY_FIELDS:
+                record["details"]["field"] = field
         if code in PARAMETER_CODES and isinstance(field, str) and field in SAFE_FIELDS:
             record["details"]["field"] = field
             if code == "UNKNOWN_OR_INAPPLICABLE_FIELD" and field in SUGGESTIONS:

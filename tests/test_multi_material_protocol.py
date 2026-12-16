@@ -14,6 +14,8 @@ from test_windows_integration import until
 
 from zhenzhen_seedance_video.runtime import _connect, read_record
 
+pytestmark = pytest.mark.release_only
+
 
 @asynccontextmanager
 async def pinned_start(start, phase, config, network_guard):
@@ -21,6 +23,7 @@ async def pinned_start(start, phase, config, network_guard):
     child = await start(phase, worker=WORKER)
     directory = config.root / "runtime"
     record = await asyncio.to_thread(read_record, directory / "discovery.json")
+    assert record is not None
     assert record["launch_id"] is None and child.poll() is None
     port = record["port"]
     network_guard.add(port)

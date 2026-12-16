@@ -11,6 +11,8 @@ from zhenzhen_seedance_video.materials import locked_source
 from zhenzhen_seedance_video.storage import Database, StorageError
 from zhenzhen_seedance_video.task_state import TaskState, _change, _load
 
+pytestmark = pytest.mark.component
+
 
 @pytest.fixture
 async def cleanup(monkeypatch, tmp_path, clock):

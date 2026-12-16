@@ -15,6 +15,8 @@ from zhenzhen_seedance_video.provider_response import ResponseError
 from zhenzhen_seedance_video.scheduler import Scheduler
 from zhenzhen_seedance_video.storage import Database
 
+pytestmark = [pytest.mark.contract, pytest.mark.compatibility]
+
 FIXTURES = Path(__file__).parent / "fixtures/provider/user-supplied"
 
 
@@ -715,3 +717,20 @@ async def test_real_generation_queue_evidence_persisted(setup, case):
         assert restored.get("draft_task_id") == result.get("draft_task_id")
     finally:
         await reopened.close()
+
+
+async def test_failure_only_interpreted_on_successful_get(setup):
+    _, adapter, responses, requests, _, _ = setup
+    body = sample("../failure-observed/query-failure.json")
+    row = {
+        "api_id": "seedance-video",
+        "model": "seedance-2.0-fast-multi",
+        "remote_id": "task_anon_domestic_01",
+    }
+    responses.extend([(200, body), (403, body), (200, body)])
+    with pytest.raises(ResponseError, match="QUERY_ID_REQUIRED"):
+        await adapter.submit(row, {"model": row["model"]})
+    with pytest.raises(ProviderFailure, match="PROVIDER_AUTH_OR_PERMISSION"):
+        await adapter.query(row)
+    assert (await adapter.query(row)).provider_status == "FAILURE"
+    assert [r.method for r in requests] == ["POST", "GET", "GET"]

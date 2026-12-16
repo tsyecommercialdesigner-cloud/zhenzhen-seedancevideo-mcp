@@ -16,6 +16,8 @@ from zhenzhen_seedance_video.provider import ProviderFailure
 from zhenzhen_seedance_video.queries import Queries
 from zhenzhen_seedance_video.storage import Database
 
+pytestmark = pytest.mark.integration
+
 
 async def connect_delivery(setup, *, url="https://cdn.example.com/output.mp4?signature=private"):
     engine, adapter, responses, requests, tid, clock = setup

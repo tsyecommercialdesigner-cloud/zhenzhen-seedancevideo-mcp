@@ -14,6 +14,8 @@ from test_tools import call, protocol
 from test_windows_integration import backend as backend
 from test_windows_integration import until
 
+pytestmark = pytest.mark.release_only
+
 
 @pytest.mark.parametrize("recovery_fault", ["none", "worker", "startup_scan"])
 @pytest.mark.parametrize("point", ["intent", "complete"])

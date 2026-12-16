@@ -10,6 +10,7 @@ import time
 
 from .artifact_manifest import completeness
 from .error_codes import PublicInputError
+from .query_diagnostics import describe, latest_query_issue
 from .task_state import StateError, _load, _public
 
 # The same predicate drives snapshots, pagination and counts within a DB transaction.
@@ -100,6 +101,12 @@ class Queries:
             actions.append("retry_material_cleanup")
         if row["auto_mode"] != "abandoned":
             actions.append("abandon_task")
+        if row["remote_state"] == "failed":
+            actions = [
+                a
+                for a in actions
+                if a not in ("resume_task_tracking", "abandon_task", "retry_task_download")
+            ]
         value["allowed_actions"] = actions
         observation = c.execute(
             "SELECT raw_status,facts FROM remote_observations WHERE task_id=? "
@@ -116,7 +123,7 @@ class Queries:
                 "queued": {"queued", "NOT_START"},
                 "in_progress": {"in_progress", "IN_PROGRESS"},
                 "completed": {"completed", "SUCCESS"},
-                "failed": {"failed"},
+                "failed": {"failed", "FAILURE"},
             }
             value["normalized_status"] = normalized
             value["raw_status"] = (
@@ -131,10 +138,33 @@ class Queries:
             if observation[0] == "failed" and facts.get("error_code") in (
                 "video_generation_failed",
                 "REMOTE_TASK_FAILED",
+                "PROVIDER_INPUT_IMAGE_REJECTED",
             ):
                 value["remote_error_code"] = facts["error_code"]
+                if (
+                    facts["error_code"] == "PROVIDER_INPUT_IMAGE_REJECTED"
+                    and facts.get("provider_code") == "1501"
+                ):
+                    value["provider_code"] = "1501"
+                failure = describe(facts.get("failure_diagnostic"), row["task_id"])
+                if failure:
+                    value["failure_diagnostic"] = failure
+                issue = facts.get("charge_issue")
+                if issue in (
+                    {"reason": "INVALID_ACTUAL_USAGE", "field": "data.usage"},
+                    {"reason": "INVALID_ACTUAL_AMOUNT", "field": "data.usage.amount"},
+                    {"reason": "INVALID_ACTUAL_CURRENCY", "field": "data.usage.currency"},
+                ):
+                    value["charge_issue"] = issue
             if type(progress) in (int, float) and math.isfinite(progress) and 0 <= progress <= 100:
                 value["progress"] = progress
+        diagnostic = describe(latest_query_issue(c, row["task_id"]), row["task_id"])
+        if diagnostic:
+            value["query_diagnostic"] = diagnostic
+        if diagnostic or "QUERY_RESPONSE_INVALID" in value["attention"]:
+            value["current_status_verified"] = False
+            if "progress" in value:
+                value["progress_is_last_known"] = True
         return value
 
     async def get(self, task_id):

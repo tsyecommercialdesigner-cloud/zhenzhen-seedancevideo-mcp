@@ -7,6 +7,8 @@ import pytest
 from zhenzhen_seedance_video.config import load_configuration
 from zhenzhen_seedance_video.rpc import RPCServer, read_frame, write_frame
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 async def rpc(tmp_path, network_guard):

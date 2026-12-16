@@ -18,6 +18,8 @@ from zhenzhen_seedance_video.network import NetworkPolicy, origin
 from zhenzhen_seedance_video.storage import Database
 from zhenzhen_seedance_video.task_state import TaskState
 
+pytestmark = pytest.mark.component
+
 
 def video(brand=b"isom"):
     def box(kind, payload):
