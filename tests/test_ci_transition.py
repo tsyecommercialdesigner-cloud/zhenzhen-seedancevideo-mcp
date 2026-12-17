@@ -61,9 +61,9 @@ def test_windows(stage):
 
     root = Path(__file__).resolve().parents[1]
     final = (root / ".github/workflows/pr-checks.yml").read_text()
-    if stage == "final" and "legacy:" in final:
-        # While the transitional file is active, the final file is preserved separately.
-        final = (root / "scripts/ci_final.yml").read_text()
+    if stage == "final":
+        assert set(yaml.load(final, Loader=yaml.BaseLoader)["jobs"]) == {"checks"}
+        assert "ci_legacy.py" not in final and "transition-only" not in final
     raw = {
         "legacy": (root / "scripts/ci_legacy.yml").read_text(),
         "transition": transition(),

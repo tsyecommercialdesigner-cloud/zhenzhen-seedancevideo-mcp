@@ -322,3 +322,15 @@ uv run --frozen pytest -q --tb=short -p no:cacheprovider --basetemp=.cache/align
 ## 2026-12-17 · 8.3 C1 解除旧晋级依赖
 
 保留旧 layer 测试和双 push。旧 quality 的 promotion 改用第二层候选链，仍在验证前后比对平台候选。test_ci_tier、test_ci_transition、test_ci_gates 共 120 项通过，覆盖缺证、超时、混批、过期尝试及拒绝推送依赖。Ruff 检查与格式检查、Pyright 通过。
+
+### C1 远端与 C2 规则回读
+
+[PR #50](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/50) 源 b19c91099949ee18090c9fd76e60c98b50df949d，第二层 50043171540（154270326519）226 单元、466 组件通过，报告 6b163997515503afa074a5b3cde1db1f607ac4a0bd88bdbf0fb1316d7977c4e0。dev 合入 b01579d0d2262aab75113f65a79f07f700381a00 和候选 110b6275e05cb77d4822ee8c9d330e8b56f82db6 树均为 afb90fa0e8695f386917aa040bf765545237e716。旧推送 50043462847 仍成功，但已不再用作晋级输入。
+
+[#47 双门禁 50043471515](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50043471515) 候选 c2f6a4fd9c139e6a3b917649821a4434090f184b 同树，两作业都通过 213 契约、164 集成。已核对第 1 次尝试的 ZIP、作业、候选和晋级摘要，quality（154271345457，1877459cc25ba646cf4364114d99b0c24906fa585728699aff144ae6cf6da62a）和 main-contract-integration（154271345102，d42f3c2ecf1268260b0ba12093981c54148535a1ddcc31d4a47590aee574d085）都精确引用 #46、#48、#49、#50 第二层报告，顺序一致。Actions 提示三项固定 Action 从 Node 20 转由 24 执行，未阻断。
+
+仅有 #47，CLEAN，无排队、等待或执行中运行。19:43:34 +08 更新规则集 29681703，仅删除 quality（15368）绑定。回读规则集及实际生效规则，两分支均保留强制 PR、禁止强推和删除、严格基线及各自新必需项（15368）。19:43:39 #47 仅要求 main-contract-integration，成功。回退时先恢复可运行的过渡文件和旧检查，再经授权重新绑定，保留新保护。
+
+### C3 隔离验证
+
+活动 pr-checks.yml 与原最终模板 Git 对象同为 dbcbf8d0184b89570d988daa6c3605734ee4f3b2，仅含 pull_request 和 merge_group。移除冗余模板，保留过渡生成器和历史测试。恢复过渡阶段时同步恢复 C1 版本的模板和测试选择逻辑。三组门禁测试 120 项、手册及回填测试 49 项通过。Ruff 和 Pyright 通过。C1、C3 分别使用同一隔离根，分轮清理。
