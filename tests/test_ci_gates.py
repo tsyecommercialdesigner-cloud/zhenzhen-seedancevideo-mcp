@@ -26,6 +26,7 @@ def pull(target="main", ref="dev", number=7, source=B) -> dict:
     return dict(
         id=number + 10,
         number=number,
+        created_at="2026-12-17T10:38:30Z",
         state="open",
         draft=False,
         merge_commit_sha=C,
@@ -155,12 +156,14 @@ def report_bytes(data):
 @pytest.fixture
 def landing(monkeypatch, tmp_path):
     monkeypatch.delenv("CI_QUEUE_TARGETS", raising=False)
-    pr = dict(pull(), merged_at="date", state="closed", merge_commit_sha=D)
+    pr = dict(pull(), merged_at="2026-12-17T10:40:12Z", state="closed", merge_commit_sha=D)
     wf = dict(path=ci.BRANCH_WORKFLOW, id=9)
     run = dict(
         id=11,
         run_attempt=2,
         run_number=17,
+        created_at="2026-12-17T10:38:38Z",
+        run_started_at="2026-12-17T10:38:41Z",
         head_branch="dev",
         head_sha=B,
         repository=repo,
@@ -224,7 +227,7 @@ def landing(monkeypatch, tmp_path):
     dev_source, dev_candidate = "1" * 40, "2" * 40
     dev_pr = dict(
         pull("dev", "feature/facts", 8, dev_source),
-        merged_at="date",
+        merged_at="2026-12-17T10:40:12Z",
         state="closed",
         merge_commit_sha=B,
     )
@@ -293,7 +296,8 @@ def landing(monkeypatch, tmp_path):
             item.update(size_in_bytes=len(raw), digest="sha256:" + hashlib.sha256(raw).hexdigest())
             return dict(artifacts=[item], total_count=1)
         return {
-            f"commits/{B}/pulls": [dev_pr],
+            f"commits/{B}/pulls": [dev_pr, pr],
+            f"commits/{dev_source}/pulls": [dev_pr],
             "pulls/8": dev_pr,
             "actions/runs/12": dev_run,
             "actions/runs/12/attempts/2/jobs": dict(jobs=[dev_job], total_count=1),
@@ -328,6 +332,7 @@ def landing(monkeypatch, tmp_path):
         obj=obj,
         tree=tree,
         dev=dev_record,
+        dev_run=dev_run,
         dev_asset=dev_asset,
     )
 
@@ -479,7 +484,11 @@ def emit_candidate(output, monkeypatch, folder):
         if part == "pulls/" + str(member["number"]):
             return pr
         if part == f"commits/{member['sha']}/pulls":
-            return [pr, *api(name)] if tier == "main" else [pr]
+            return (
+                [pr, *[row for row in api(name) if row["number"] != pr["number"]]]
+                if tier == "main"
+                else [pr]
+            )
         return api(name)
 
     with monkeypatch.context() as patch:
@@ -561,8 +570,165 @@ def test_public_chain(landing, monkeypatch, tmp_path, queue):
         candidate.PACKAGE / "matrix.json"
     )
     store["actions/runs/11"]["pull_requests"].clear()
-    with pytest.raises(b.EvidenceError):
-        b.audit("v0.1.2", D, pin, proof["files"][bundle])
+    if queue:
+        with pytest.raises(b.EvidenceError):
+            b.audit("v0.1.2", D, pin, proof["files"][bundle])
+    else:
+        assert b.audit("v0.1.2", D, pin, proof["files"][bundle]) == proof
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "empty",
+        "later",
+        "same-source",
+        "unproven",
+        "older",
+        "multiple",
+        "baseline",
+        "wrong-ref",
+        "missing",
+        "before",
+        "late-attempt",
+        "new-failure",
+        "metadata",
+        "wrong-list-attempt",
+        "missing-source",
+        "ambiguous",
+        "wrong-parent",
+        "bad-attempt",
+        "wrong-branch",
+        "failed-job",
+    ],
+)
+def test_historical_link_parity(landing, monkeypatch, case):
+    """Replay #46 disappearing and #47 replacing the link, including conflicting evidence."""
+    import importlib
+
+    import ci_candidate
+
+    monkeypatch.syspath_prepend(str(ci_candidate.PACKAGE))
+    b = importlib.import_module("bootstrap")
+    landing.dev_run["pull_requests"] = []
+    proof = ci.verified_merge(R, "main", D)
+    run = landing.run
+    later = pull("main", "dev", 47, E)
+    later["created_at"] = "2026-12-17T10:42:00Z"
+    run["pull_requests"] = []
+    if case in {"later", "same-source", "unproven", "older", "wrong-branch"}:
+        if case == "same-source":
+            later["head"]["sha"] = B
+        if case == "older":
+            later["created_at"] = "2026-12-17T04:29:08Z"
+        if case == "wrong-branch":
+            later["head"]["ref"] = "another-dev"
+        run["pull_requests"] = [
+            dict(number=47, head=dict(sha=later["head"]["sha"]), base=dict(sha=A))
+        ]
+        if case == "unproven":
+            later["head"]["sha"] = C
+    if case == "multiple":
+        run["pull_requests"] = [dict(number=7), dict(number=47)]
+    if case == "baseline":
+        landing.pr["base"]["sha"] = E
+    if case == "wrong-ref":
+        proof["workflow"] = landing.record["workflow"] = (
+            f"{R}/{ci.BRANCH_WORKFLOW}@refs/pull/47/merge"
+        )
+    if case == "missing":
+        del run["pull_requests"]
+    if case == "before":
+        run["created_at"] = "2026-12-17T04:29:08Z"
+    if case == "late-attempt":
+        run["run_started_at"] = "2026-12-17T10:42:00Z"
+    if case == "wrong-parent":
+        landing.obj["parents"].reverse()
+    if case == "bad-attempt":
+        run["run_attempt"] = 3
+    if case == "failed-job":
+        landing.job["conclusion"] = "failure"
+
+    original = ci.api
+
+    def api(path):
+        suffix = path.split("?")[0]
+        if suffix.endswith("/pulls/47"):
+            return later
+        if case == "new-failure" and suffix.endswith("/runs/99"):
+            return dict(run, id=99, run_number=18, conclusion="failure")
+        if case == "metadata" and suffix.endswith("/runs/99/attempts/2/jobs"):
+            return dict(
+                jobs=[dict(id=101, name="metadata-only", conclusion="skipped")], total_count=1
+            )
+        if case == "metadata" and "head_sha=" + B in path:
+            return dict(workflow_runs=[run, dict(run, id=99, run_number=18)], total_count=2)
+        if case == "wrong-list-attempt" and "head_sha=" + B in path:
+            return dict(workflow_runs=[dict(run, run_attempt=1)], total_count=1)
+        if case == "wrong-list-attempt" and suffix.endswith("/runs/11/attempts/1/jobs"):
+            return dict(jobs=[dict(landing.job, run_attempt=1)], total_count=1)
+        if case == "bad-attempt" and "/runs/11/attempts/3/jobs" in path:
+            return dict(jobs=[dict(landing.job, run_attempt=3)], total_count=1)
+        if case == "new-failure" and "head_sha=" + B in path:
+            return dict(
+                workflow_runs=[run, dict(run, id=99, run_number=18, conclusion="failure")],
+                total_count=2,
+            )
+        if suffix.endswith(f"/commits/{B}/pulls"):
+            if case == "missing-source":
+                return original(path)[:1]
+            if case == "ambiguous":
+                return [*original(path), dict(landing.pr, id=101, number=47)]
+        return original(path)
+
+    monkeypatch.setattr(ci, "api", api)
+    monkeypatch.setattr(b, "api", lambda path: api(f"repos/{R}/" + path))
+    if case in {"empty", "later", "metadata"}:
+        assert ci.verified_merge(R, "main", D) == proof
+        b.check_candidate(proof, D)
+    else:
+        with pytest.raises(ValueError):
+            ci.verified_merge(R, "main", D)
+        with pytest.raises(ValueError):
+            b.check_candidate(proof, D)
+
+
+def test_observed_pr_46_and_47(monkeypatch):
+    """Reduced field replay. PR opening bound and attempt start are fixture values."""
+    import importlib
+
+    import ci_candidate
+
+    monkeypatch.syspath_prepend(str(ci_candidate.PACKAGE))
+    b = importlib.import_module("bootstrap")
+    source = "28e1f2f700464a0a545d9b522b9f60ca3674c45c"
+    baseline = "97da608745695ff1598c97e43ca65d545a123f80"
+    landed = "4d0a9072fadae8ca064a1508cf32fffe23ae0442"
+    original = pull("dev", "feature/enable-account-free-upgrades", 46, source)
+    original["base"]["sha"] = baseline
+    original.update(state="closed", merged_at="2026-12-17T10:40:12Z", merge_commit_sha=landed)
+    historical = dict(
+        id=50033498032,
+        head_branch=original["head"]["ref"],
+        head_sha=source,
+        created_at="2026-12-17T10:38:38Z",
+        run_started_at="2026-12-17T10:38:39Z",
+        pull_requests=[],
+    )
+    current = pull("main", "dev", 47, landed)
+    current["created_at"] = "2026-12-17T10:42:00Z"
+    current["base"]["sha"] = "3abe8f0433e16db9ea16d6fd836b563ecf0b4185"
+    stale = dict(
+        id=49976024885,
+        head_branch="dev",
+        head_sha=baseline,
+        created_at="2026-12-17T04:29:08Z",
+        pull_requests=[current],
+    )
+    for verifier in (ci, b):
+        assert verifier._historical_pr(historical, original, baseline, [original], pytest.fail)
+        # The mutable link cannot assign an older run to open PR #47.
+        assert not verifier._in_window(stale, current)
 
 
 def test_missing_docs_category(monkeypatch):

@@ -233,3 +233,52 @@ uv run --frozen pytest -q --tb=short -p no:cacheprovider --basetemp=.cache/align
 获准将维护提交 64cdd0f 与 CI 迁移一并交付，合入 dev 后只开 main PR。dev 旧矩阵没有 sources，缺少 bootstrap.py，维护提交提供两来源及匿名核验基础。复读两分支 SHA 与 8.1 相同，无在途 PR，发布开关未设置。已建立并回读 dev 规则集 29795011，仅限 dev，要求 PR，禁止强推、删除，无绕过者，不要求额外人员批准。main 规则集 29681703 和 quality 保留。合并 main 历史后 47db09e 与维护提交树一致。
 
 保留最终文件 scripts/ci_final.yml，实际使用 ci_transition.py 生成的过渡定义。沿用上文组合命令，临时目录改为 .cache/align82，311 passed、98 deselected，84.54 秒，退出 0。Ruff 检查及格式、Pyright、手册校验和 OpenSpec strict 均退出 0。未执行故障注入或发布。远端结果须另行回读。
+
+## 8.2 正式仓库过渡验收（2026-12-17）
+
+相对原 dev 的 69 个文件经敏感信息扫描和差异检查，保留相关规范片段，未纳入现场报告及无关工作区变更。清理前核对 .cache/align82，解除 238 个夹具链接并移除目录，复扫无新增工作树。远端报告只在内存中校验和解析。工作流 ID 418125227，检查来源 GitHub Actions 15368，以下均为首次尝试，未人为注入故障。
+
+### dev 过渡 PR 与合入
+
+- [PR #46](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/46) 的基线为 97da608745695ff1598c97e43ca65d545a123f80，源为 28e1f2f700464a0a545d9b522b9f60ca3674c45c，候选为 db39c4a38ffa0dec8c892b6fc7bc2a6d2a1d43fd。[第二层运行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50033498032) 的 dev-unit-component 作业 154237036733 成功，常规范围 223 单元、445 组件，均全选全通过。旧作业在 dev PR 不适用。schema 3 报告 SHA-256 为 1f7ee6bbf2152265287f85a5d3ddcca2bc2408c1b9e12d835006895f984a19a0。
+- 按源 SHA 限定合并，dev 合入提交 4d0a9072fadae8ca064a1508cf32fffe23ae0442 与候选父链一致，树均为 d4528a6039763f269c759beeca51eced9e920a17。单独核对 landed、构建输入及工作流引用通过。[旧推送运行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50033782925) 的 integration-dev 作业 154238022872 成功，223 单元、445 组件通过。该运行只保留旧门禁输入。
+- 完整只读命令 `python scripts/ci_platform.py dev 4d0a9072fadae8ca064a1508cf32fffe23ae0442` 退出 1。合入后按源提交查询只有上述 PR 运行，但运行列表、单次运行、尝试和检查套件的 pull_requests 均为空。源和合入提交的关联 PR 端点都返回 #46。ci_platform.find_run 无法建立关联，报告 Missing correlated run。独立核对不能替代完整核验。
+
+### 历史关联反例与修复验收条件
+
+旧运行 49976024885 创建于 04:29:08 UTC，head_sha 为 97da6087。开 #47 前，运行列表中的关联为空。#47 创建于 10:42:00 UTC。随后同一旧运行在详情及按原 SHA 筛选的运行列表中均返回 #47，嵌套源已变为 4d0a9072，与运行的 head_sha 不一致。该现象证明关联字段不稳定，不能将其当作历史快照，也不能仅因字段为空就接受同 SHA 的任意成功结果。
+
+应复核 ci_platform.py 的 find_run、verified_merge 及 bootstrap.py 的 workflow。建议以平台可核实的合入关系、受审工作流及候选记录联合证明唯一归属，保留对同源多 PR、错误基线、混批、旧尝试、伪造报告和队列歧义的拒绝。补测空关联与后续 PR 污染历史两种响应，发布端和匿名端分别核实。该方案未实施，匿名端风险来自静态核对，未发布实测。
+
+### main 并行检查与停止点
+
+[PR #47](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/47) 仅供验收。基线 3abe8f0433e16db9ea16d6fd836b563ecf0b4185，源为 #46 合入提交，候选 0e56145daea7d7a3b5ad7fbae2d00e046b534f09。父链与树已核对。[运行 50034100570](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50034100570) 两个作业同时启动，常规范围各执行并通过 213 项契约和 164 项集成测试，无跳过。两份附件的归属和 ZIP 摘要已核对，手册校验均退出 0。
+
+| 作业 | 报告 SHA-256 | 判定 |
+| --- | --- | --- |
+| quality 154239110534 | 4d2f5efa1c90e07046ac610ee38f246712ba3c97a16a8a29f1950cab44740d81 | schema 2，测试及旧晋级均通过 |
+| main-contract-integration 154239110947 | 0ef179e6398390a421b4f840575da78317adc787bd10e894cb5901d2164b27fe | schema 3，identity 与 layer 成功，promotion 退出 1。作业日志确认 find_run 抛出 Missing correlated run |
+
+整次运行失败。#47 保持 open、未合入，状态 unstable。main 仍只强制 quality；新门禁失败不等同于保护规则已强制阻止合并。不得手动合入。dev 新保护只要求 PR 并禁止删除及强推，尚无新必需项。保留全部旧输入和原审批，发布开关未设。未启用队列，未取得 dev 自然阻断或 main 新门禁完整通过证据。4.2、6.1 重开，8.2 部分完成，8.3、8.4 不推进。验收后的记录为本地修改，未直接写入受保护分支。
+
+## 2026-12-17 · 4.2、6.1 历史 PR 关联修复（本地）
+
+基于 28e1f2f 的工作区，目标 v0.1.2。以上 8.2 记录是修复前的远端事实。本次仅重放字段和合成响应，没有重跑 #47。
+
+- #46 的运行 50033498032 在合入后丢失关联。运行列表先按工作流、事件、源 SHA、源分支和原 PR 时间窗口定位。空数组仅在源提交能唯一对应原 PR、基线及合入父链一致、报告引用精确指向原 PR 且运行和尝试均可核对时接受。字段缺失仍拒绝。
+- 49976024885 的关联后来指向 #47，不能作为 #47 的证据。只有单独核实后来 PR 在原 PR 合入后创建、同仓同分支且源 SHA 不同、关联的源与基线都与后来 PR 一致时，才允许按原候选继续核验。较新失败不得回退，保留仅元数据作业例外。队列不使用此规则。
+- schema 4 冻结原候选工作流引用。发布控制端和独立匿名引导端用同一组响应核对接受与拒绝结果。测试覆盖同源多 PR、无法证明的后来关联、错误基线或父序、混用尝试、作业失败和记录漂移。实际编号及 SHA 的精简用例使用模拟的 PR 打开边界和尝试启动时间，未将其当作平台实测。匿名端未在正式发行中实测。
+
+### 隔离验证
+
+使用 uv run --frozen pytest、禁用缓存插件及独立 basetemp。以下通过项退出码均为 0，范围重叠，不合计。
+
+- 初轮定向 96 项通过。扩充后 113 通过、1 失败，模拟较新失败运行缺少详情路由，补齐后含元数据和清单尝试校验共 116 项通过。
+- tests/test_ci*.py、test_release_control.py、test_manual_gate.py 和 test_standalone_maintenance.py 的 anonymous_evidence、exact_matrix、evidence_must_cover、public_transport、bootstrap_rejects 选择集共 331 通过、98 未选，89.88 秒。
+- 随后仅增补现场编号精简用例。首次收集因测试说明引号缺失失败。修正后重新运行 test_ci_gates.py 与 test_standalone_maintenance.py 的 anonymous_evidence 选择集，117 通过、121 未选。Ruff 全仓检查及格式检查（290 文件）、Pyright（0 错误及警告）、手册检查及 OpenSpec 严格校验通过。
+- 8.2 仍需受保护候选实测。未修改远端、合入 main、撤销旧保护、故障注入或发布。未执行第四层全量验收。
+- 已核对并清理 .cache/align-history 下的夹具链接与测试目录。复扫路径不存在，未新增 worktree。资源清单已标记 removed。
+
+## 2026-12-17 · 8.2 过渡修复前只读复核
+
+在 dev 仍指向 #46 合入点时，`uv run --frozen python scripts/ci_platform.py dev 4d0a9072fadae8ca064a1508cf32fffe23ae0442` 退出 0。关联原 PR #46、候选 db39c4a38ffa0dec8c892b6fc7bc2a6d2a1d43fd、运行 50033498032 第 1 次尝试及作业 154237036733。报告 SHA-256 与上文一致。dev 规则集 29795011 要求 PR，禁止删除和强推。main 29681703 仍绑定 quality（15368）。#47 仍需新候选实测。

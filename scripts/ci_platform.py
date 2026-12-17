@@ -3,6 +3,7 @@
 import json
 import re
 import subprocess
+from datetime import datetime
 
 BRANCH_WORKFLOW = ".github/workflows/pr-checks.yml"
 RELEASE_WORKFLOW = ".github/workflows/release.yml"
@@ -254,7 +255,73 @@ def validate_report(data, target, run, job):
             )
 
 
-def find_run(repo, target, pr):
+def _instant(value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value):
+        raise ValueError("Invalid platform timestamp")
+    return datetime.fromisoformat(value)
+
+
+def _in_window(row, pr):
+    return (
+        row["head_sha"] == pr["head"]["sha"]
+        and row["head_branch"] == pr["head"]["ref"]
+        and _instant(pr["created_at"]) <= _instant(row["created_at"]) <= _instant(pr["merged_at"])
+    )
+
+
+def _historical_pr(run, pr, baseline, sources, lookup):
+    """Live PR links can disappear or point to a later PR on the same branch."""
+    links = run.get("pull_requests")
+    if not isinstance(links, list) or len(links) > 1 or not _in_window(run, pr):
+        return False
+    if (
+        not _instant(run["created_at"])
+        <= _instant(run["run_started_at"])
+        <= _instant(pr["merged_at"])
+    ):
+        return False
+    head = pr["head"]
+    matches = [
+        p
+        for p in sources
+        if p["head"]["sha"] == head["sha"]
+        and p["head"]["repo"]["full_name"] == head["repo"]["full_name"]
+    ]
+    if len(matches) != 1:
+        return False
+    original = matches[0]
+    if not (
+        original["number"] == pr["number"]
+        and original["head"]["ref"] == head["ref"]
+        and original["base"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"]
+        and original["base"]["ref"] == pr["base"]["ref"]
+        and original["base"]["sha"] == pr["base"]["sha"] == baseline
+        and original["merge_commit_sha"] == pr["merge_commit_sha"]
+        and original["merged_at"] == pr["merged_at"]
+    ):
+        return False
+    if not links:
+        return True
+    link = links[0]
+    if link["number"] == pr["number"]:
+        return link["head"]["sha"] == head["sha"] and link["base"]["sha"] == baseline
+    if type(link["number"]) is not int or link["number"] <= pr["number"]:
+        return False
+    later = lookup(link["number"])
+    return (
+        later["number"] == link["number"]
+        and _instant(later["created_at"]) > _instant(pr["merged_at"])
+        and later["head"]["repo"]["full_name"] == head["repo"]["full_name"]
+        and later["head"]["ref"] == head["ref"]
+        and re.fullmatch("[0-9a-f]{40}", later["head"]["sha"]) is not None
+        and later["head"]["sha"] == link["head"]["sha"] != head["sha"]
+        and later["base"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"]
+        and later["base"]["ref"] == pr["base"]["ref"]
+        and later["base"]["sha"] == link["base"]["sha"]
+    )
+
+
+def find_run(repo, target, pr, *, expected=None):
     import os
 
     # The queue setting is controlled by the protected workflow, never a PR input.
@@ -267,7 +334,10 @@ def find_run(repo, target, pr):
     if not queued:
         path += f"&head_sha={sha(pr['head']['sha'])}"
     rows = pages(path, "workflow_runs")
-    matches = [r for r in rows if any(p["number"] == pr["number"] for p in r["pull_requests"])]
+    if queued:
+        matches = [r for r in rows if any(p["number"] == pr["number"] for p in r["pull_requests"])]
+    else:
+        matches = [r for r in rows if _in_window(r, pr)]
     # Ignore only the explicit title-only job. Never skip a broken candidate.
     for item in sorted(matches, key=lambda r: natural(r["run_number"]), reverse=True):
         rid = natural(item["id"])
@@ -280,6 +350,22 @@ def find_run(repo, target, pr):
                 j["name"] == "metadata-only" and j["conclusion"] == "skipped" for j in jobs
             ) and not any(j["name"] in GATES.values() for j in jobs):
                 continue
+        if expected is not None and not queued:
+            require(
+                all(
+                    item[k] == expected[k]
+                    for k in (
+                        "id",
+                        "run_number",
+                        "run_attempt",
+                        "created_at",
+                        "head_sha",
+                        "head_branch",
+                        "conclusion",
+                    )
+                ),
+                "Run listing changed",
+            )
         return rid, event
     raise ValueError("Missing correlated run")
 
@@ -409,16 +495,24 @@ def verified_merge(repo, target, commit):
         )
     data, digest = report_for(repo, rid, attempt)
     validate_report(data, target, run, job)
-    require(
-        sorted((p["number"], p["head"]["sha"], p["base"]["sha"]) for p in run["pull_requests"])
-        == sorted((m["number"], m["sha"], data["baseline"]) for m in data["members"]),
-        "Unrelated run",
-    )
+    if event == "merge_group":
+        require(
+            sorted((p["number"], p["head"]["sha"], p["base"]["sha"]) for p in run["pull_requests"])
+            == sorted((m["number"], m["sha"], data["baseline"]) for m in data["members"]),
+            "Unrelated run",
+        )
     require(data["members"][-1] == source, "Wrong landing")
     if event == "pull_request":
         require(
             run["head_branch"] == source["ref"]
-            and data["workflow"].endswith(f"@refs/pull/{source['number']}/merge"),
+            and data["workflow"] == f"{repo}/{BRANCH_WORKFLOW}@refs/pull/{source['number']}/merge"
+            and _historical_pr(
+                run,
+                pr,
+                data["baseline"],
+                pages(f"{prefix}/commits/{source['sha']}/pulls"),
+                lambda n: api(f"{prefix}/pulls/{n}"),
+            ),
             "Wrong PR",
         )
     else:
@@ -448,7 +542,7 @@ def verified_merge(repo, target, commit):
     final = api(endpoint)
     require(
         all(final[k] == run[k] for k in ("run_attempt", "status", "conclusion", "head_sha"))
-        and find_run(repo, target, pr) == (rid, event),
+        and find_run(repo, target, pr, expected=run) == (rid, event),
         "Run changed",
     )
     return dict(
@@ -471,6 +565,7 @@ def verified_merge(repo, target, commit):
                 "tree",
                 "inputs",
                 "workflow_sha",
+                "workflow",
                 "counts",
                 "scope",
                 "toolchain",
