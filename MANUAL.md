@@ -240,7 +240,7 @@ $Entry = Join-Path $Base 'bootstrap.py'
 $Bundle = "$Base\v0.1.2\$Digest\seedance-maintenance-0.1.2-win_amd64.zip"
 ```
 
-**在线获取**　离线回滚跳过这一段。
+> **在线获取暂缓。** 本版公开下载时出现过网络超时。若核验失败，请停止操作并保留原安装。离线回滚跳过下面的在线下载步骤。
 
 ```powershell
 New-Item -ItemType Directory -Path $Base -Force | Out-Null
