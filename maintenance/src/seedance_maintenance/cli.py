@@ -35,6 +35,9 @@ def parser():
                 c.add_argument("--" + flag, type=Path, required=True)
             c.add_argument("--bundle-sha256", required=True)
             c.add_argument("--hosts-stopped", action="store_true", required=True)
+        if cmd == "upgrade":
+            c.add_argument("--proof-sha256", required=True)
+            c.add_argument("--proof-size", required=True, type=int)
         if cmd == "rollback":
             c.add_argument("--manifest", type=Path, required=True)
         else:
@@ -56,7 +59,7 @@ def _record_info(folder, root, identity, current):
     record = state.read_sealed(manifest)
     if record["root"] != str(root) or record["instance"] != identity:
         return None, False
-    if record.get("format") != 1:
+    if record.get("format") != 2:
         return dict(id=folder.name, phase="unknown", action="use original tool"), False
 
     try:
@@ -127,6 +130,13 @@ def main():
         valid = all(r["status"] == "pass" for r in reports)
         if args.mode == "doctor" or not valid:
             current = source.git(root, "rev-parse", "HEAD")
+            version = source.version(root, current)
+            try:
+                row = source.historical(version, current)
+                supported = source.origin(root) and source.local_tag_matches(root, row)
+            except ValueError:
+                supported = False
+            done = current == getattr(args, "expected_commit", None) and version == MATRIX["target"]
             print(
                 json.dumps(
                     dict(
@@ -134,12 +144,16 @@ def main():
                         maintenance=MATRIX["target"],
                         python=platform.python_version(),
                         platform=MATRIX["platform"],
-                        next_step="upgrade preflight"
-                        if valid and current == MATRIX["source_sha"]
+                        restore_version=version if supported else None,
+                        python_path=sys.executable,
+                        next_step="already installed"
+                        if done
+                        else "upgrade preflight"
+                        if valid and supported
                         else "verify source and portable tools",
                         current=current,
-                        version=source.version(root, current),
-                        supported_source=current == MATRIX["source_sha"],
+                        version=version,
+                        supported_source=supported,
                         recovery=recovery_info(root, current),
                         lock_check="unknown",
                         release="unverified",
@@ -148,7 +162,7 @@ def main():
                     )
                 )
             )
-            return 0 if args.mode == "doctor" and valid and current == MATRIX["source_sha"] else 1
+            return 0 if args.mode == "doctor" and valid and (supported or done) else 1
         from .maintenance import execute_cli
 
         return execute_cli(args, reports)

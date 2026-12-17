@@ -197,22 +197,95 @@ def validate(root: Path):
         "uvx.exe",
     )
     qualification = ordered_block(
-        "releases/tags/" + tag + "'",
-        "git/ref/tags/" + tag + "'",
-        "$Release.draft",
-        "$Release.prerelease",
-        "$ExpectedCommit",
-        "gh release download " + tag + " ",
+        "https://raw.githubusercontent.com/",
+        "$ExpectedCommit/",
+        "bootstrap.py",
+        "$BootstrapSize",
+        "HashData",
+        "$BootstrapHash",
+        "throw",
         "Get-FileHash",
-        "$ProofHash",
-        "$Q.schema",
-        "$Digest",
-        "actions/runs/",
-        "candidate",
-        "conclusion",
+        "& $Python -I -B $Entry "
+        + tag
+        + " $ExpectedCommit $ProofSize $ProofHash $BundleSize $Digest",
     )
-    if "CI 固定 uv 0.12.9" not in text or not 0 <= portable < qualification:
+    if "CI 固定 uv 0.12.9" not in text or min(portable, qualification) < 0:
         report("restore CI pin, portable bootstrap and Release verification before use")
+    if re.search(
+        r"(?im)\bgh(?:\.exe)?\s+|\b(?:GH|GITHUB)_TOKEN\b|api\.github\.com|git pull", commands
+    ):
+        report("remove member authentication and manual API requests")
+    for version in ("v0.1.0", "v0.1.1"):
+        if not re.search(
+            r"(?m)^\| "
+            + re.escape(version)
+            + r" \| [^|]*"
+            + re.escape(tag)
+            + r"[^|]*\| "
+            + re.escape(version)
+            + r" \|",
+            text,
+        ):
+            report("restore upgrade and rollback mapping for " + version)
+    if not all(
+        word in text
+        for word in (
+            "UPGRADE_OK",
+            "ROLLBACK_OK",
+            "备份 ID",
+            "停机",
+            "离线",
+            "历史",
+            "实际 Host",
+            "公开下载",
+            "待确认" if "待发布" in text else "SHA-256",
+        )
+    ):
+        report("explain success, risks and verification scope")
+    if not all(
+        opt in commands
+        for opt in ("--proof-sha256", "--proof-size", "--no-registry", "--no-bin", "--no-config")
+    ):
+        report("restore independent portable bootstrap and qualification pins")
+    if "待发布" in text:
+        placeholders = (
+            "$ExpectedCommit = '待确认'",
+            "$BootstrapHash = '待确认'",
+            "$ProofHash = '待确认'",
+            "$Digest = '待确认'",
+            "$BootstrapSize = 0",
+            "$ProofSize = 0",
+            "$BundleSize = 0",
+        )
+        if not all(line in commands.splitlines() for line in placeholders):
+            report("restore portable bootstrap and pending release pins")
+    else:
+        pins = dict(
+            re.findall(
+                r"(?m)^\$(ExpectedCommit|BootstrapHash|BootstrapSize|ProofHash|"
+                r"ProofSize|Digest|BundleSize) = '?([0-9a-f]+)'?$",
+                commands,
+            )
+        )
+        for name, field in (
+            ("bootstrap.py", "Bootstrap"),
+            ("qualification.json", "Proof"),
+            (f"seedance-maintenance-{tag[1:]}-win_amd64.zip", "Bundle"),
+        ):
+            size = pins.get(field + "Size", "")
+            sha = pins.get("Digest" if field == "Bundle" else field + "Hash", "")
+            if (
+                not size.isdecimal()
+                or not int(size)
+                or len(sha) != 64
+                or f"| {name} | {size} | {sha} |" not in text
+            ):
+                report("align release appendix and command pins")
+        if (
+            len(pins.get("ExpectedCommit", "")) != 40
+            or len(set(re.findall(r"(?m)^\$ExpectedCommit = (.*)$", commands))) != 1
+        ):
+            report("align installation and maintenance SHA")
     used = set()
     for mode in ("doctor", "upgrade", "rollback"):
         found = [

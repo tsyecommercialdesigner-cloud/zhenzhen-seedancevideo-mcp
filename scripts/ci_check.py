@@ -39,12 +39,18 @@ def run_suite(tier, *, docs=False, record=None):
             plugins=[suite],
         )
     if record:
+        if docs and not suite.docs:
+            record.data.update(
+                scope="regular",
+                reason="missing documentation category",
+                omitted=sorted(LAYERS["release"] - LAYERS[tier]),
+            )
         record.data.update(counts=suite.summary(), scenarios=sorted(suite.covered))
     print(
         json.dumps(
             {
                 "tier": tier,
-                "docs": docs,
+                "docs": suite.docs,
                 "counts": suite.summary(),
                 "coverage": sorted(suite.covered),
                 "errors": suite.errors[:10],
@@ -59,6 +65,15 @@ def run_suite(tier, *, docs=False, record=None):
 def branch_check(tier, base, target, *, lookup_dev=None, record=None, associated=True):
     ready = (ROOT / "scripts/check_manual.py").is_file()
     paths, reason = scope(tier, base, target, validator_ready=ready, source_verified=associated)
+    if paths:
+        from ci_docs import safe_text_diff
+
+        subprocess.run(["git", "diff", "--check", base, target], check=True)
+        for name in paths:
+            check_document(ROOT, name)
+
+        if not safe_text_diff(base, target, paths):
+            paths, reason = [], "executable example or uncertain semantics"
     if "MANUAL.md" in paths and release_identity(base, target, lookup_dev=lookup_dev) is False:
         paths, reason = [], "unverified release ancestry"
     print(f"Scope: {tier} / {reason}. Release facts require Agent and maintainer review.")
@@ -72,9 +87,6 @@ def branch_check(tier, base, target, *, lookup_dev=None, record=None, associated
     required = not paths
     if paths:
         required = "MANUAL.md" in paths
-        subprocess.run(["git", "diff", "--check", base, target], check=True)
-        for name in paths:
-            check_document(ROOT, name)
     else:
         try:
             changes = subprocess.check_output(

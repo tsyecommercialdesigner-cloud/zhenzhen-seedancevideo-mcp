@@ -60,11 +60,30 @@ def precheck(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(ci_check, "run_suite", lambda tier, docs: calls.append(docs) or 0)
 
-    def check(base, head):
-        assert ci_check.branch_check("main", base, head, lookup_dev=lambda commit: base) == 0
+    def check(base, head, tier="main"):
+        assert ci_check.branch_check(tier, base, head, lookup_dev=lambda commit: base) == 0
         return calls[-1]
 
     return check
+
+
+@pytest.mark.parametrize("name", ["MANUAL.md", "README.md"])
+@pytest.mark.parametrize(
+    "command", ["Install: winget install Python.Python.3.12", "安装时运行 **uv** sync"]
+)
+def test_install_prose_scope(release_repo, precheck, name, command):
+    git, _, _ = release_repo
+    doc = Path(name)
+    if not doc.exists():
+        doc.write_text("# README\n", encoding="utf8")
+        git("add", name)
+        git("commit", "-m", "baseline")
+    base = git("rev-parse", "HEAD")
+    with doc.open("a", encoding="utf8") as stream:
+        stream.write(f"\n{command}\n")
+    git("commit", "-am", "installation instructions")
+    head = git("rev-parse", "HEAD")
+    assert [precheck(base, head, tier) for tier in ("dev", "main")] == [False, False]
 
 
 def test_published_merge_source_manual_only_is_lightweight(release_repo, precheck):
@@ -141,3 +160,33 @@ def test_release_relation_accepts_source_and_rejects_unrelated(release_repo, tmp
     git("add", "orphan.txt")
     git("commit", "-m", "unrelated")
     assert not module.release_source_reachable(release)
+
+
+@pytest.mark.parametrize("name", ["MANUAL.md", "README.md"])
+@pytest.mark.parametrize(
+    "before,after",
+    [
+        ("", "Install: uv sync --upgrade"),
+        ("", "安装：WinGet install Python.Python.3.12"),
+        ("", "运行 **uv** *sync*"),
+        ("", "使用 *winget* install Python"),
+        ("", "运行 **uv**\nsync"),
+        ("**uv** sync", "**uv** build"),
+        ("**winget** install A", "**winget** install B"),
+        ("使用 uv sync --locked", "使用 uv sync --offline"),
+        ("", "[Download](https://example.invalid/setup.exe)"),
+        ("[go][d]\n\n[d]: old.zip", "[go][d]\n\n[d]: new.zip"),
+        ("", "<a href='new.zip'>download</a>"),
+        ("", "https://example.invalid/download"),
+    ],
+)
+def test_prose_requires_regular(monkeypatch, name, before, after):
+    monkeypatch.syspath_prepend(str(WORKFLOW.parents[2] / "scripts"))
+    import ci_docs
+
+    monkeypatch.setattr(
+        ci_docs.subprocess,
+        "check_output",
+        lambda cmd: (before if cmd[-1].startswith("base:") else after).encode(),
+    )
+    assert not ci_docs.safe_text_diff("base", "target", [name])

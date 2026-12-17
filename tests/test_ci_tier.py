@@ -11,7 +11,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import ci_branch as branch  # noqa: E402
+import ci_legacy as branch  # noqa: E402
 
 pytestmark = pytest.mark.unit
 SHA = "a" * 40
@@ -21,7 +21,7 @@ REPO = "test/project"
 
 
 def test_branch_routes():
-    workflow = (ROOT / ".github/workflows/pr-checks.yml").read_text()
+    workflow = (ROOT / "scripts/ci_legacy.yml").read_text()
     spec = yaml.load(workflow, Loader=yaml.BaseLoader)
     assert set(spec["on"]) == {"push", "pull_request", "merge_group"}
     for event, rule in spec["on"].items():
@@ -72,7 +72,19 @@ def test_binding(event):
 
 @pytest.mark.parametrize(
     "case",
-    ["ok", "timeout", "replaced", "foreign", "failure", "queue", "unknown_queue", "wrong_member"],
+    [
+        "ok",
+        "timeout",
+        "missing",
+        "mixed",
+        "stale",
+        "replaced",
+        "foreign",
+        "failure",
+        "queue",
+        "unknown_queue",
+        "wrong_member",
+    ],
 )
 def test_candidacy(monkeypatch, case):
     event = "merge_group" if case in ("queue", "unknown_queue", "wrong_member") else "pull_request"
@@ -110,17 +122,31 @@ def test_candidacy(monkeypatch, case):
     def listing(path, *a):
         if path.endswith("/pulls"):
             return [] if case == "unknown_queue" else [{"number": 1}, {"number": 2}]
-        return [{"status": "in_progress" if case == "timeout" else "completed", "id": 1}]
+        pytest.fail("unexpected push lookup")
 
-    times = iter([0, 301])
-    monkeypatch.setattr(branch, "time", type("Clock", (), {"monotonic": lambda: next(times)}))
+    def history(args, **kwargs):
+        assert args == ["git", "rev-list", "--first-parent", "--reverse", f"{BASE}..{SOURCE}"]
+        return "" if case == "missing" else SOURCE
+
+    def verified(repo, target, commit):
+        assert (repo, target, commit) == (REPO, "dev", SOURCE)
+        calls.append("verified")
+        if case == "timeout":
+            raise TimeoutError()
+        if case == "stale":
+            raise ValueError("Run changed")
+        return dict(landings=[BASE if case == "mixed" else SOURCE], report_sha256="d" * 64)
+
+    monkeypatch.setattr(branch.subprocess, "check_output", history)
+    monkeypatch.setattr(branch.ci, "verified_merge", verified)
     monkeypatch.setattr(branch.ci, "api", api)
     monkeypatch.setattr(branch.ci, "pages", listing)
-    monkeypatch.setattr(branch.ci, "verified_push", lambda *a: calls.append("verified"))
+    monkeypatch.setattr(branch.ci, "verified_push", lambda *a: pytest.fail("push dependency"))
     monkeypatch.setattr(branch.subprocess, "run", lambda *a, **kw: None)
     if case in ("ok", "queue"):
         branch.execute(rec, payload)
-        assert calls == ["layer"] + ["verified"] * (2 if case == "queue" else 1)
+        assert calls == ["layer", "verified"]
+        assert rec.data["integration"] == ["d" * 64]
     else:
         with pytest.raises((ValueError, TimeoutError, subprocess.CalledProcessError)):
             branch.execute(rec, payload)

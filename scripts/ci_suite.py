@@ -40,6 +40,11 @@ class Suite:
             stats["selected"] += 1
             self.selected[item.nodeid] = group, SCENARIOS.intersection(marks)
             keep.append(item)
+        if self.docs and not LAYERS[self.tier].issubset({x[0] for x in self.selected.values()}):
+            self.docs = False
+            self.selected.clear()
+            self.counts.clear()
+            return self.pytest_collection_modifyitems(config, items)
         items[:] = keep
         config.hook.pytest_deselected(items=drop)
 
@@ -50,6 +55,7 @@ class Suite:
             self.counts[group]["executed"] += 1
             self.executed.add(node)
             if report.passed:
+                self.counts[group]["passed"] += 1
                 self.covered.update(scenarios)
         if report.skipped:
             self.counts[group]["skipped"] += 1
@@ -67,9 +73,13 @@ class Suite:
             self.errors.append(f"Missing {len(missing)} selected tests")
         if self.tier == "release" and SCENARIOS - self.covered:
             self.errors.append(f"Missing release coverage: {sorted(SCENARIOS - self.covered)}")
+        for group in LAYERS[self.tier]:
+            counts = self.counts.get(group, {})
+            if counts.get("passed", 0) != counts.get("selected", 0):
+                self.errors.append(f"Incomplete category: {group}")
         if (self.errors or self.failed) and not exitstatus:
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
     def summary(self):
-        keys = ("discovered", "selected", "executed", "skipped", "failed")
+        keys = ("discovered", "selected", "executed", "passed", "skipped", "failed")
         return {k: {name: v[name] for name in keys} for k, v in self.counts.items()}

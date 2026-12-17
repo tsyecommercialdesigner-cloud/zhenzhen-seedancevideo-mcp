@@ -36,6 +36,14 @@
 - **WHEN** 项目并非 NestJS 或只完成 AI 审阅
 - **THEN** 不强加 NestJS 依赖，不以助手指令代替 lint、类型检查、测试和契约验证。
 
+### Requirement: Node.js 工具链安装验收
+
+使用 Node.js 工具链的项目 SHALL 按[Node.js 工具链安装验收](guide.md#nodejs-工具链安装验收)在[第三层集成测试](../engineering-practices/spec.md#requirement-四级-ci-固定触发边界)中实际安装并核验 Node.js、配套 npm 和项目包管理器，冻结安装依赖并验证交付入口。Windows 默认经 NVM for Windows 安装和选版。
+
+#### Scenario: 项目目录改变实际工具版本
+- **WHEN** 切换 Node.js 或进入项目目录后，同名入口、全局前缀或项目配置可能改变命令解析
+- **THEN** 复核实际进程及包管理器来源和版本。发现预装工具替代、未经批准的版本切换或锁文件不匹配时停止。纯 JavaScript 项目验证运行行为，无需增加 TypeScript 编译步骤。
+
 ### Requirement: 包管理与严格类型检查
 项目 SHALL 默认使用 pnpm 并固定版本、提交 pnpm-lock.yaml，通过冻结锁文件安装；启用 TypeScript strict 并将实际类型检查纳入 CI。已有 npm 等项目可保留有依据的兼容路径。
 

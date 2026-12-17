@@ -31,6 +31,15 @@
 
 使用项目锁定的格式、lint、类型检查和测试入口；如未配置则明确缺口，不声称 AI 或规则文件保证了命名、注释和返回格式。生成代码与人工代码接受相同检查。
 
+## Node.js 工具链安装验收
+
+遵守[四级门禁](../engineering-practices/guide.md#四级-ci-与发布门禁)。第二层只准备测试必需环境，第三层按[项目 CI 验收流程](../engineering-practices/guide.md#工具链安装与兼容性验收)实测安装与依赖复现，第四层用发行包完成端到端和全量回归测试。以下为 Windows 默认组合，其他平台按项目指定的安装方式验证，不要求 NVM for Windows。
+
+1. 在隔离的 Windows 运行器安装 NVM for Windows `2.0.1`，核对路径和 `nvm --version`。依次执行 `nvm install 24.24.0` 和 `nvm use 24.24.0`。新开进程核对 `node`、`npm` 的解析路径及 `process.execPath`、`process.version`、`process.arch`，确认指向刚安装的 Node.js。
+2. 核验并记录该发行版配套的 `npm --version` 和 `npm prefix -g`，确认前缀属于本次隔离环境。使用 pnpm 的项目通过该 npm 执行 `npm install --global pnpm@11.25.0`。核实入口指向该前缀下的普通版 pnpm，在空目录和项目目录均复查 Node.js、npm 的实际路径和版本及 `pnpm --version`。排除预装副本、Corepack 转发或 pnpm 自行下载其他运行时的影响。
+3. 隔离 `NODE_PATH`、祖先目录的 `node_modules` 和既有全局依赖。用提交的 `pnpm-lock.yaml` 执行 `pnpm install --frozen-lockfile`。已有 npm 项目按约定改用 `npm ci`，不额外安装 pnpm 或转换锁文件。
+4. 仅执行当前层的测试及必要构建。含 TypeScript 时用锁定的编译器构建，独立的严格类型检查纳入发布前验收。用目标 Node.js 启动交付入口，按实际依赖验证模块解析、动态加载和原生模块 ABI。
+
 ## pnpm 与严格类型检查
 
 新项目默认 pnpm；在 package.json 的 packageManager 中填写真实确定版本并提交 pnpm-lock.yaml。CI 与本地使用相同版本，通过 `pnpm install --frozen-lockfile` 安装，锁不一致即失败。源码构建阶段必须安装开发依赖，必要时显式 `--prod=false`；仅无构建的运行安装可用 `--prod`。生命周期构建权限按实际版本和依赖审查，不全局绕过限制。
