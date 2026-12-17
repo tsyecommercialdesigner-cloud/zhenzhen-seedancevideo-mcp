@@ -202,6 +202,7 @@ def test_reject_unverified_or_chained_maintenance(tmp_path, before, after):
     assert manual.validate(tmp_path)
 
 
+@pytest.mark.component
 @pytest.mark.parametrize("heading", ["可选隔离方案", "首次获取和资格核验"])
 def test_missing_bootstrap_section_is_rejected(monkeypatch, heading):
     read = Path.read_text
