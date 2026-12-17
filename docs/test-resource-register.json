@@ -1459,5 +1459,71 @@
     "status": "removed",
     "release_condition": "Capture evidence and wait for pytest exit",
     "cleanup": "2026-12-17 checked paths and links, removed fixtures, verified absent and no extra worktree."
+  },
+  {
+    "path": ".cache/align-gates",
+    "purpose": "Offline candidate records, transition snapshots, disposable test Git repositories",
+    "version": "schema 4 / v0.1.2 candidate",
+    "task": "align-four-tier-ci-gates",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After evidence capture and child process exit",
+    "cleanup": "2026-12-17 verified root, unlinked 1254 test links, removed isolated installation and fixtures. Rescan found no directory or extra worktree."
+  },
+  {
+    "path": ".cache/align-gates",
+    "purpose": "Reopened 3.4, 4.3, 6.1, 7.2, 7.3 offline PR and anonymous chain fixtures",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After regression children exit and results recorded",
+    "cleanup": "2026-12-17 verified root, unlinked 652 fixture symlinks, removed test root, confirmed absent and only original worktree."
+  },
+  {
+    "path": ".cache/align-gates",
+    "purpose": "Reverify five reopened gates with offline fixtures",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After verify-change results recorded and test exit",
+    "cleanup": "2026-12-17 checked root, unlinked 236 fixture links and removed verification directory including readback Git fixture. Rescan confirmed absent."
+  },
+  {
+    "path": ".cache/align-3-4",
+    "purpose": "Offline Markdown command and manual backfill regressions",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates 3.4",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After offline tests and evidence capture",
+    "cleanup": "2026-12-17 verified root, unlinked 90 fixture links, removed red and green test directories with their parent and confirmed absence. No new worktree."
+  },
+  {
+    "path": ".cache/align-verify34",
+    "purpose": "Offline review of tiers, release evidence and documentation scope",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates review 1-7",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After review tests and evidence capture",
+    "cleanup": "2026-12-17 checked root, unlinked 238 fixture links, removed review directory. Rescan confirmed absent and no extra worktree."
+  },
+  {
+    "path": ".cache/align82",
+    "purpose": "Transition PR regression and candidate evidence",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates 8.2",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After local validation",
+    "cleanup": "2026-12-17 verified root, unlinked 238 fixture links and removed isolated directory. Rescan confirmed absent."
   }
 ]

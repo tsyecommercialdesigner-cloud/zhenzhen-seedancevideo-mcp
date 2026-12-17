@@ -610,7 +610,18 @@ def test_isolate_only_recognized_environment(package, tmp_path):
 @pytest.mark.contract
 @pytest.mark.parametrize(
     "issue",
-    ["valid", "missing", "duplicate", "migration", "protocol", "lock", "revision", "assets"],
+    [
+        "valid",
+        "missing",
+        "duplicate",
+        "migration",
+        "protocol",
+        "lock",
+        "revision",
+        "assets",
+        "schema",
+        "swapped",
+    ],
 )
 def test_exact_matrix(package, issue):
     m = package("maintenance_release")
@@ -623,6 +634,10 @@ def test_exact_matrix(package, issue):
         rows.pop()
     elif issue == "duplicate":
         rows.append(row.copy())
+    elif issue == "swapped":
+        row["files"] = rows[0]["files"]
+    elif issue == "schema":
+        row["schema"] = 2
     elif issue == "assets":
         row["files"].pop("seedance-maintenance-0.1.1-win_amd64.zip")
     elif issue == "revision":
@@ -663,6 +678,20 @@ def test_reject_stale_batch(package):
         "old",
         "signature",
         "wrong-sums",
+        "legacy",
+        "old-push",
+        "pr-drift",
+        "parent-drift",
+        "empty-check",
+        "gate-mixed",
+        "missing-batch",
+        "missing-matrix",
+        "wrong-uv",
+        "missing-dev",
+        "repeat-dev",
+        "bad-dev",
+        "no-link",
+        "partial",
         "main",
     ],
 )
@@ -693,23 +722,77 @@ def test_anonymous_evidence(package, tmp_path, monkeypatch, issue):
     }
     sums = "\n".join(pin["sha256"] + "  " + n for n, pin in files.items())
     files[b.SUMS] = write(b.SUMS, (sums if issue != "wrong-sums" else sums[:-1]).encode())
-    proof = dict(
-        schema=2 if issue == "old" else 3,
+    proof: dict = dict(
+        artifact_id=93,
+        matrix_sha256="a" * 64,
+        schema=2 if issue == "old" else 3 if issue == "legacy" else 4,
         repository=b.REPO,
         tag=tag,
         sha=sha,
         version="0.1.2",
         maintenance_version="0.1.2",
         workflow_sha="b" * 40,
-        main_run_id=10,
         run_id=20,
         attempt=1,
         regression_job=42,
         files=files,
         main=dict(
-            branch="main", workflow_id=1, job_id=2, run_id=10, attempt=1, url="public", sha=sha
+            branch="main",
+            workflow_id=1,
+            job_id=2,
+            run_id=10,
+            attempt=1,
+            sha=sha,
+            head_branch="dev",
+            event="pull_request",
+            candidate="c" * 40,
+            workflow_sha="c" * 40,
+            source="e" * 40,
+            baseline="d" * 40,
+            tree="f" * 40,
+            report_sha256="e" * 64,
+            integration=["b" * 64],
+            toolchain=dict(uv="0.12.9", python="3.12.14", project_env=True, managed_base=True),
+            scope="regular",
+            inputs=dict.fromkeys(
+                (
+                    "uv.lock",
+                    "pyproject.toml",
+                    ".python-version",
+                    "scripts",
+                    ".github",
+                    "src",
+                    "maintenance",
+                    "tests",
+                ),
+                "f" * 40,
+            ),
+            counts={
+                k: dict(selected=1, executed=1, passed=1, failed=0, skipped=0, discovered=1)
+                for k in ("contract", "integration")
+            },
+            members=[dict(sha="e" * 40, number=7, ref="dev")],
+            landings=[sha],
         ),
     )
+    if issue == "missing-dev":
+        proof["main"].pop("integration")
+    if issue == "repeat-dev":
+        proof["main"]["integration"] *= 2
+    if issue == "bad-dev":
+        proof["main"]["integration"] = ["invalid"]
+    if issue == "missing-batch":
+        proof.pop("artifact_id")
+    if issue == "missing-matrix":
+        proof.pop("matrix_sha256")
+    if issue == "wrong-uv":
+        proof["main"]["toolchain"]["uv"] = "0.12.8"
+    if issue == "old-push":
+        proof["main_run_id"] = 10
+    if issue == "partial":
+        proof["main"]["counts"]["contract"]["discovered"] = 2
+    if issue == "empty-check":
+        proof["main"]["counts"]["integration"]["passed"] = 0
     pin = write(b.PROOF, json.dumps(proof).encode())
     monkeypatch.setattr(candidate.subprocess, "check_output", lambda *a, **kw: b"fixture")
     store: dict = candidate.routes(tmp_path, sha, tmp_path, proof)
@@ -735,7 +818,15 @@ def test_anonymous_evidence(package, tmp_path, monkeypatch, issue):
     elif issue == "signature":
         pin["sha256"] = "d" * 64
     elif issue == "main":
-        store["actions/runs/10"]["event"] = "pull_request"
+        store["actions/runs/10"]["event"] = "push"
+    elif issue == "pr-drift":
+        store["pulls/7"]["merge_commit_sha"] = "b" * 40
+    elif issue == "parent-drift":
+        store["git/commits/" + sha]["parents"].reverse()
+    elif issue == "no-link":
+        store["actions/runs/10"]["pull_requests"] = []
+    elif issue == "gate-mixed":
+        store["actions/runs/10"]["run_attempt"] = 2
 
     def fetch(url, *args):
         if url.startswith(b.API):

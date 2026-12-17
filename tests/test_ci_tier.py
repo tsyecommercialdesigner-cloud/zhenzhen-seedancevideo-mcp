@@ -11,7 +11,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import ci_branch as branch  # noqa: E402
+import ci_legacy as branch  # noqa: E402
 
 pytestmark = pytest.mark.unit
 SHA = "a" * 40
@@ -21,7 +21,7 @@ REPO = "test/project"
 
 
 def test_branch_routes():
-    workflow = (ROOT / ".github/workflows/pr-checks.yml").read_text()
+    workflow = (ROOT / "scripts/ci_legacy.yml").read_text()
     spec = yaml.load(workflow, Loader=yaml.BaseLoader)
     assert set(spec["on"]) == {"push", "pull_request", "merge_group"}
     for event, rule in spec["on"].items():

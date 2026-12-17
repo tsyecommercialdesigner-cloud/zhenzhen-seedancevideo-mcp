@@ -8,6 +8,15 @@
 显式声明的 Python 版本优先；未显式声明时默认使用 **3.12.14**。实施前核对用户约定、项目元数据、`.python-version`、CI 与部署约束；范围声明不能误当成完全未声明。范围内尚未选定具体解释器时可选兼容的 3.12.14，否则按声明选择并记录。冲突先解决，不静默覆盖或升级现有环境。
 新项目将选定解释器版本写入 `.python-version`，在 `pyproject.toml` 记录真实支持范围，并使 CI、开发与成员安装一致；精确运行时版本与兼容版本范围分别表达。Pyright 的 `pythonVersion` 使用语言版本 `3.12`，不是补丁号 `3.12.14`。已有项目保留有依据的工具链和版本，记录差异、验证方式及适用范围。
 
+## Python 工具链安装验收
+
+遵守[四级门禁](../engineering-practices/guide.md#四级-ci-与发布门禁)。第二层只准备测试必需环境，第三层按[项目 CI 验收流程](../engineering-practices/guide.md#工具链安装与兼容性验收)实测安装与依赖复现，第四层用发行包完成端到端和全量回归测试。以下命令使用默认组合，已有项目按已核定的精确版本调整。
+
+1. 在作业专用目录安装 uv `0.12.9`，核验可执行文件路径和 `uv --version`。隔离受管 Python 目录、uv 缓存和项目虚拟环境，排除外部 `VIRTUAL_ENV`、`PYTHONPATH` 和用户级包的影响。
+2. 用已核验的 uv 执行 `uv python install 3.12.14`。通过 `uv python find --system --managed-python --no-python-downloads 3.12.14` 定位基础解释器，确认路径属于本次受管目录。下载清单中有该版本或系统 Python 版本相同均不足以证明安装成功。
+3. 有 `uv.lock` 时以该解释器绝对路径作为 `--python` 参数执行 `uv sync --locked --no-python-downloads`。项目要求的锁文件缺失时直接失败。应用与维护工具按各自的锁文件分别验证。
+4. 在实际运行进程核对 `sys.executable`、`sys.base_prefix`、`sys.version_info` 和架构。虚拟环境入口应位于项目环境，基础路径应与受管解释器一致。仅执行当前层的测试，在仅有运行依赖的环境验证真实导入、原生扩展和入口行为。
+
 ## 命名、格式与函数
 
 - 以 PEP 8 为基础，项目内部一致性优先；模块、函数、变量用 snake_case，类用 PascalCase，常量用大写下划线。

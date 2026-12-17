@@ -114,8 +114,112 @@ def pages(path, field=None):
     raise EvidenceError("INCOMPLETE_PAGES")
 
 
-def workflow(rid, attempt, head, push=False):
-    name = "pr-checks.yml" if push else "release.yml"
+def check_candidate(main, sha):
+    check(
+        main["branch"] == "main"
+        and main["sha"] == sha
+        and main["event"] in ("pull_request", "merge_group")
+        and re.fullmatch("[0-9a-f]{64}", main["report_sha256"])
+        and main["candidate"] == main["workflow_sha"]
+        and main.get("toolchain", {}).get("uv") == "0.12.9"
+        and main["toolchain"].get("python") == "3.12.14"
+        and main["toolchain"].get("project_env") is True
+        and main["toolchain"].get("managed_base") is True
+        and main["scope"] in ("regular", "documentation"),
+        "INVALID_CANDIDATE",
+    )
+    for value in (main["tree"], main["baseline"], main["candidate"], *main["inputs"].values()):
+        check(re.fullmatch("[0-9a-f]{40}", value))
+    check(
+        set(main["inputs"])
+        == {
+            "uv.lock",
+            "pyproject.toml",
+            ".python-version",
+            "scripts",
+            ".github",
+            "src",
+            "maintenance",
+            "tests",
+        }
+    )
+    reports = main.get("integration")
+    check(
+        isinstance(reports, list)
+        and reports
+        and all(isinstance(v, str) and re.fullmatch("[a-f0-9]{64}", v) for v in reports)
+        and len(set(reports)) == len(reports),
+        "INVALID_DEV_EVIDENCE",
+    )
+    groups = {"contract", "integration"}
+    check(groups.issubset(main["counts"]), "INCOMPLETE_GATE")
+    for name, row in main["counts"].items():
+        if name not in groups:
+            check(
+                name in {"unit", "component", "release_only"}
+                and all(
+                    type(row.get(k)) is int and row[k] == 0
+                    for k in ("selected", "executed", "passed", "failed", "skipped")
+                ),
+                "CROSS_TIER",
+            )
+            continue
+        check(
+            all(
+                type(row[k]) is int
+                for k in ("discovered", "selected", "executed", "passed", "failed", "skipped")
+            )
+            and (main["scope"] == "documentation" or row["discovered"] == row["selected"])
+            and row["discovered"] >= row["selected"] == row["executed"] == row["passed"] > 0
+            and row["failed"] == row["skipped"] == 0,
+            "INCOMPLETE_GATE",
+        )
+    members = main["members"]
+    check(len({m["number"] for m in members}) == len(members) == len(main["landings"]) > 0)
+    if main["event"] == "pull_request":
+        check(
+            len(members) == 1
+            and main["source"] == members[0]["sha"]
+            and main["head_branch"] == "dev"
+        )
+    else:
+        check(
+            main["source"] == main["candidate"]
+            and main["head_branch"].startswith("gh-readonly-queue/main/")
+        )
+    cursor = main["baseline"]
+    for member, commit in zip(members, main["landings"], strict=True):
+        number = member["number"]
+        check(type(number) is int and number > 0 and re.fullmatch("[0-9a-f]{40}", commit))
+        pr = api(f"pulls/{number}")
+        check(
+            pr["number"] == number
+            and pr["merged_at"]
+            and pr["merge_commit_sha"] == commit
+            and pr["head"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"] == REPO
+            and pr["base"]["ref"] == "main"
+            and pr["head"]["ref"] == member["ref"] == "dev"
+            and pr["head"]["sha"] == member["sha"],
+            "PR_CONFLICT",
+        )
+        obj = api("git/commits/" + commit)
+        check(
+            obj["sha"] == commit
+            and [x["sha"] for x in obj["parents"]] == [cursor, member["sha"]]
+            and (commit != sha or obj["tree"]["sha"] == main["tree"]),
+            "MERGE_CONFLICT",
+        )
+        cursor = commit
+    check(
+        cursor == sha
+        and workflow(main["run_id"], main["attempt"], main["source"], main)
+        == (main["job_id"], main["workflow_id"]),
+        "GATE_CONFLICT",
+    )
+
+
+def workflow(rid, attempt, head, candidate=None):
+    name = "pr-checks.yml" if candidate else "release.yml"
     wf = api("actions/workflows/" + name)
     check(type(rid) is int and rid > 0 and type(attempt) is int and attempt > 0)
     endpoint = f"actions/runs/{rid}"
@@ -124,8 +228,8 @@ def workflow(rid, attempt, head, push=False):
         run["repository"]["full_name"] == run["head_repository"]["full_name"] == REPO
         and run["id"] == rid
         and run["run_attempt"] == attempt
-        and run["event"] == ("push" if push else "workflow_dispatch")
-        and run["head_branch"] == "main"
+        and run["event"] == (candidate["event"] if candidate else "workflow_dispatch")
+        and run["head_branch"] == (candidate["head_branch"] if candidate else "main")
         and run["head_sha"] == head
         and re.fullmatch("[a-f0-9]{40}", head)
         and run["workflow_id"] == wf["id"]
@@ -134,8 +238,21 @@ def workflow(rid, attempt, head, push=False):
         and run["conclusion"] == "success",
         "UNQUALIFIED_RUN",
     )
+    if candidate:
+        check(
+            sorted(
+                (p["number"], p["head"]["sha"], p["base"]["sha"])
+                for p in run.get("pull_requests", [])
+            )
+            == sorted((m["number"], m["sha"], candidate["baseline"]) for m in candidate["members"]),
+            "UNRELATED_RUN",
+        )
     jobs = pages(f"{endpoint}/attempts/{attempt}/jobs", "jobs")
-    required = ["quality"] if push else ["regression", "candidate", "draft", "publish"]
+    required = (
+        ["main-contract-integration"]
+        if candidate
+        else ["regression", "candidate", "draft", "publish"]
+    )
     for key in required:
         job = one([j for j in jobs if j["name"] == key])
         check(
@@ -149,7 +266,7 @@ def workflow(rid, attempt, head, push=False):
     first = one([j for j in jobs if j["name"] == required[0]])
     for step in (
         ["Run tier checks", "Record scope", "Upload evidence"]
-        if push
+        if candidate
         else [
             "Validate and build",
             "Upload packages",
@@ -225,7 +342,11 @@ def audit(tag, sha, proof_pin, zip_pin):
     stem = "zhenzhen_seedancevideo_mcp-" + version
     files = proof["files"]
     check(
-        proof["schema"] == 3
+        proof["schema"] == 4
+        and type(proof.get("artifact_id")) is int
+        and proof["artifact_id"] > 0
+        and re.fullmatch("[a-f0-9]{64}", proof.get("matrix_sha256", ""))
+        and "main_run_id" not in proof
         and proof["repository"] == REPO
         and proof["tag"] == tag
         and proof["sha"] == sha
@@ -240,14 +361,7 @@ def audit(tag, sha, proof_pin, zip_pin):
         check(re.fullmatch("[a-f0-9]{40}", head))
         comparison = api(f"compare/{sha}...{head}")
         check(comparison["status"] == "ahead" and comparison["merge_base_commit"]["sha"] == sha)
-    main = proof["main"]
-    check(
-        main["branch"] == "main"
-        and main["sha"] == sha
-        and main["run_id"] == proof["main_run_id"]
-        and workflow(main["run_id"], main["attempt"], sha, True)
-        == (main["job_id"], main["workflow_id"])
-    )
+    check_candidate(proof["main"], sha)
     check(
         workflow(proof["run_id"], proof["attempt"], proof["workflow_sha"])[0]
         == proof["regression_job"]

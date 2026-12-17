@@ -181,7 +181,8 @@ def test_gate_keeps_required_validator(tmp_path, monkeypatch, ready):
 
     def run(cmd, **kwargs):
         if cmd[0] == "git":
-            return subprocess.CompletedProcess(cmd, 0)
+            stdout = b"MANUAL.md\0" if "--name-only" in cmd else b"unchanged"
+            return subprocess.CompletedProcess(cmd, 0, stdout=stdout)
         return real_run(cmd, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", run)

@@ -59,35 +59,61 @@ def routes(source, sha, folder, proof):
             type="file", encoding="base64", content=base64.b64encode(content).decode()
         )
     repo = dict(full_name=REPOSITORY)
-    for event in ("push", "workflow_dispatch"):
-        push = event == "push"
-        rid = proof["main_run_id" if push else "run_id"]
-        attempt = proof["main"]["attempt"] if push else proof["attempt"]
-        wf = "pr-checks.yml" if push else "release.yml"
+    main = proof["main"]
+    cursor = main["baseline"]
+    for member, commit in zip(main["members"], main["landings"], strict=True):
+        number = member["number"]
+        store[f"pulls/{number}"] = dict(
+            number=number,
+            merged_at="fixture",
+            merge_commit_sha=commit,
+            head=dict(repo=repo, sha=member["sha"], ref=member["ref"]),
+            base=dict(repo=repo, ref="main"),
+        )
+        store["git/commits/" + commit] = dict(
+            sha=commit,
+            tree=dict(sha=main["tree"]),
+            parents=[dict(sha=cursor), dict(sha=member["sha"])],
+        )
+        cursor = commit
+    for gate in (True, False):
+        event = main["event"] if gate else "workflow_dispatch"
+        rid = main["run_id"] if gate else proof["run_id"]
+        attempt = proof["main"]["attempt"] if gate else proof["attempt"]
+        wf = "pr-checks.yml" if gate else "release.yml"
         key = "actions/runs/" + str(rid)
-        wid = proof["main"]["workflow_id"] if push else 200
+        wid = proof["main"]["workflow_id"] if gate else 200
         path = ".github/workflows/" + wf
-        head = sha if push else proof["workflow_sha"]
+        head = main["source"] if gate else proof["workflow_sha"]
         store["actions/workflows/" + wf] = dict(id=wid, path=path)
         store[key] = dict(
             id=rid,
             path=path,
             workflow_id=wid,
+            pull_requests=[
+                dict(number=m["number"], head=dict(sha=m["sha"]), base=dict(sha=main["baseline"]))
+                for m in main["members"]
+            ]
+            if gate
+            else [],
             repository=repo,
             head_repository=repo,
-            head_branch="main",
+            head_branch=main["head_branch"] if gate else "main",
             head_sha=head,
             event=event,
             run_attempt=attempt,
             status="completed",
             conclusion="success",
-            html_url=proof["main"]["url"],
         )
         jobs = []
-        for job in ["quality"] if push else ["regression", "candidate", "draft", "publish"]:
+        for job in (
+            ["main-contract-integration"]
+            if gate
+            else ["regression", "candidate", "draft", "publish"]
+        ):
             steps = (
                 ["Run tier checks", "Record scope", "Upload evidence"]
-                if push
+                if gate
                 else [
                     "Validate and build",
                     "Upload packages",
@@ -97,7 +123,7 @@ def routes(source, sha, folder, proof):
             )
             jobs.append(
                 dict(
-                    id=proof["main"]["job_id"] if push else proof["regression_job"] + len(jobs),
+                    id=proof["main"]["job_id"] if gate else proof["regression_job"] + len(jobs),
                     run_id=rid,
                     name=job,
                     head_sha=head,
@@ -217,7 +243,7 @@ def exercise(source, folder, home, uv, row, *, public=False, python=None):
     proof = json.loads((folder / PROOF).read_bytes())
     sha = proof["sha"]
     require(
-        proof["schema"] == 3 and describe(folder, proof["version"]) == proof["files"],
+        proof["schema"] == 4 and describe(folder, proof["version"]) == proof["files"],
         "frozen assets",
     )
     bundle = folder / f"seedance-maintenance-{proof['version']}-win_amd64.zip"
