@@ -4,11 +4,11 @@ import io
 import json
 import os
 import subprocess
-import time
 import zipfile
 from pathlib import Path
 
 import ci_platform as ci
+from ci_branch import promotion
 from ci_check import branch_check
 from ci_evidence import Record, command
 
@@ -81,24 +81,16 @@ def candidates(repo, event, payload, revision):
     return members
 
 
-def integration(repo, source, deadline):
-    path = f"repos/{repo}/actions/workflows/pr-checks.yml/runs"
-    path += f"?branch=dev&event=push&head_sha={ci.sha(source)}"
-    while True:
-        runs = ci.pages(path, "workflow_runs")
-        if runs:
-            run = ci.one(runs)
-            if run["status"] == "completed":
-                return ci.verified_push(repo, run["id"], "dev", source)
-        if time.monotonic() >= deadline:
-            raise TimeoutError("Integration pending")
-        time.sleep(10)
-
-
-def promote(repo, event, payload, revision):
+def promote(repo, event, payload, revision, baseline):
     current = candidates(repo, event, payload, revision)
-    deadline = time.monotonic() + 300
-    proof = [integration(repo, source, deadline) for source in current.values()]
+    proof = promotion(
+        dict(
+            target="main",
+            repository=repo,
+            baseline=ci.sha(baseline),
+            members=[dict(number=n, sha=source) for n, source in current.items()],
+        )
+    )
     ci.require(current == candidates(repo, event, payload, revision), "Candidate changed")
     return proof
 
@@ -191,7 +183,7 @@ def execute(record, payload):
             raise subprocess.CalledProcessError(code, "tier checks")
     if event != "push":
         with record.step("promotion"):
-            data["integration"] = promote(repo, event, payload, revision)
+            data["integration"] = promote(repo, event, payload, revision, data["baseline"])
 
 
 def main():
