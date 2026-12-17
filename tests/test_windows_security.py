@@ -1,3 +1,6 @@
+import os
+from unittest.mock import call, patch
+
 import pytest
 import win32security
 
@@ -59,3 +62,43 @@ def test_failed_write_does_not_publish_binding(tmp_path, monkeypatch):
     assert "sensitive" not in str(error.value)
     assert store._records == []
     assert store.path.read_bytes() == before
+
+
+@pytest.mark.parametrize("code", [5, 32, 33])
+def test_binding_replace_recovers_after_short_denial(tmp_path, code):
+    store = CredentialBindings(tmp_path / "private")
+    replace = os.replace
+    attempts = []
+
+    def busy_once(source, target):
+        attempts.append(source)
+        if len(attempts) == 1:
+            raise OSError(0, "busy", None, code)
+        replace(source, target)
+
+    with patch("os.replace", busy_once), patch("time.sleep") as pause:
+        identity = store.bind(api_key="fixture-key", endpoint="https://example.invalid")
+    pause.assert_called_once_with(0.05)
+    assert attempts == [attempts[0]] * 2
+    assert not attempts[0].exists()
+    assert b"fixture-key" not in store.path.read_bytes()
+    reopened = CredentialBindings(store.path.parent)
+    assert reopened.bind(api_key="fixture-key", endpoint="https://example.invalid") == identity
+
+
+@pytest.mark.parametrize(("code", "delays"), [(5, [0.05, 0.1, 0.2]), (112, [])])
+def test_binding_replace_failure_preserves_previous_binding(tmp_path, code, delays):
+    store = CredentialBindings(tmp_path / "private")
+    old = store.bind(api_key="old", endpoint="https://example.invalid")
+    before = store.path.read_bytes()
+    failure = OSError(0, "sensitive detail", None, code)
+    with patch("os.replace", side_effect=failure) as replace, patch("time.sleep") as pause:
+        with pytest.raises(SecurityError, match="^CREDENTIAL_BINDINGS_WRITE_FAILED$"):
+            store.bind(api_key="new", endpoint="https://example.invalid")
+    assert replace.call_count == len(delays) + 1
+    assert pause.call_args_list == [call(delay) for delay in delays]
+    assert [record["binding_id"] for record in store._records] == [old]
+    assert store.path.read_bytes() == before
+    assert list(store.path.parent.iterdir()) == [store.path]
+    reopened = CredentialBindings(store.path.parent)
+    assert reopened.bind(api_key="old", endpoint="https://example.invalid") == old

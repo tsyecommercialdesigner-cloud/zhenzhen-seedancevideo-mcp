@@ -207,7 +207,10 @@ def build(folder, version):
     # uv may add its own output-directory marker. Never include it as an asset.
     (folder / ".gitignore").unlink(missing_ok=True)
     verify_install(folder, version)
-    packages = inspect_packages(folder, version)
+    packages = list(inspect_packages(folder, version))
+    from build_maintenance import build as build_tool
+
+    packages.append(build_tool(folder, version))
     (folder / SUMS).write_text(
         "".join(
             f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n" for file in packages
@@ -218,11 +221,20 @@ def build(folder, version):
     verify_assets(folder, version)
 
 
-def audit():
+def audit_project(project):
     with tempfile.TemporaryDirectory() as tmp:
         requirements = Path(tmp) / "locked.txt"
         subprocess.run(
-            ["uv", "export", "--frozen", "--no-emit-project", "--output-file", str(requirements)],
+            [
+                "uv",
+                "export",
+                "--project",
+                project,
+                "--frozen",
+                "--no-emit-project",
+                "--output-file",
+                str(requirements),
+            ],
             check=True,
             stdout=subprocess.DEVNULL,
         )
@@ -240,9 +252,15 @@ def audit():
         )
 
 
+def audit():
+    for project in (".", "maintenance"):
+        audit_project(project)
+
+
 def full(record, folder, version):
     for args in (
         ("uv", "lock", "--check"),
+        ("uv", "lock", "--check", "--directory", "maintenance"),
         ("uv", "run", "--frozen", "ruff", "check", "."),
         ("uv", "run", "--frozen", "ruff", "format", "--check", "."),
         ("uv", "run", "--frozen", "pyright"),
@@ -258,7 +276,9 @@ def full(record, folder, version):
         import coverage
 
         ci_check.ROOT = Path.cwd()
-        cov = coverage.Coverage(source=["src"], data_file=str(folder.parent / ".coverage"))
+        cov = coverage.Coverage(
+            source=["src", "maintenance/src"], data_file=str(folder.parent / ".coverage")
+        )
         with cov.collect():
             code = ci_check.run_suite("release", record=record)
         cov.save()
@@ -280,6 +300,24 @@ def main():
         record.data.update(
             scope="full", reason="explicit release", node=command("node", "--version")
         )
+        import tomllib
+        from importlib.metadata import version as installed
+
+        for name, base in (("service", Path.cwd()), ("maintenance", Path("maintenance"))):
+            meta = tomllib.loads((base / "pyproject.toml").read_text())
+            require(
+                meta["build-system"]["requires"] == ["hatchling==1.33.0"]
+                and meta["project"]["version"] == env["VERSION"],
+                "build metadata",
+            )
+            record.data[name] = dict(
+                version=env["VERSION"],
+                builder=meta["build-system"]["requires"],
+                lock=hashlib.sha256((base / "uv.lock").read_bytes()).hexdigest(),
+            )
+        record.data["checkers"] = {
+            k: installed(k) for k in ("ruff", "pyright", "pip", "pip-audit", "pytest", "coverage")
+        }
         full(record, temp / "frozen", env["VERSION"])
 
 

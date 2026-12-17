@@ -1,0 +1,72 @@
+{
+  "platform": "win_amd64",
+  "python": "3.12.14",
+  "source": "0.1.0",
+  "target": "0.1.1",
+  "source_sha": "7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16",
+  "uv": {
+    "minimum": "0.12.8",
+    "maximum": "0.12.9",
+    "exclude": []
+  },
+  "portable": {
+    "url": "https://files.pythonhosted.org/packages/d6/f2/3564ae1d1d37b66dc64e6be52f5e5fe00cfce235b6f60d0b708c6caf7588/uv-0.12.8-py3-none-win_amd64.whl",
+    "sha256": "53984d68cddd227e6433b70b510d4b47fe82e658f22f4a6ca416b4e373406393"
+  },
+  "maintenance": "0.1.1",
+  "inclusive": [
+    true,
+    true
+  ],
+  "roles": {
+    "launcher": [
+      "offline",
+      "no-config",
+      "no-index",
+      "find-links",
+      "from",
+      "python"
+    ],
+    "target": [
+      "locked",
+      "no-dev",
+      "check",
+      "offline",
+      "pip check"
+    ],
+    "restore": [
+      "locked",
+      "no-dev",
+      "check",
+      "offline",
+      "pip check"
+    ]
+  },
+  "cases": [
+    "windows-candidate-0.12.8",
+    "windows-candidate-0.12.9"
+  ],
+  "source_evidence": {
+    "schema": 2,
+    "tag": "v0.1.0",
+    "release_run": 49771533147,
+    "files": {
+      "zhenzhen_seedancevideo_mcp-0.1.0.tar.gz": {
+        "size": 355093,
+        "sha256": "979ea7392820025c596b47edd99730f955150e1ef106ddb7cf40a521bc7c4421"
+      },
+      "zhenzhen_seedancevideo_mcp-0.1.0-py3-none-any.whl": {
+        "size": 116524,
+        "sha256": "2180b19d8e462b3da42db66d718375911d73e320395999ebecb9489fd71e089c"
+      },
+      "SHA256SUMS.txt": {
+        "size": 222,
+        "sha256": "954ef41c98353f39e825f33d76320d419b3418824830274be49f0af6ea021f9f"
+      },
+      "qualification.json": {
+        "size": 1262,
+        "sha256": "9fff360baf93cbc058e3b7e101ba6250f80ff2abde75cf096c1963178281691a"
+      }
+    }
+  }
+}
