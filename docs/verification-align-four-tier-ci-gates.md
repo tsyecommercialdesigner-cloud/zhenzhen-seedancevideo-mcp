@@ -1,6 +1,6 @@
 # align-four-tier-ci-gates 本地验证记录
 
-2026-12-17，Windows，基线 64cdd0f 加工作区变更，v0.1.2 候选。核对 [任务](../openspec/changes/align-four-tier-ci-gates/tasks.md) 和 [门禁说明](four-tier-ci.md)。本记录仅供第 1–7 组验收。第 8 组未执行，未回读或修改 GitHub 设置，未触发托管运行或发布。
+2026-12-17，Windows，基线 64cdd0f 加工作区变更，v0.1.2 候选。核对 [任务](../openspec/changes/archive/2026-12-17-align-four-tier-ci-gates/tasks.md) 和 [门禁说明](four-tier-ci.md)。文首为第 1–7 组初验快照，归档结论见文末。初验时第 8 组未执行，未回读或修改 GitHub 设置，未触发托管运行或发布。
 
 ## 场景与证据
 
@@ -366,3 +366,44 @@ uv run --frozen pytest -q --tb=short -p no:cacheprovider --basetemp=.cache/align
 - **边界**。8.4 的本地修复和只读准入复核完成。main 仍是修复前代码，不能据此直接发布。后续须经受保护 PR 交付修复，并重新核验新的合入 SHA。未执行第四层、未生成正式资格文件、未实测新 Release 的全套匿名验收。发布开关未设置，dev 自然失败等已知限制保留。
 
 本轮复用 .cache/align-qualification 路径，已清理并复扫，清单为 removed，未新增 worktree。
+
+## 2026-12-17 · 8.4 修复交付及新 main 只读复验通过
+
+原 main 仅比 dev 多一个等树合并提交。本地 feature/verify-dev-merge-source 从 dev 分出，先在功能分支快进至原 main。仅提交 7 个修复及记录文件，未包含其他工作区改动。提交前重跑 test_ci_gates.py 109 项通过，Ruff、格式检查、Pyright、手册、OpenSpec、暂存差异与敏感信息检查均通过。复用的 .cache/align-qualification 已清理并复扫，无新增 worktree。
+
+- [PR #52](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/52) 源 c8e474f6a128f37b299155e23326201a09a46da0，基线 4e193ebcb57c91ebfdbd3c17ec606526258c257f，候选 7a952fc8efb3147c5c82566d1de148ea6e11ae4b。[第二层运行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50049485691/job/154291948260) 第一次尝试通过 226 单元及 486 组件，报告 SHA-256 7f6cc26874ab60714077e0b909340b355de8bf3528011c54ed6d17f19626f325。合入 dev 为 102b384de3af93f37950ab4fc56d00e639ce5bc4，父序、树和 ci_platform.py dev 只读复核通过。
+- [PR #53](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/53) 基线 018b6864a90665a27b0cf1ecbc3a11c980b47bbe，源为 #52 的合入提交，候选 88889c2de46b9021b0e79b82738bc652da16382f。[第三层运行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50049990645/job/154293669112) 第一次尝试通过 213 契约及 164 集成，报告 SHA-256 082071605269215620de17d635d80a868f73c218d6e0fc78fd95f82d31da8a9e。两层均按候选核实作业、附件摘要和报告。此次第一父链仅新增 #52，晋级摘要与该报告完全一致。
+- 20:19:47 UTC+08 正常合入 main，实际提交 3a33775d5e290478237ef7ea5c89eaeb015b526d。双亲依次为原 main 和新 dev。两次合入与对应候选的树均为 6a3788e5685fc42d440eaf427db3707f11d7769c。按功能源、dev、main 三个 SHA 分别查询，仅前两者各有一次上述 PR 运行，main 零次，未出现 push 重跑。
+- 真实反查 dev 源仅返回 #52，main 合入仅返回 #53。核验代码与新 main 一致，release_control.qualify 只读核实当前 main，命中 #53 的候选、运行、作业、报告和 #52 晋级证据，八项 Git 输入匹配，Python 3.12.14、uv 0.12.9，版本 0.1.2，预期标签 v0.1.2。将返回的同一候选直接交给 bootstrap.check_candidate，经匿名 HTTPS 通过，进程退出 0。此前修复未交付的限制已解除。
+- 仅证明该 SHA 的第三层准入，未执行第四层、创建标签、发布或验证新发行附件。两次 Actions 仍提示三个固定 Action 从 Node 20 转由 24 执行，未阻断。此合入后记录留在本地，不改变已验收的远端提交。
+
+## 2026-12-17 · align-four-tier-ci-gates 归档前复核
+
+按 openspec-verify-change 核对 proposal、设计、两个增量规范、任务、实现和验收证据。本轮只读查询 GitHub，复用上节已执行的隔离测试与两次候选运行，未重新执行全仓测试。
+
+| 维度 | 结果 |
+| --- | --- |
+| 完整性 | 34/34 项完成，新增 5 项需求、修改 1 项，无删除或改名。 |
+| 正确性 | 23/23 个场景均有实现及测试或切换证据，覆盖范围见下表。 |
+| 一致性 | 工作流、两端核验逻辑、现行保护和实际合入链一致。未发现阻断或规范偏差。 |
+
+| 需求及场景数 | 实现与复核依据 |
+| --- | --- |
+| 唯一层级 4 | `.github/workflows/pr-checks.yml:3`、`scripts/ci_branch.py:13`、`tests/test_ci_gates.py:42` 及 :100。核对本地开发、两个目标分支、同步与队列来源，工作流无 push 入口。 |
+| 必需检查和裁剪 3 | `scripts/ci_docs.py:14` 及 :92、`tests/test_ci_manual_only.py:74` 及 :89、`tests/test_ci_gates.py:842` 及 :890。手册纯事实可裁剪，命令或不明确变更走常规检查，无效结果不得晋级。 |
+| 合入与资格 3 | `scripts/ci_platform.py:272`、:329、:430、:514 和 `tests/test_ci_gates.py:605`、:721、:904。允许合并 SHA 变化，核实父序、树、输入及来源，拒绝缺证、歧义和混批。 |
+| 第四层与公开证据 2 | `.github/workflows/release.yml:4`、:125、:155、:188 和 `tests/test_release_control.py:60`、:323、:401。检查显式入口、独立回归、同批冻结、安装失败阻断及两次审批。 |
+| 切换及回退 4 | `scripts/ci_transition.py:1`、`tests/test_ci_transition.py:17`、:89、:103 及上文阶段 A 至 C。检查首次绑定、已批准例外、移除旧检查和回退条件。 |
+| 匿名完整性 7 | `maintenance/src/seedance_maintenance/bootstrap.py:242`、:346、:512，`tests/test_ci_gates.py:509`、`tests/test_standalone_maintenance.py:118`、:698、:1145。核对无 push 资格、运行尝试及同批资产，拒绝篡改、限流缺证和历史规则越界。v0.1.0、v0.1.1 的直升及恢复依据隔离证据。 |
+
+**远端复查。** dev 规则集 29795011 和 main 规则集 29681703 均生效，要求 PR 和最新基线，禁强推、删除，无绕过主体。各自仅绑定 GitHub Actions（15368）的 dev-unit-component 和 main-contract-integration。两个发布环境均限 main 且要求审批，发布开关未开启。#52 和 #53 均已合并，必需检查分别对应上述运行 50049485691、50049990645，首次尝试通过。三个 SHA 对应运行数仍为 1、1、0，未发现重复推送检查。
+
+**只读准入。** 再次对 main `3a33775d5e290478237ef7ea5c89eaeb015b526d` 执行 release_control.qualify，匹配 #53 作业 154293669112、上节候选树、8 项输入和唯一的 #52 晋级摘要。匿名 bootstrap.check_candidate 对同一候选通过，退出 0。该结论仅对应此 SHA 的 v0.1.2 预期版本。
+
+**结论。** 0 项阻断，0 项警告，1 项建议。可归档，归档时新增 ci-release-evidence 并同步 standalone-maintenance-cli 的“匿名核验发布完整性”。建议单独升级 `.github/workflows/pr-checks.yml:29` 起的三个固定 Action 至支持 Node 24 的固定提交，并核对两层运行及附件。dev 自然失败样本仍按已批准限制保留，未启用的队列仅有隔离证据。8.4 不包含真实第四层、打标签、公开发行或对新发行资产的实测，均留待单独授权。本轮未同步主规范或归档。
+
+## 2026-12-17 · 归档完成
+
+已将 [变更](../openspec/changes/archive/2026-12-17-align-four-tier-ci-gates/proposal.md) 按 spec-driven 归档，保留四项规划产物和 34/34 项已完成任务。归档前变更严格校验通过。新增 [CI 发布证据](../openspec/specs/ci-release-evidence/spec.md) 5 项需求、16 个场景，更新 [独立维护工具](../openspec/specs/standalone-maintenance-cli/spec.md) 的匿名核验要求，保留 3 个场景并新增 4 个。逐块比对 6 项需求和 23 个场景一致，主规范严格校验 16/16 通过。
+
+归档沿用 #52、#53 的合入证据与 main `3a33775d5e290478237ef7ea5c89eaeb015b526d` 的只读准入结果。dev 自然失败样本仍缺失，合并队列未启用，队列行为仅经隔离验证。保留固定 Action 的 Node 24 迁移建议。**第四层正式发布待验证**，全量发布回归、冻结包验收、草稿与公开审批及新发行附件实测均未在本轮执行。未创建标签或发布。
