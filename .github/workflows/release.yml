@@ -123,8 +123,37 @@ jobs:
           path: ${{ runner.temp }}/frozen/qualification.json
           if-no-files-found: error
 
-  draft:
+  candidate:
     needs: [qualify, regression]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.main_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: "0.12.9"
+          enable-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/frozen
+      - name: Exercise frozen maintenance candidate
+        env:
+          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
+          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
+          MAIN_SHA: ${{ inputs.main_sha }}
+        run: uv run --locked python scripts/ci_candidate.py "$env:RUNNER_TEMP/frozen"
+
+  draft:
+    needs: [qualify, regression, candidate]
     runs-on: windows-latest
     environment: release-draft
     timeout-minutes: 15
@@ -156,7 +185,7 @@ jobs:
         run: python -E -s control/scripts/release_control.py draft
 
   publish:
-    needs: [qualify, regression, draft]
+    needs: [qualify, regression, candidate, draft]
     runs-on: windows-latest
     environment: release-publish
     timeout-minutes: 15

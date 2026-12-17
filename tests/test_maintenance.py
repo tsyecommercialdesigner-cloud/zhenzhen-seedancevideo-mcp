@@ -15,10 +15,11 @@ from zhenzhen_seedance_video.storage import SCHEMA, SCHEMA_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import maintenance as m  # noqa: E402
 import maintenance_release as source  # noqa: E402
 import maintenance_state as state  # noqa: E402
 import smoke  # noqa: E402
+
+import maintenance as m  # noqa: E402
 
 pytestmark = pytest.mark.integration
 
@@ -82,6 +83,8 @@ def data(folder, output):
 @pytest.mark.recovery
 def test_pinned_powershell_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setenv("UV_OFFLINE", "1")
+    # Keep Windows installs independent of the shared cache and sibling fixture.
+    monkeypatch.setenv("UV_LINK_MODE", "copy")
     monkeypatch.setenv("TMP", str(tmp_path))
     monkeypatch.setenv("TEMP", str(tmp_path))
     tools, app = tmp_path / "pinned tools", tmp_path / "installed app"
@@ -109,6 +112,14 @@ def test_pinned_powershell_roundtrip(tmp_path, monkeypatch):
         f.write("""
 def verify_release(tag,sha):
     require(tag=='v1.2.3','fake release')
+real_run=run
+def run(root,*args,**kwargs):
+    try:
+        return real_run(root,*args,**kwargs)
+    except subprocess.CalledProcessError as exc:
+        stage = "uv-sync" if args[:2] == ("uv","sync") else "other"
+        print(f"fixture-failure={stage} exit={exc.returncode}",flush=True)
+        raise
 real_git=git
 def git(root,*args):
     if args[0]=='fetch':

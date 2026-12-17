@@ -1259,5 +1259,95 @@
     "status": "removed after successful upgrade and rollback 2026-12-16",
     "release_condition": "after validation or interruption",
     "cleanup": "checked private paths, no processes or reparse points, verified absent after removal; retained shared uv runtime and cache"
+  },
+  {
+    "path": ".cache/manual-v010-1217",
+    "purpose": "official maintenance and old installation clones, isolated environments, synthetic state, output and backup",
+    "version": "v0.1.0.dev4 to v0.1.0 and back",
+    "task": "MANUAL maintenance bootstrap verification 2026-12-17",
+    "owner": "Agent",
+    "status": "removed and verified absent",
+    "release_condition": "after roundtrip evidence capture or interruption",
+    "cleanup": "checked path, processes and reparse points, removed test root only, retained shared uv cache and runtime"
+  },
+  {
+    "path": ".cache/standalone-cli, .cache/test-runs/{3b3b0efda6164e97ac2296c3e89233be,6539e0dc79db499c95e5aca8312f4f87,8cdeeb2f87d84902b159700412ac24f1}",
+    "purpose": "isolated Git fixtures, portable uv 0.12.8, locked wheelhouse, candidate ZIP, state and private recovery data",
+    "version": "v0.1.0 to 0.1.1 candidate",
+    "task": "introduce-standalone-maintenance-cli",
+    "owner": "Agent",
+    "status": "removed and verified absent 2026-12-17",
+    "release_condition": "after local evidence capture or interruption",
+    "cleanup": "checked 859 internal links, removed isolated roots and task bytecode, verified no matching process or test worktree. Shared project venv and uv cache retained."
+  },
+  {
+    "path": ".cache/v940",
+    "purpose": "One full isolated pytest run, JUnit, Ruff cache, diagnostic and dependency damage probes",
+    "version": "v0.1.0 to 0.1.1 candidate",
+    "task": "introduce-standalone-maintenance-cli",
+    "owner": "Agent",
+    "status": "removed and verified absent 2026-12-17",
+    "release_condition": "after recording verification results or interruption",
+    "cleanup": "Verified 571 internal symlinks, removed test root, rescanned processes and worktrees. Shared tools retained."
+  },
+  {
+    "path": ".cache/mfix",
+    "purpose": "recovery regression, frozen candidate, portable tools, coverage, logs and audit",
+    "version": "0.1.1 candidate",
+    "task": "introduce-standalone-maintenance-cli",
+    "owner": "Agent",
+    "status": "removed and verified absent 2026-12-17",
+    "release_condition": "after verification or interruption",
+    "cleanup": "Verified 645 internal links, removed scoped root and rescanned processes and worktrees. Shared tools retained."
+  },
+  {
+    "path": ".cache/vfinal-716seovt, .cache/vfinal-doctor-lkly83t8",
+    "purpose": "Pre-archive targeted regressions and mixed sealed record reproduction",
+    "version": "0.1.1 candidate",
+    "task": "introduce-standalone-maintenance-cli",
+    "owner": "Agent",
+    "status": "removed and verified absent 2026-12-17",
+    "release_condition": "after collecting scoped test and reproduction results",
+    "cleanup": "TemporaryDirectory cleanup on exit, checked both roots absent. Retained shared project environment."
+  },
+  {
+    "path": ".cache/doctor33",
+    "purpose": "3.3 isolated mixed recovery records, red and green tests, Ruff cache",
+    "version": "0.1.1 candidate",
+    "task": "introduce-standalone-maintenance-cli",
+    "owner": "Agent",
+    "status": "removed and verified absent 2026-12-17",
+    "release_condition": "after regression or interruption",
+    "cleanup": "Checked 108 internal links, removed test root, rescanned processes and worktrees. Shared tools retained."
+  },
+  {
+    "path": ".cache/vfinal33-_51sz1dr, .cache/vfinal33-mix-lw56ij82",
+    "purpose": "3.3 verification, targeted regressions and 120 mixed record permutations with read-only checks",
+    "version": "0.1.1 candidate",
+    "task": "introduce-standalone-maintenance-cli",
+    "owner": "Agent",
+    "status": "removed and verified absent 2026-12-17",
+    "release_condition": "after isolated verification or interruption",
+    "cleanup": "TemporaryDirectory cleanup on exit. Verified no residual roots, processes or extra worktree."
+  },
+  {
+    "path": ".cache/handoff011",
+    "purpose": "Post-archive full regression, coverage, final build, private Git simulation, isolated installs and portable uv",
+    "version": "v0.1.0 to v0.1.1 candidate",
+    "task": "introduce-standalone-maintenance-cli",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "after recording results or interruption",
+    "cleanup": "2026-12-17 verified root and 1156 internal symlinks, removed links and test root including private Git mirrors, builds, temporary installations, test data and portable uv. Rescan found no root, related processes or extra worktrees. Shared environment retained."
+  },
+  {
+    "path": ".cache/binding011",
+    "purpose": "Credential replace regression, 100 isolated repetitions and real Windows reader checks",
+    "version": "v0.1.1 candidate",
+    "task": "credential-binding-retry",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "after regression and closing test handles",
+    "cleanup": "2026-12-17 verified internal links and root, removed isolated fixtures. Rescan confirmed absent and no extra worktree."
   }
 ]

@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tomllib
+import zipfile
 from pathlib import Path
 
 import ci_platform as ci
@@ -25,6 +26,7 @@ def verify_assets(folder, version):
         f"zhenzhen_seedancevideo_mcp-{version}.tar.gz",
         f"zhenzhen_seedancevideo_mcp-{version}-py3-none-any.whl",
     }
+    expected.add(f"seedance-maintenance-{version}-win_amd64.zip")
     entries = {}
     for line in (folder / "SHA256SUMS.txt").read_text(encoding="utf-8-sig").splitlines():
         match = re.fullmatch(r"([0-9a-fA-F]{64})\s+\*?([^/\\]+)", line.strip())
@@ -139,9 +141,17 @@ def fingerprint(value):
 def proof_for(data, folder, artifact_id) -> dict:
     repo, rid, attempt = data["repository"], data["run_id"], data["attempt"]
     job = ci.job_for(repo, rid, attempt, "regression")
+    version = data["version"]
+    with zipfile.ZipFile(folder / f"seedance-maintenance-{version}-win_amd64.zip") as z:
+        info = z.getinfo("matrix.json")
+        require(info.file_size < 65536, "matrix size")
+        matrix = z.read(info)
+        require(json.loads(matrix)["target"] == version, "matrix target")
     return dict(
         data,
-        schema=2,
+        schema=3,
+        maintenance_version=version,
+        matrix_sha256=hashlib.sha256(matrix).hexdigest(),
         regression_job=job["id"],
         artifact_id=ci.natural(artifact_id),
         files=describe(folder, data["version"]),
@@ -183,6 +193,14 @@ def verify_frozen(data, folder, env):
         and job["conclusion"] == "success"
         and job["head_sha"] == data["workflow_sha"],
         "Full validation failed",
+    )
+    candidate = ci.job_for(repo, rid, attempt, "candidate")
+    require(
+        candidate["head_sha"] == data["workflow_sha"]
+        and candidate["status"] == "completed"
+        and candidate["conclusion"] == "success"
+        and candidate["id"] != job["id"],
+        "candidate verification failed",
     )
     for name in (
         "Validate and build",

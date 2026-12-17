@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import stat
+import time
 import uuid
 from pathlib import Path
 from typing import Protocol, cast
@@ -134,6 +135,15 @@ class CredentialBindings:
                 stream.write(encrypted)
                 stream.flush()
                 os.fsync(stream.fileno())
+            # A reader can briefly deny replacement. Reuse the flushed ciphertext.
+            for delay in (0.05, 0.1, 0.2):
+                try:
+                    os.replace(temporary, self.path)
+                    return
+                except OSError as error:
+                    if error.winerror not in (5, 32, 33):
+                        raise
+                    time.sleep(delay)
             os.replace(temporary, self.path)
         finally:
             temporary.unlink(missing_ok=True)
