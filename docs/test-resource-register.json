@@ -1349,5 +1349,181 @@
     "status": "removed",
     "release_condition": "after regression and closing test handles",
     "cleanup": "2026-12-17 verified internal links and root, removed isolated fixtures. Rescan confirmed absent and no extra worktree."
+  },
+  {
+    "path": ".cache/account-free",
+    "purpose": "Initial isolated pytest fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "record results or interruption",
+    "cleanup": "2026-12-17 checked ownership, links and process exit, removed test roots, rescan confirmed absent."
+  },
+  {
+    "path": ".cache/test-runs/03926466da504fbd953cc9f930386405",
+    "purpose": "Initial isolated pytest fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "record results or interruption",
+    "cleanup": "2026-12-17 checked ownership, links and process exit, removed test roots, rescan confirmed absent."
+  },
+  {
+    "path": ".cache/test-runs/0e14d3ae335646aba79f9a33cac3ff42",
+    "purpose": "Initial isolated pytest fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "record results or interruption",
+    "cleanup": "2026-12-17 checked ownership, links and process exit, removed test roots, rescan confirmed absent."
+  },
+  {
+    "path": ".cache/test-runs/30bb9b4f9fac4e2e93e74fb03540adf6",
+    "purpose": "Initial isolated pytest fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "record results or interruption",
+    "cleanup": "2026-12-17 checked ownership, links and process exit, removed test roots, rescan confirmed absent."
+  },
+  {
+    "path": ".cache/test-runs/3bf5c4d8ad2c4dd9bf8eaf51a80c6a80",
+    "purpose": "Initial isolated pytest fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "record results or interruption",
+    "cleanup": "2026-12-17 checked ownership, links and process exit, removed test roots, rescan confirmed absent."
+  },
+  {
+    "path": ".cache/verify-account-free",
+    "purpose": "Offline review of CLI, manual, CI and interrupted rollback state",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "After isolated review and evidence capture",
+    "cleanup": "2026-12-17 validated root and link targets, removed isolated pytest data and temporary probes, verified absent and no additional worktree."
+  },
+  {
+    "path": ".cache/resume46",
+    "purpose": "Git ref drift and same-instance rollback resumption with isolated fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "After 4.6 and 5.4 checks and evidence capture",
+    "cleanup": "2026-12-17 verified process exit, paths and links, removed isolated Git fixtures, manifests, wheel and logs. No remaining directory or additional worktree."
+  },
+  {
+    "path": ".cache/verify-resume46",
+    "purpose": "Post-fix review of Git drift and same-install rollback, including transient verifier failures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "After evidence capture",
+    "cleanup": "2026-12-17 validated paths and links, removed temporary fixtures, verified absent. No additional worktree."
+  },
+  {
+    "path": ".cache/verify-resume46-edge",
+    "purpose": "Post-fix review of Git drift and same-install rollback, including transient verifier failures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "After evidence capture",
+    "cleanup": "2026-12-17 validated paths and links, removed temporary fixtures, verified absent. No additional worktree."
+  },
+  {
+    "path": ".cache/resume54",
+    "purpose": "5.4 three-way environment classification, sealed same-instance retries and wheel verification",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "Capture offline results and close test processes",
+    "cleanup": "2026-12-17 verified handles closed, processes exited and links contained, removed fixtures, logs and wheel. Rescan found no directory or additional worktree."
+  },
+  {
+    "path": ".cache/check54",
+    "purpose": "5.4 post-fix isolated verification for both rollback sources",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "Capture evidence and wait for pytest exit",
+    "cleanup": "2026-12-17 checked paths and links, removed fixtures, verified absent and no extra worktree."
+  },
+  {
+    "path": ".cache/align-gates",
+    "purpose": "Offline candidate records, transition snapshots, disposable test Git repositories",
+    "version": "schema 4 / v0.1.2 candidate",
+    "task": "align-four-tier-ci-gates",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After evidence capture and child process exit",
+    "cleanup": "2026-12-17 verified root, unlinked 1254 test links, removed isolated installation and fixtures. Rescan found no directory or extra worktree."
+  },
+  {
+    "path": ".cache/align-gates",
+    "purpose": "Reopened 3.4, 4.3, 6.1, 7.2, 7.3 offline PR and anonymous chain fixtures",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After regression children exit and results recorded",
+    "cleanup": "2026-12-17 verified root, unlinked 652 fixture symlinks, removed test root, confirmed absent and only original worktree."
+  },
+  {
+    "path": ".cache/align-gates",
+    "purpose": "Reverify five reopened gates with offline fixtures",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After verify-change results recorded and test exit",
+    "cleanup": "2026-12-17 checked root, unlinked 236 fixture links and removed verification directory including readback Git fixture. Rescan confirmed absent."
+  },
+  {
+    "path": ".cache/align-3-4",
+    "purpose": "Offline Markdown command and manual backfill regressions",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates 3.4",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After offline tests and evidence capture",
+    "cleanup": "2026-12-17 verified root, unlinked 90 fixture links, removed red and green test directories with their parent and confirmed absence. No new worktree."
+  },
+  {
+    "path": ".cache/align-verify34",
+    "purpose": "Offline review of tiers, release evidence and documentation scope",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates review 1-7",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After review tests and evidence capture",
+    "cleanup": "2026-12-17 checked root, unlinked 238 fixture links, removed review directory. Rescan confirmed absent and no extra worktree."
+  },
+  {
+    "path": ".cache/align82",
+    "purpose": "Transition PR regression and candidate evidence",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates 8.2",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After local validation",
+    "cleanup": "2026-12-17 verified root, unlinked 238 fixture links and removed isolated directory. Rescan confirmed absent."
   }
 ]

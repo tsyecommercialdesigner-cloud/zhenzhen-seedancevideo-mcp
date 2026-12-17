@@ -103,6 +103,11 @@ def bundle(wheels, dest, version):
             (metadata,) = [n for n in names if n.endswith(".dist-info/METADATA")]
             require(not re.search(rb"(?im)^Requires-Dist:.* @ ", z.read(metadata)), "URL metadata")
             if name == DIST:
+                require(
+                    z.read("seedance_maintenance/bootstrap.py")
+                    == (PACKAGE / "src/seedance_maintenance/bootstrap.py").read_bytes(),
+                    "bootstrap drift",
+                )
                 require(z.read("seedance_maintenance/matrix.json") == matrix, "wheel matrix")
         files["wheels/" + file.name] = data
     require(not required, "missing dependency")

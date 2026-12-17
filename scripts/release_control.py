@@ -78,7 +78,7 @@ def dispatch(env):
     event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text(encoding="utf8"))
     params = event["inputs"]
     require(
-        set(params) == {"main_sha", "main_run_id", "notes", "acceptance_reviewed"}
+        set(params) == {"main_sha", "notes", "acceptance_reviewed"}
         and params["acceptance_reviewed"] == "true"
         and params["notes"].strip(),
         "Invalid release request",
@@ -89,7 +89,6 @@ def dispatch(env):
         workflow_sha=env["GITHUB_WORKFLOW_SHA"],
         run_id=ci.natural(env["GITHUB_RUN_ID"]),
         attempt=ci.natural(env["GITHUB_RUN_ATTEMPT"]),
-        main_run_id=ci.natural(params["main_run_id"]),
         notes_sha256=hashlib.sha256(params["notes"].encode()).hexdigest(),
     ), params["notes"]
 
@@ -116,7 +115,7 @@ def qualify(identity):
             comparison["merge_base_commit"]["sha"] == sha and comparison["status"] == "ahead",
             "Target outside main",
         )
-    push = ci.verified_push(repo, identity["main_run_id"], "main", sha)
+    candidate = ci.verified_merge(repo, "main", sha)
 
     def read(name):
         blob = ci.api(f"repos/{repo}/contents/{name}?ref={sha}")
@@ -124,7 +123,7 @@ def qualify(identity):
         return tomllib.loads(base64.b64decode(blob["content"]).decode())
 
     version = metadata(read("pyproject.toml"), read("uv.lock"))
-    return dict(identity, version=version, tag="v" + version, main=push)
+    return dict(identity, version=version, tag="v" + version, main=candidate)
 
 
 def output(**values):
@@ -149,7 +148,7 @@ def proof_for(data, folder, artifact_id) -> dict:
         require(json.loads(matrix)["target"] == version, "matrix target")
     return dict(
         data,
-        schema=3,
+        schema=4,
         maintenance_version=version,
         matrix_sha256=hashlib.sha256(matrix).hexdigest(),
         regression_job=job["id"],

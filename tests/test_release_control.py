@@ -63,7 +63,6 @@ def test_workflow_authority():
     assert list(spec["on"]) == ["workflow_dispatch"]
     assert set(spec["on"]["workflow_dispatch"]["inputs"]) == {
         "main_sha",
-        "main_run_id",
         "notes",
         "acceptance_reviewed",
     }
@@ -73,7 +72,11 @@ def test_workflow_authority():
     assert spec["jobs"]["regression"]["needs"] == "qualify"
     for name, job in spec["jobs"].items():
         writer = name in {"draft", "publish"}
-        assert job["permissions"] == {"contents": "write" if writer else "read", "actions": "read"}
+        assert job["permissions"] == {
+            "contents": "write" if writer else "read",
+            "actions": "read",
+            "pull-requests": "read",
+        }
         if writer:
             assert job["environment"] == "release-" + name
             assert "regression" in job["needs"]
@@ -90,13 +93,7 @@ def test_workflow_authority():
 def env(tmp_path):
     event = tmp_path / "dispatch"
     event.write_text(
-        json.dumps(
-            dict(
-                inputs=dict(
-                    main_sha=SHA, main_run_id="12", notes="reviewed", acceptance_reviewed="true"
-                )
-            )
-        )
+        json.dumps(dict(inputs=dict(main_sha=SHA, notes="reviewed", acceptance_reviewed="true")))
     )
     return dict(
         GITHUB_EVENT_NAME="workflow_dispatch",
@@ -127,6 +124,7 @@ def env(tmp_path):
         "GITHUB_WORKFLOW_SHA",
         "RELEASE_ENABLED",
         "candidate_run",
+        "main_run_id",
         "acceptance_reviewed",
     ],
 )
@@ -277,7 +275,7 @@ def platform(tmp_path, monkeypatch, env):
         state["uploads"].append(Path(args[-1]).name)
 
     monkeypatch.setattr(release.ci, "api", api)
-    monkeypatch.setattr(release.ci, "verified_push", lambda *a: data["main"])
+    monkeypatch.setattr(release.ci, "verified_merge", lambda *a: data["main"])
     monkeypatch.setattr(release.ci, "pages", pages)
     monkeypatch.setattr(
         release.ci, "job_for", lambda *a: dict(job, id=124) if a[-1] == "candidate" else job
@@ -335,7 +333,7 @@ def test_release_pipeline(platform, env, monkeypatch, case):
         def reject(*args):
             raise ValueError("Only a PR succeeded")
 
-        monkeypatch.setattr(release.ci, "verified_push", reject)
+        monkeypatch.setattr(release.ci, "verified_merge", reject)
     if case in ("candidate_failed", "candidate_skipped"):
         lookup = release.ci.job_for
 

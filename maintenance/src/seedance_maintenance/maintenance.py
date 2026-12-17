@@ -2,9 +2,11 @@
 
 import os
 import shutil
+import stat
 import sys
 import time
 from contextlib import ExitStack
+from enum import Enum, auto
 from importlib.metadata import version as installed
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -76,8 +78,12 @@ def install(root, sha, branch, uv, cache):
 
 
 VERIFY_FILES = r"""
-import base64, csv, hashlib, importlib.metadata as md, io, sys
+import base64, csv, hashlib, importlib.metadata as md, io, stat, sys
 from pathlib import Path
+def damaged():
+    print("FILES_DAMAGED")
+    sys.exit(0)
+
 prefix=Path(sys.prefix).resolve()
 for distribution in md.distributions():
     # Distribution.files may filter out missing files. Read the installed RECORD itself.
@@ -86,26 +92,52 @@ for distribution in md.distributions():
         sys.exit(1)
     for name,checksum,size in csv.reader(io.StringIO(record)):
         path=Path(distribution.locate_file(name)).resolve()
-        if not path.is_relative_to(prefix) or not path.is_file():
+        if not path.is_relative_to(prefix):
             sys.exit(2)
-        if size and int(size)!=path.stat().st_size:
-            sys.exit(3)
+        try:
+            info=path.stat()
+        except FileNotFoundError:
+            damaged()
+        if not stat.S_ISREG(info.st_mode):
+            sys.exit(2)
+        if size and int(size)!=info.st_size:
+            damaged()
         if checksum:
             algorithm,expected=checksum.split("=",1)
             with path.open("rb") as stream:
                 value=hashlib.file_digest(stream,algorithm).digest()
             if base64.urlsafe_b64encode(value).decode().rstrip("=")!=expected:
-                sys.exit(4)
+                damaged()
 print("FILES_OK")
 """
 
 
+class EnvironmentDamage(Exception):
+    """Only positive file evidence authorizes replacement of an existing environment."""
+
+
+class EnvironmentState(Enum):
+    INTACT = auto()
+    DAMAGED = auto()
+    UNVERIFIED = auto()
+
+
 def dependencies(root, sha, uv):
     require(source.clean(root) == sha, "lock drift")
+    scripts = root / ".venv/Scripts"
+    python = scripts / "python.exe"
+    for path in (python, scripts / "zhenzhen-seedance-video.exe"):
+        try:
+            info = path.stat()
+        except FileNotFoundError as exc:
+            raise EnvironmentDamage from exc
+        require(stat.S_ISREG(info.st_mode), "unexpected entry type")
     run(root, uv, "sync", "--no-config", "--offline", "--locked", "--no-dev", "--check")
-    python = root / ".venv/Scripts/python.exe"
     run(root, uv, "pip", "check", "--python", python)
-    require(run(root, python, "-I", "-B", "-c", VERIFY_FILES) == "FILES_OK", "installed files")
+    result = run(root, python, "-I", "-B", "-c", VERIFY_FILES)
+    if result == "FILES_DAMAGED":
+        raise EnvironmentDamage
+    require(result == "FILES_OK", "installed files")
 
 
 def independent(script, root, *args):
@@ -120,6 +152,21 @@ def independent(script, root, *args):
         *args,
         timeout=100,
     )
+
+
+def original_environment(root, sha, uv, expected) -> EnvironmentState:
+    try:
+        dependencies(root, sha, uv)
+    except EnvironmentDamage:
+        return EnvironmentState.DAMAGED
+    except Exception:
+        return EnvironmentState.UNVERIFIED
+    try:
+        if independent("verify_upgrade.py", root, expected, sha) == "VERSION_OK":
+            return EnvironmentState.INTACT
+    except Exception:
+        return EnvironmentState.UNVERIFIED
+    return EnvironmentState.UNVERIFIED
 
 
 def branch_ref(root):
@@ -179,6 +226,8 @@ class Maintenance:
         require(source.clean(root) == self.original, "dirty")
         current = source.version(root, self.original)
         phase = None
+        resume_checks = False
+        tags = ""
         if not self.rollback:
             require(
                 independent("verify_upgrade.py", root, current, self.original) == "VERSION_OK",
@@ -188,7 +237,7 @@ class Maintenance:
         record: dict
         if self.rollback:
             record = state.load(self.target[0])
-            check(record.get("format") == 1, "USE_ORIGINAL_MAINTENANCE_TOOL")
+            check(record.get("format") == 2, "USE_ORIGINAL_MAINTENANCE_TOOL")
             phase = recovery.phase(self.target[0].parent)
             check(
                 phase in ("switching", "installed", "verified", "restoring", "restored"),
@@ -198,8 +247,8 @@ class Maintenance:
                 record["history"] == source.historical(record["version"], record["before"])
                 and record["schema"] == state.SCHEMA_VERSION
                 and record["qualification"]["sha"] == record["after"]
-                and record["version"] == MATRIX["source"]
-                and record["before"] == MATRIX["source_sha"]
+                and record["tag"] == "v" + MATRIX["target"]
+                and record["id"] == self.target[0].parent.name
                 and record["root"] == str(root)
                 and record["instance"] == (root / ".git").stat().st_ino
                 and record["pin"] == self.pin
@@ -208,17 +257,26 @@ class Maintenance:
                 and self.original in (record["before"], record["after"]),
                 "INSTANCE_OR_REVISION_MISMATCH",
             )
+            recovery.batch(record)
             expected, sha, branch = record["version"], record["before"], record["branch"]
             require(source.version(root, sha) == expected, "wrong previous version")
         else:
-            tag, sha = self.target
+            tag, sha, proof_pin = self.target
             expected, branch = tag[1:], ""
             check(self.original != sha and current != expected, "ALREADY_INSTALLED")
             check(
-                current == MATRIX["source"] and self.original == MATRIX["source_sha"],
+                any(
+                    r["version"] == current and r["sha"] == self.original for r in MATRIX["sources"]
+                ),
                 "UNSUPPORTED_SOURCE",
             )
-            qualification = source.destination(root, tag, sha, self.pin)
+            history = source.historical(current, self.original)
+            original_branch = branch_ref(root)
+            tags = source.tag_snapshot(root, history["tag"], tag)
+            source.check_source(root, history)
+            qualification = source.destination(
+                root, tag, sha, self.pin, proof_pin, self.bundle.stat().st_size
+            )
             git(root, "merge-base", "--is-ancestor", self.original, sha)
 
             record = dict(
@@ -230,10 +288,10 @@ class Maintenance:
                 before=self.original,
                 after=sha,
                 version=current,
-                branch=branch_ref(root),
+                branch=original_branch,
                 tag=tag,
                 qualification=qualification,
-                history=source.historical(current, self.original),
+                history=history,
                 schema=state.SCHEMA_VERSION,
             )
         for revision in (self.original, sha):
@@ -273,21 +331,27 @@ class Maintenance:
                 )
                 self.unchanged = True
                 raise OperationBlocked("ALREADY_RESTORED")
-            if self.original == sha and branch_ref(root) == branch:
-                try:
-                    dependencies(root, sha, self.reports[2]["path"])
-                    intact = independent("verify_upgrade.py", root, expected, sha) == "VERSION_OK"
-                except Exception:
-                    intact = False
-                if intact:
+            on_original = self.original == sha and branch_ref(root) == branch
+            if phase == "restoring" and self.original == sha:
+                check(on_original, "RESTORED_HEAD_CHANGED")
+            if on_original:
+                status = original_environment(root, sha, self.reports[2]["path"], expected)
+                check(status != EnvironmentState.UNVERIFIED, "ENVIRONMENT_UNVERIFIED")
+                if status == EnvironmentState.INTACT and phase == "restoring":
+                    resume_checks = True
+                elif status == EnvironmentState.INTACT:
                     self.unchanged = True
                     raise OperationBlocked("ORIGINAL_INTACT")
         else:
             record["items"] = items
-            record["format"] = 1
+            record["format"] = 2
             recovery.prepare(root, record, self.reports, self.bundle, self.pin)
             self.backup = state.save(paths, record)
-            print(f"backup={self.backup} recovery=rollback manifest=manifest.json", flush=True)
+            manifest_path = state.home() / self.backup / "manifest.json"
+            print(
+                f"backup={self.backup} recovery=rollback manifest={manifest_path}",
+                flush=True,
+            )
         self.advance()
         require(
             source.clean(root) == self.original
@@ -296,14 +360,36 @@ class Maintenance:
             "drift",
         )
         folder = state.home() / self.backup
-        for report in self.reports:
-            require(inspect_tool(report["role"], report["path"]) == report, "tool drift")
         uv, cache = recovery.retained(record, "restore" if self.rollback else "target")
-        require(state.entries(paths) == items and source.clean(root) == self.original, "late drift")
-        recovery.journal(folder, "restoring" if self.rollback else "switching")
+        saved = None
         try:
-            saved = recovery.isolate_environment(root) if self.rollback else None
-            install(root, sha, branch, uv, cache)
+            if not self.rollback:
+                check(
+                    source.verify_release(
+                        record["tag"], sha, self.pin, self.target[2], self.bundle.stat().st_size
+                    )
+                    == record["qualification"],
+                    "RELEASE_CHANGED",
+                )
+            for report in self.reports:
+                require(inspect_tool(report["role"], report["path"]) == report, "tool drift")
+            require(
+                state.entries(paths) == items and source.clean(root) == self.original, "late drift"
+            )
+            if not self.rollback:
+                check(
+                    source.tag_snapshot(root, record["history"]["tag"], record["tag"]) == tags,
+                    "LOCAL_TAG_CHANGED",
+                )
+                git(root, "merge-base", "--is-ancestor", self.original, sha)
+                check(branch_ref(root) == record["branch"], "SOURCE_BRANCH_CHANGED")
+                recovery.batch(record, publish=True)
+            # A failed probe or final journal write leaves an intact installation in
+            # restoring. Re-run gates 7–10 without switching or replacing it again.
+            if not resume_checks:
+                recovery.journal(folder, "restoring" if self.rollback else "switching")
+                saved = recovery.isolate_environment(root) if self.rollback else None
+                install(root, sha, branch, uv, cache)
         finally:
             shutil.rmtree(cache)
         if not self.rollback:
@@ -338,7 +424,11 @@ class Maintenance:
                     head = ci.sha(git(self.root, "rev-parse", "HEAD"))
             except Exception:
                 pass
-            reason = exc.args[0] if type(exc) is OperationBlocked else type(exc).__name__
+            reason = (
+                exc.args[0]
+                if type(exc) in (OperationBlocked, source.bootstrap.EvidenceError)
+                else type(exc).__name__
+            )
             step = self.step
             action = ACTIONS[step - 1]
             if self.rollback:
@@ -360,7 +450,11 @@ class Maintenance:
 
 
 def execute_cli(args, reports):
-    target = [args.manifest] if args.mode == "rollback" else [args.tag, args.expected_commit]
+    target = (
+        [args.manifest]
+        if args.mode == "rollback"
+        else [args.tag, args.expected_commit, dict(size=args.proof_size, sha256=args.proof_sha256)]
+    )
     return Maintenance(
         args.mode,
         args.project_dir,

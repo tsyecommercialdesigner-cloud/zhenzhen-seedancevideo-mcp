@@ -1,10 +1,10 @@
 # 成员安装与维护手册
 
-**[v0.1.1 正式版](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.1)** 于 2026-12-17 发布，标签指向 `bcf986a5bccbaec911de29421358c7f9abbe1086`。首次安装和从 v0.1.0 升级均已填入该提交。附件摘要见[验收记录](#验收记录)。
+**v0.1.2 候选，待发布。** 当前已发布版本为 [v0.1.1](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.1)。下列目标命令须等[正式回填手册](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/blob/main/MANUAL.md)确认两条路径后使用。请勿自己填写待确认值。
 
 ## 1. 环境准备与适用范围
 
-包版本为 `0.1.1`，对应标签 `v0.1.1`。完整产物集合和部分模型仍待核实。协议探针历史偶发失败的根因尚未定位，Job 生命周期限制仍存在。
+包版本为 `0.1.2`，对应标签 `v0.1.2`。完整产物集合和部分模型仍待核实。协议探针历史偶发失败的根因尚未定位，Job 生命周期限制仍存在。
 
 仅 Windows；需要 Git、PowerShell 7、uv、可获得的 Python 3.12.14 和 GitHub/包源访问权限。锁定 MCP SDK 2.3.0；传输为本地 stdio，协议版本由客户端与 SDK 协商，具体版本以检查输出为准。uv 安装时按锁文件取得依赖；代理／包源问题应在安装阶段处理。MCP 的网络代理配置不会自动配置 uv。Codex Desktop、Claude Desktop和DeepSeek Harness Desktop已有工具发现/共享查询证据，Codex与DSH已有跨Host主视频交付证据；具体版本和范围见[验证记录](docs/verification-add-local-video-generation-service.md)，不代表任意Host兼容保证。
 
@@ -19,11 +19,11 @@
 ```powershell
 $ErrorActionPreference = 'Stop'
 $ProjectDir = 'D:\MCP\zhenzhen-seedancevideo-mcp'
-$ExpectedCommit = 'bcf986a5bccbaec911de29421358c7f9abbe1086'
+$ExpectedCommit = '待确认'
 if ($ExpectedCommit -notmatch '^[0-9a-fA-F]{40}$') { throw '需要完整的 40 位提交 SHA。' }
 if (Test-Path -LiteralPath $ProjectDir) { throw '目标已存在，请按升级步骤处理。' }
 New-Item -ItemType Directory -Path 'D:\MCP' -Force | Out-Null
-git clone --branch v0.1.1 --single-branch https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp.git $ProjectDir
+git clone --branch v0.1.2 --single-branch https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp.git $ProjectDir
 if ($LASTEXITCODE -ne 0) { throw 'clone 失败，请检查仓库权限和网络。' }
 $ActualCommit = (git -C $ProjectDir rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $ActualCommit -ne $ExpectedCommit) { throw '标签提交不匹配。' }
@@ -36,7 +36,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $ProjectDir '.env'))) {
 }
 ```
 
-版本预期输出 `0.1.1`；标签 checkout 为 detached HEAD 是正常的。安装后用本地编辑器填写安装目录 `.env`。文件是明文，应限制 NTFS ACL，仅授权实际运行账户和必要管理账户读取。安装不依赖维护者 `.venv`、测试文件或用户 HOME 中的 `.env`。
+版本预期输出 `0.1.2`；标签 checkout 为 detached HEAD 是正常的。安装后用本地编辑器填写安装目录 `.env`。文件是明文，应限制 NTFS ACL，仅授权实际运行账户和必要管理账户读取。安装不依赖维护者 `.venv`、测试文件或用户 HOME 中的 `.env`。
 
 ### 配置与初始化
 
@@ -187,22 +187,115 @@ API Key 用于供应商；本地前后端 RPC 使用受当前用户目录权限�
 
 ### 升级与回滚
 
-**升级到 v0.1.1 仅适用于官方 Git 安装的 v0.1.0。** 维护 ZIP 独立交付，包含维护 wheel、锁定依赖、许可、矩阵与逐文件清单。旧预发布版及旧清单见[历史维护说明](docs/maintenance-v010.md)。下方命令已填入正式提交、维护 ZIP 和资格文件的 SHA-256。核验失败时请停止，不要用下载件的计算结果替换预期值。
+#### 先查版本，选择一条路径
 
-**准备**　在单独的 PowerShell 7 窗口使用 Git、已登录的 GitHub CLI 和应用目录外的 Windows x64 CPython 3.12.14。工具目录不得位于应用或业务目录内。CI 固定 uv 0.12.9。用户端可信 uv 与 uvx 的候选范围为 0.12.8 至 0.12.9，含两端，仍须检测能力。没有兼容入口时跳过最后两行。
+在独立 PowerShell 7 窗口中操作。将安装路径改为自己的 Git 目录，下面两行查询不会切换版本。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $ProjectDir = 'D:\MCP\zhenzhen-seedancevideo-mcp'
-$StateDir = "$env:LOCALAPPDATA\ZhenzhenSeedanceVideo\state"
-$OutputDir = "$env:LOCALAPPDATA\ZhenzhenSeedanceVideo\outputs" # 改为实际绝对路径
-$Base = "$env:LOCALAPPDATA\SeedanceTools\0.1.1"
-$Python = Read-Host '独立 python.exe 绝对路径'
-$Uv = (Get-Command uv.exe -CommandType Application).Source
-$Uvx = (Get-Command uvx.exe -CommandType Application).Source
+git -C $ProjectDir rev-parse HEAD
+git -C $ProjectDir describe --tags --exact-match HEAD
 ```
 
-**可选隔离方案**　从官方 PyPI 取得专用工具，仅首次创建。无需全局 uv、uvx 或更改执行策略。缺少独立 Python 时，上段路径留空。以下设置只在当前窗口生效。
+| 原安装 | 选择 | 本次回滚目标 |
+| --- | --- | --- |
+| v0.1.0 | 直接升级至 v0.1.2，跳过 v0.1.1 | v0.1.0 |
+| v0.1.1 | 直接升级至 v0.1.2 | v0.1.1 |
+| 已是 v0.1.2 | 到此结束 | 不适用 |
+| 开发版、非 Git 或身份不明 | 停止，见历史说明或人工核对 | 不覆盖安装 |
+
+标签检出的 detached HEAD 正常。标签缺失时先按文末验收记录核对原完整提交。目标入口需要公开 GitHub 和包源网络，无需 GitHub CLI、账号、登录或 Token。保留同一窗口，任一步报错立即停止。
+
+#### 1. 确认路径和工具
+
+状态与输出目录必须和实际配置一致，特别是自定义路径。工具目录独立于应用和业务数据。缺少工具、启动失败或版本不兼容时跳到下方备用环境。
+
+```powershell
+$StateDir = "$env:LOCALAPPDATA\ZhenzhenSeedanceVideo\state"
+$OutputDir = "$env:LOCALAPPDATA\ZhenzhenSeedanceVideo\outputs"
+$Base = "$env:LOCALAPPDATA\SeedanceTools\0.1.2"
+$Uv = (Get-Command uv.exe -CommandType Application).Source
+$Uvx = (Get-Command uvx.exe -CommandType Application).Source
+$Python = & $Uv --no-config python find --system --offline --no-python-downloads 3.12.14
+if ($LASTEXITCODE -or !$Python) { throw '请使用备用环境' }
+```
+
+#### 2. 获取并核验
+
+**首次获取和资格核验**　仅使用发布后回填的固定值。先核对引导文件，再由它核对正式发布、工作流资格和维护附件。不要执行来源不明的脚本。保留整个工具目录以便离线恢复。
+
+```powershell
+$ExpectedCommit = '待确认'
+$BootstrapHash = '待确认'
+$BootstrapSize = 0
+$ProofHash = '待确认'
+$ProofSize = 0
+$Digest = '待确认'
+$BundleSize = 0
+if ($ExpectedCommit -notmatch '^[a-f0-9]{40}$' -or !$BootstrapSize -or !$ProofSize -or !$BundleSize) { throw '等待正式手册' }
+$Entry = Join-Path $Base 'bootstrap.py'
+$Bundle = "$Base\v0.1.2\$Digest\seedance-maintenance-0.1.2-win_amd64.zip"
+```
+
+**在线获取**　离线回滚跳过这一段。
+
+```powershell
+New-Item -ItemType Directory -Path $Base -Force | Out-Null
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+icacls $Base /inheritance:r /grant:r "*$($sid):(OI)(CI)F"
+if ($LASTEXITCODE) { throw '无法限制目录权限' }
+$Url = "https://raw.githubusercontent.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/$ExpectedCommit/maintenance/src/seedance_maintenance/bootstrap.py"
+$Client = [System.Net.Http.HttpClient]::new([System.Net.Http.HttpClientHandler]@{AllowAutoRedirect=$false;UseCookies=$false;UseDefaultCredentials=$false})
+try {
+    $Client.Timeout = [TimeSpan]::FromSeconds(35)
+    $Client.MaxResponseContentBufferSize = $BootstrapSize
+    $Bytes = $Client.GetByteArrayAsync($Url).GetAwaiter().GetResult()
+    if ($Bytes.Length -ne $BootstrapSize -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)) -ne $BootstrapHash) { throw '引导文件不匹配' }
+    [IO.File]::WriteAllBytes($Entry,$Bytes)
+} finally { $Client.Dispose() }
+if ((Get-FileHash $Entry).Hash -ne $BootstrapHash) { throw '引导文件已变化' }
+& $Python -I -B $Entry v0.1.2 $ExpectedCommit $ProofSize $ProofHash $BundleSize $Digest $Base
+if ($LASTEXITCODE) { throw '发布核验失败，停止' }
+```
+
+#### 3. 准备本地入口并诊断
+
+**本地启动准备**　每次调用前使用已验证的 ZIP 在新目录准备依赖，断网回滚也可运行。无需为维护工具注册 Host。
+
+```powershell
+if ((Get-Item $Bundle).Length -ne $BundleSize -or (Get-FileHash $Bundle).Hash -ne $Digest) { throw '维护包不匹配' }
+$Work = Join-Path $Base ([guid]::NewGuid().ToString('N'))
+Expand-Archive -LiteralPath $Bundle -DestinationPath $Work
+$env:UV_CACHE_DIR = "$Work\cache"
+$Launch = @('--no-config','--offline','--no-python-downloads','--python',$Python,'--no-index','--find-links',"$Work\wheels",'--from',"$Work\wheels\zhenzhen_seedance_maintenance-0.1.2-py3-none-any.whl")
+$Common = @('--project-dir',$ProjectDir,'--uvx',$Uvx,'--target-uv',$Uv,'--restore-uv',$Uv)
+$Flags = @('--state-dir',$StateDir,'--output-dir',$OutputDir,'--bundle',$Bundle,'--bundle-sha256',$Digest)
+```
+
+**只读诊断**　核对原版、完整提交和恢复目标。三个工具用途均应为 pass，supported_source 应为 true。锁定同步、发布资格与停机条件在升级时实查。
+
+```powershell
+& $Uvx @Launch seedance-maintenance doctor @Common --tag v0.1.2 --expected-commit $ExpectedCommit
+if ($LASTEXITCODE) { throw '检查来源和工具能力' }
+```
+
+#### 4. 停机并升级
+
+先处理未结束的任务、下载和清理。退出所有相关 Host，暂停自动拉起，确认共享后端已退出。确保工作树干净、数据目录明确、备份空间充足。重新执行第 3 步的本地启动准备，再执行以下命令。保存备份 ID 和清单路径。
+
+```powershell
+& $Uvx @Launch seedance-maintenance upgrade @Common @Flags --tag v0.1.2 --expected-commit $ExpectedCommit --proof-size $ProofSize --proof-sha256 $ProofHash --hosts-stopped
+if ($LASTEXITCODE) { throw '保持停机，核对失败阶段和备份 ID' }
+```
+
+#### 5. 验证升级结果
+
+退出码为 0 且只出现一次 UPGRADE_OK，后接 v0.1.2、目标完整 SHA 和本次备份 ID。按第 3 节复查隔离协议，成功后重启 Host，确认版本、工具发现及原任务查询。到此结束。
+
+#### 备用环境
+
+**可选隔离方案**　CI 固定 uv 0.12.9。成员端 uv 与 uvx 候选验证范围为 0.12.8 至 0.12.9，需通过能力检测。第 1 步已填写路径后，仅首次执行以下命令。使用私有 Python 3.12.14，不修改全局工具链和执行策略。完成后回到第 2 步并重新诊断。
 
 ```powershell
 $Bin = New-Item -ItemType Directory -Path "$Base\portable"
@@ -211,128 +304,48 @@ if ((Get-FileHash "$Bin\uv.zip").Hash -ne '53984d68cddd227e6433b70b510d4b47fe82e
 Expand-Archive -LiteralPath "$Bin\uv.zip" -DestinationPath "$Bin\verified"
 $Uv = "$Bin\verified\uv-0.12.8.data\scripts\uv.exe"
 $Uvx = "$Bin\verified\uv-0.12.8.data\scripts\uvx.exe"
-if (!$Python) {
-    & $Uv --no-config python install 3.12.14 --install-dir "$Bin\runtime" --no-bin --no-registry
-    if ($LASTEXITCODE) { throw '获取私有 Python 失败' }
-    $Python = "$Bin\runtime\cpython-3.12.14-windows-x86_64-none\python.exe"
-}
+& $Uv --no-config python install 3.12.14 --install-dir "$Bin\runtime" --no-bin --no-registry
+if ($LASTEXITCODE) { throw '获取私有 Python 失败' }
+$Python = "$Bin\runtime\cpython-3.12.14-windows-x86_64-none\python.exe"
 ```
 
-**首次获取和资格核验**　确认标签、公开正式版、发布运行、作业与五个附件。仅在成功后使用本次工具。保留原包和可信值，离线回滚时跳过联网步骤。
+**重新打开窗口**　若用备用环境，复用第 1 步的路径和下列变量，无须再次下载。
 
 ```powershell
-$Repo = 'tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp'
-$ExpectedCommit = 'bcf986a5bccbaec911de29421358c7f9abbe1086'
-$Digest = 'cefac4e247fd90f369db480a37783f015f3eba30951a11a419c41305452a9c9c'
-$ProofHash = '4f799f951ed580d43eefb6a2dc4fe68a9d8af3dbed69690bbdd2b059a4e12555'
-if ($ExpectedCommit -cnotmatch '^[a-f0-9]{40}$' -or $Digest -cnotmatch '^[a-f0-9]{64}$' -or $ProofHash -cnotmatch '^[a-f0-9]{64}$') { throw '缺少可信发布值' }
-$Download = New-Item -ItemType Directory -Path "$Base\release"
-$Name = 'seedance-maintenance-0.1.1-win_amd64.zip'
-function Get-SeedanceEvidence($Resource) {
-    $result = gh api --hostname github.com "repos/$Repo/$Resource" | ConvertFrom-Json
-    if ($LASTEXITCODE -or !$result) { throw '缺少证据' }
-    return $result
-}
-$Release = Get-SeedanceEvidence 'releases/tags/v0.1.1'
-$Ref = Get-SeedanceEvidence 'git/ref/tags/v0.1.1'
-if ($Release.draft -or $Release.prerelease -or !$Release.published_at -or $Release.target_commitish -cne $ExpectedCommit -or $Ref.object.sha -cne $ExpectedCommit -or $Release.assets.Count -ne 5) { throw '正式发行未确认' }
-gh release download v0.1.1 -R "github.com/$Repo" --dir $Download --pattern $Name --pattern qualification.json
-if ($LASTEXITCODE -or (Get-FileHash "$Download\qualification.json").Hash -ne $ProofHash) { throw '资格文件不符' }
-$Q = Get-Content "$Download\qualification.json" -Raw | ConvertFrom-Json
-if ($Q.schema -ne 3 -or $Q.tag -cne 'v0.1.1' -or $Q.repository -cne $Repo -or $Q.sha -cne $ExpectedCommit -or $Q.files.$Name.sha256 -cne $Digest) { throw '批次不符' }
-foreach ($Asset in $Release.assets) {
-    $Hash = if ($Asset.name -eq 'qualification.json') { $ProofHash } else { $Q.files.($Asset.name).sha256 }
-    if (!$Hash -or $Asset.digest -ne "sha256:$Hash" -or $Asset.state -ne 'uploaded') { throw '附件不符' }
-}
-$Run = Get-SeedanceEvidence "actions/runs/$($Q.run_id)"
-if ($Run.path -cne '.github/workflows/release.yml' -or $Run.head_branch -ne 'main' -or $Run.event -ne 'workflow_dispatch' -or $Run.head_sha -ne $Q.workflow_sha -or $Run.run_attempt -ne $Q.attempt -or $Run.conclusion -ne 'success') { throw '发布运行不符' }
-$Jobs = Get-SeedanceEvidence "actions/runs/$($Q.run_id)/attempts/$($Q.attempt)/jobs"
-foreach ($Stage in 'regression','candidate','draft','publish') {
-    $Job = @($Jobs.jobs | Where-Object name -eq $Stage)
-    if ($Job.Count -ne 1 -or $Job[0].conclusion -ne 'success' -or ($Stage -eq 'regression' -and $Job[0].id -ne $Q.regression_job)) { throw '缺少验收证据' }
-}
+$Bin = "$Base\portable"
+$Uv = "$Bin\verified\uv-0.12.8.data\scripts\uv.exe"
+$Uvx = "$Bin\verified\uv-0.12.8.data\scripts\uvx.exe"
+$Python = "$Bin\runtime\cpython-3.12.14-windows-x86_64-none\python.exe"
 ```
 
-**每次启动前**　同一账户使用原始可信摘要与绝对路径。首次在可信环境独立确认三个工具的出处与哈希，保存本次 `$TrustedToolHashes` 供新窗口恢复比对，切勿信任来源不明的同名程序。在新的私有目录核验解包，隔离缓存及环境。每次只运行一个子命令。回滚时同样执行本段。
+#### 升级失败与排查
+
+- 切换前确认原版完整时，排除问题后重试。限流按提示的秒数或重置时间等待，网络失败检查公开访问，证据冲突联系维护者。无需登录或更新全局 uv。
+- 切换中断、退出码非零、成功标志缺失或身份不符时保持停机。按本次清单核实能否恢复。身份不明、权限变化、新任务或新增产物均须保留现场人工处理。
+
+#### 仅在需要恢复原版时回滚
+
+保持全部 Host 停止。确认本次实例、原提交和备份 ID。新窗口先恢复第 1 步变量及第 2 步固定值，跳过在线获取，运行第 3 步本地启动准备。不要重新升级。保留原工具和独立运行时。
 
 ```powershell
-foreach ($Directory in $Base,"$Base\release") {
-    $Parent = Get-Item -Force -LiteralPath $Directory
-    while ($Parent) {
-        if ($Parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw '不允许重解析目录' }
-        $Parent = $Parent.Parent
-    }
-}
-foreach ($Exe in $Uv,$Uvx,$Python) {
-    if (![IO.Path]::IsPathFullyQualified($Exe) -or !(Test-Path -LiteralPath $Exe -PathType Leaf) -or (Get-Item -LiteralPath $Exe).LinkType) { throw '必须使用可信的独立绝对路径' }
-}
-$ToolHashes = (@($Uv,$Uvx,$Python) | ForEach-Object { "$_=$((Get-FileHash -LiteralPath $_).Hash)" }) -join '|'
-if ((Test-Path Variable:TrustedToolHashes) -and $ToolHashes -cne $TrustedToolHashes) { throw '工具发生变化，请停止并重新核实' }
-$TrustedToolHashes = $ToolHashes
-foreach ($Exe in $Uv,$Uvx) {
-    $ToolVersion = & $Exe --version
-    if ($LASTEXITCODE -or $ToolVersion -notmatch '^uvx? 0[.]12[.][89]( |$)') { throw '请使用隔离工具' }
-}
-$HelpText = (& $Uvx --help) -join ' '
-foreach ($Flag in '--offline','--no-index','--no-config','--find-links','--from','--python') {
-    if (!$HelpText.Contains($Flag)) { throw '启动能力缺失' }
-}
-$Bundle = "$Base\release\seedance-maintenance-0.1.1-win_amd64.zip"
-if ($Digest -cnotmatch '^[a-f0-9]{64}$' -or (Get-FileHash $Bundle).Hash -ne $Digest) { throw '维护包校验失败' }
-$Work = New-Item -ItemType Directory -Path (Join-Path $Base ([guid]::NewGuid().ToString('N')))
-$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-icacls $Work /inheritance:r /grant:r "*$($sid):(OI)(CI)F"
-if ($LASTEXITCODE) { throw '无法限制目录权限' }
-@'
-import sys, json, hashlib, zipfile, pathlib, re
-if sys.version_info[:3] != (3,12,14) or sys.maxsize < 2**32: sys.exit(1)
-with zipfile.ZipFile(sys.argv[1]) as z:
-    names = z.namelist()
-    if len(set(n.lower() for n in names)) != len(names) or sum(i.file_size for i in z.infolist()) > 512*1024**2: sys.exit(2)
-    manifest = json.loads(z.read('manifest.json'))
-    if set(names) != set(manifest) | {'manifest.json'}: sys.exit(3)
-    for n, m in manifest.items():
-        if not re.fullmatch(r'matrix\.json|LICENSES\.txt|wheels/[A-Za-z0-9_.+-]+\.whl',n) or z.getinfo(n).external_attr >> 28 == 10: sys.exit(4)
-        data = z.read(n)
-        if len(data)!=m['size'] or hashlib.sha256(data).hexdigest()!=m['sha256']: sys.exit(5)
-        p = pathlib.Path(sys.argv[2])/n
-        p.parent.mkdir(exist_ok=True)
-        with p.open('xb') as f: f.write(data)
-'@ | & $Python -I -B - $Bundle $Work
-if ($LASTEXITCODE) { throw '未通过维护包清单检查' }
-Get-ChildItem Env: | Where-Object Name -Match '^(UV_|PYTHON|PIP_|VIRTUAL_ENV$)' | ForEach-Object { Remove-Item -LiteralPath "Env:\$($_.Name)" }
-$env:UV_CACHE_DIR = "$Work\cache"
-$Launch = @('--no-config','--offline','--python',$Python,'--no-index','--find-links',"$Work\wheels",'--from',"$Work\wheels\zhenzhen_seedance_maintenance-0.1.1-py3-none-any.whl")
-$Common = @('--project-dir',$ProjectDir,'--uvx',$Uvx,'--target-uv',$Uv,'--restore-uv',$Uv)
-$Flags = @('--state-dir',$StateDir,'--output-dir',$OutputDir,'--bundle',$Bundle,'--bundle-sha256',$Digest)
-```
-
-**只读诊断**　uvx 离线准备工具环境。三项工具通过且支持原提交才继续。查看 recovery.records 中的本实例备份 ID、阶段和处理建议。这里只读核对密封记录，不能据此断言可回滚。旧版清单显示 use original tool，请使用对应旧工具。若 recovery.status 为 unknown，列表可能不完整，已识别的记录仍会显示。先核对私有目录、清单和进度文件，不能据此认定没有备份。锁、发行、停机、实际 Host 与供应商仍待核验。失败时按用途选择专用工具后重新诊断。
-
-```powershell
-& $Uvx @Launch seedance-maintenance doctor @Common --tag v0.1.1 --expected-commit $ExpectedCommit
-if ($LASTEXITCODE) { throw '检查原版和工具能力' }
-```
-
-**升级**　处理未完成任务和清理，退出全部 Host 和后端，停止文件写入。确认工作树干净、输出目录位于安装外、备份空间充足且可访问包源。重新执行每次启动前的准备。记录 backup ID。仅在唯一 UPGRADE_OK、目标标签、完整提交和本次 ID 一致时重启，再按第 3 节复查。
-
-```powershell
-& $Uvx @Launch seedance-maintenance upgrade @Common @Flags --tag v0.1.1 --expected-commit $ExpectedCommit --hosts-stopped
-if ($LASTEXITCODE) { throw '保持停机，核对失败步骤、HEAD 和备份 ID' }
-```
-
-**仅需回滚时单独执行**　保持停机。使用同一账户、安装、保留的解释器、工具和原归档。重新执行每次启动前的准备。核对 ROLLBACK_OK、原 SHA 与本次 ID。回滚会在原路径离线重建虚拟环境。若失败，保留 .git 下的 seedance-venv- 开头的隔离副本及备份，保持停机。ALREADY_RESTORED 表示已复核此前恢复的原版，无需重复执行。INSTANCE_OR_REVISION_MISMATCH 或 BUSINESS_STATE_CHANGED 须保留现场人工核实，USE_ORIGINAL_MAINTENANCE_TOOL 请按历史版本指南处理。若新增任务、产物、配置或权限变化，保留两份现场，交维护者人工核对。
-
-```powershell
-$Id = Read-Host '本次升级的 backup ID'
-if ($Id -cnotmatch '^[a-f0-9]{32}$') { throw '无效 ID' }
-$Manifest = "$env:LOCALAPPDATA\ZhenzhenMaintenance\$Id\manifest.json"
+$Manifest = Read-Host '本次 manifest.json 绝对路径'
 & $Uvx @Launch seedance-maintenance rollback @Common @Flags --manifest $Manifest --hosts-stopped
-if ($LASTEXITCODE) { throw '保持停机，保留现场并联系维护者' }
+if ($LASTEXITCODE) { throw '停止，保留现场与备份' }
 ```
 
-恢复期内保留版本工具目录、清单所在目录及清单 materials 指向的同级目录。验收结束后核对实例、ID、引用和进程占用，仅清理该次工作目录及无需保留的备份与专用工具。关闭专用窗口，不删除共享缓存、任务库、配置或产物。
+如果回滚中断，请保持停机并保留工具、清单和备份。先用 doctor 核对实例、原提交与备份 ID。确认本次清单处于 `restoring`、业务数据未变化且无其他维护进程时，可用同一清单再次显式回滚。原环境完整时工具会继续复验，确认损坏才重建。若返回 `ENVIRONMENT_UNVERIFIED`，请保持停机，保留原环境、清单和备份。排查检查超时、访问权限或工具执行故障后，用同一清单再次显式回滚，不要手动删除虚拟环境。身份不明、引用冲突或出现新数据时停止并人工核对。
 
+退出码为 0 且 ROLLBACK_OK 后的原完整 SHA 与同一备份 ID 一致，复查协议后才重启 Host。回滚不撤销远端任务。
+
+#### 历史版本升级
+
+v0.1.1 旧工具仍需已认证的 gh，见[当时手册](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/blob/641d7df/MANUAL.md)。旧清单须使用对应原工具。开发版另见[历史维护说明](docs/maintenance-v010.md)。
+
+#### 附录：核验依据与恢复材料
+
+v0.1.2 正式链接、完整 SHA、引导与五附件名称、大小及 SHA-256 待确认。两个来源的候选演练、公开下载及往返、实际 Host 和供应商分别待确认。
+
+[验收记录](#验收记录)列出正式 Release、提交及附件摘要。维护 ZIP 包含维护 wheel、锁定依赖、许可、矩阵与逐文件清单。恢复期内保留版本工具目录、清单所在目录及清单 materials 指向的同级目录。确认不再需要恢复并检查实例、ID、引用和占用后，仅清理本次工作目录、专用工具和不再需要的备份。关闭专用窗口，不删除共享缓存、任务库、配置或产物。
 
 ## 6. 文件清单
 
@@ -340,7 +353,7 @@ if ($LASTEXITCODE) { throw '保持停机，保留现场并联系维护者' }
 
 ## 7. 资源清单
 
-`v0.1.1` 提供 26 个工具，包括 `get_service_status`、`get_capabilities`、`preflight_video_task`、`submit_video`、`upscale_video`、`find_task_by_request_key`、`get_task`、`list_tasks`、`wait_task`、`refresh_task`、`resume_task_tracking`、`retry_unsubmitted_task`、`cancel_task`、`abandon_task`、`repair_task_materials`、`retry_material_cleanup`、`retry_task_download`、`list_artifacts`、`verify_artifact`、`copy_artifact`、`get_prompt_optimization_policy`、`set_prompt_optimization_policy`、`get_diagnostic`、`list_api_protections`、`clear_api_protection` 和 `emergency_clear_api_protections`。Resources、资源模板和 Prompts 当前无业务内容。参数及调用示例见[工具手册](docs/agent-tools.md)和实际 Host 的工具 schema；历史阶段记录以[最新验证记录](docs/verification-add-local-video-generation-service.md)为准。
+`v0.1.2` 提供 26 个工具，包括 `get_service_status`、`get_capabilities`、`preflight_video_task`、`submit_video`、`upscale_video`、`find_task_by_request_key`、`get_task`、`list_tasks`、`wait_task`、`refresh_task`、`resume_task_tracking`、`retry_unsubmitted_task`、`cancel_task`、`abandon_task`、`repair_task_materials`、`retry_material_cleanup`、`retry_task_download`、`list_artifacts`、`verify_artifact`、`copy_artifact`、`get_prompt_optimization_policy`、`set_prompt_optimization_policy`、`get_diagnostic`、`list_api_protections`、`clear_api_protection` 和 `emergency_clear_api_protections`。Resources、资源模板和 Prompts 当前无业务内容。参数及调用示例见[工具手册](docs/agent-tools.md)和实际 Host 的工具 schema；历史阶段记录以[最新验证记录](docs/verification-add-local-video-generation-service.md)为准。
 
 派发保护的操作流程见[保护排障与解除](docs/agent-tools.md#api-保护排障与解除)。
 

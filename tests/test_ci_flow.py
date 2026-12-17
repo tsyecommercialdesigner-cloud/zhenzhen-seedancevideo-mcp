@@ -14,7 +14,7 @@ pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_manual_backfill_through_three_checks(tmp_path):
+def test_manual_backfill_through_two_pr_checks(tmp_path):
     text = example(tmp_path)
     for name in (
         "ci_backfill",
@@ -65,11 +65,13 @@ sys.path.insert(0,'scripts')
 import ci_branch as branch
 from ci_evidence import Record
 tier,event,base,head,source=sys.argv[1:]
-r=Record(tier,event,tier,base,source)
+r=Record(tier,event,tier,base,source,schema=3)
 r.data.update(sha=head,repository="example/test")
-branch.inputs=lambda: {}
-branch.promote=lambda *args: [{"sha":source}]
-branch.comparison=lambda *args: {"changed":[]}
+branch.ci.local_inputs=lambda *_: {}
+branch.promotion=lambda *_: []
+branch.current=lambda *_: []
+branch.toolchain=lambda: {}
+r.data.update(workflow_sha=head,workflow="example/test/.github/workflows/pr-checks.yml@refs/pull/1/merge")
 with r.persist(".cache/report.json"):
     branch.execute(r,{})
 """
@@ -88,7 +90,8 @@ with r.persist(".cache/report.json"):
         )
         assert (proc.returncode == 0) == ok, proc.stderr
         result = json.loads((tmp_path / ".cache/report.json").read_text())
-        assert result["scope"] == "documentation" and result["sha"] == head
+        assert result["schema"] == 3
+        assert result["scope"] == ("documentation" if ok else "regular") and result["sha"] == head
         assert result["counts"]["release_only"]["executed"] == 0
         assert result["manual_exit"] == int(not ok)
         return result
@@ -98,14 +101,12 @@ with r.persist(".cache/report.json"):
         git("commit", "-am", "backfill")
         return git("rev-parse", "HEAD")
 
-    bad = check("dev", "push", change(text.replace("no_proxy", "wrong")), False)
+    bad = check("dev", "pull_request", change(text.replace("no_proxy", "wrong")), False)
     source = change(text + "\n已发布 v1.2.3\n")
     assert bad["exit_code"] != 0
-    dev = check("dev", "push", source)
+    dev = check("dev", "pull_request", source)
     git("switch", "main")
     git("merge", "--no-ff", "dev", "-m", "candidate")
     pr = check("main", "pull_request", source)
-    merged = check("main", "push", git("rev-parse", "HEAD"))
-    assert [x["tier"] for x in [dev, pr, merged]] == ["dev", "main", "main"]
-    assert pr["sha"] == merged["sha"] and pr["event"] != merged["event"]
+    assert [dev["tier"], pr["tier"]] == ["dev", "main"]
     assert not (tmp_path / "NEVER_EXECUTE").exists()

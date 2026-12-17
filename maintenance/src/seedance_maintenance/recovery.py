@@ -25,6 +25,20 @@ from .maintenance_release import git, run
 from .toolchain import MATRIX, fingerprint, inspect_tool
 
 
+def batch(record, *, publish=False):
+    key = hashlib.sha256(record["root"].casefold().encode()).hexdigest()
+    path = state.absolute(state.home() / (key + ".current"))
+    data = json.dumps([key, record["instance"], record["id"]]).encode()
+    if publish:
+        tmp = path.with_suffix("." + uuid.uuid4().hex)
+        tmp.write_bytes(win32crypt.CryptProtectData(data, None, None, None, None, 1))
+        os.replace(tmp, path)
+    require(
+        win32crypt.CryptUnprotectData(path.read_bytes(), None, None, None, 1)[1] == data,
+        "stale batch",
+    )
+
+
 def journal(folder, phase):
     require(folder.parent == state.home(), "wrong operation")
     data = json.dumps({"id": folder.name, "phase": phase}).encode()

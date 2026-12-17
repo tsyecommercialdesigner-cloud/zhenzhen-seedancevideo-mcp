@@ -15,10 +15,10 @@ def command(*args):
 
 
 class Record:
-    def __init__(self, tier, event, target, base, source):
+    def __init__(self, tier, event, target, base, source, *, schema=2):
         self.started = time.monotonic()
         self.data: dict = dict(
-            schema=2,
+            schema=schema,
             tier=tier,
             event=event,
             target=target,
