@@ -676,7 +676,7 @@ def test_historical_link_parity(landing, monkeypatch, case):
             )
         if suffix.endswith(f"/commits/{B}/pulls"):
             if case == "missing-source":
-                return original(path)[:1]
+                return []
             if case == "ambiguous":
                 return [*original(path), dict(landing.pr, id=101, number=47)]
         return original(path)
@@ -684,6 +684,114 @@ def test_historical_link_parity(landing, monkeypatch, case):
     monkeypatch.setattr(ci, "api", api)
     monkeypatch.setattr(b, "api", lambda path: api(f"repos/{R}/" + path))
     if case in {"empty", "later", "metadata"}:
+        assert ci.verified_merge(R, "main", D) == proof
+        b.check_candidate(proof, D)
+    else:
+        with pytest.raises(ValueError):
+            ci.verified_merge(R, "main", D)
+        with pytest.raises(ValueError):
+            b.check_candidate(proof, D)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "valid",
+        "second-page",
+        "incomplete-history",
+        "producer-id",
+        "no-source",
+        "two-producers",
+        "wrong-source",
+        "wrong-repo",
+        "wrong-dev-parent",
+        "too-late",
+        "no-landing",
+        "two-landings",
+        "no-consumer",
+        "same-head",
+        "wrong-id",
+        "wrong-base",
+        "wrong-merge",
+        "mixed-attempt",
+        "wrong-workflow",
+        "wrong-main-parent",
+    ],
+)
+def test_dev_merge_as_main_source(landing, monkeypatch, case):
+    """#51 consumes the feature head; only #47 consumes #51's dev merge."""
+    import importlib
+
+    import ci_candidate
+
+    monkeypatch.syspath_prepend(str(ci_candidate.PACKAGE))
+    b = importlib.import_module("bootstrap")
+    origin = ci.api
+    landing.run.update(
+        created_at="2026-12-17T11:47:42Z", run_started_at="2026-12-17T11:47:42Z", pull_requests=[]
+    )
+    landing.pr.update(created_at="2026-12-17T10:42:00Z", merged_at="2026-12-17T11:58:02Z")
+    origin(f"repos/{R}/pulls/8")["merged_at"] = "2026-12-17T11:47:37Z"
+    proof = ci.verified_merge(R, "main", D)
+    producer = deepcopy(origin(f"repos/{R}/commits/{B}/pulls")[0])
+    consumer = deepcopy(landing.pr)
+    if case == "producer-id":
+        producer["id"] = landing.pr["id"]
+    if case == "wrong-source":
+        producer["merge_commit_sha"] = C
+    if case == "wrong-repo":
+        producer["head"]["repo"] = dict(full_name="other/project")
+    if case == "too-late":
+        producer["merged_at"] = "2026-12-17T11:47:43Z"
+    if case == "wrong-id":
+        consumer["id"] = 999
+    if case == "wrong-base":
+        consumer["base"]["sha"] = C
+    if case == "wrong-merge":
+        consumer["merge_commit_sha"] = C
+    if case == "mixed-attempt":
+        landing.job["run_attempt"] = 1
+    if case == "wrong-workflow":
+        proof["workflow"] = landing.record["workflow"] = (
+            f"{R}/{ci.BRANCH_WORKFLOW}@refs/pull/8/merge"
+        )
+    if case == "wrong-main-parent":
+        landing.obj["parents"].reverse()
+
+    def api(path):
+        part = path.removeprefix(f"repos/{R}/")
+        route = part.split("?")[0]
+        if route == f"commits/{B}/pulls":
+            if case == "no-source":
+                return []
+            if case == "two-producers":
+                return [producer, dict(producer, id=901, number=33)]
+            return [producer]
+        if route == f"git/commits/{B}" and case == "wrong-dev-parent":
+            return dict(origin(path), parents=[dict(sha=A), dict(sha=C)])
+        if route == f"commits/{D}/pulls":
+            if case == "no-landing":
+                return []
+            if case == "two-landings":
+                return [landing.pr, dict(landing.pr, id=902, number=34)]
+        if route == "pulls":
+            assert part.startswith(f"pulls?state=all&base=main&head={R.split('/')[0]}:dev&")
+            if case == "no-consumer":
+                return []
+            if case == "same-head":
+                return [consumer, dict(consumer, id=903, number=35)]
+            if case == "incomplete-history":
+                page = int(part.rsplit("=", 1)[-1])
+                assert page <= 10
+                return [dict(consumer, id=page * 100 + i) for i in range(100)]
+            if case == "second-page" and part.endswith("&page=1"):
+                return [pull(number=n, source=E) for n in range(100, 200)]
+            return [consumer]
+        return origin(path)
+
+    monkeypatch.setattr(ci, "api", api)
+    monkeypatch.setattr(b, "api", lambda path: api(f"repos/{R}/" + path))
+    if case in {"valid", "second-page"}:
         assert ci.verified_merge(R, "main", D) == proof
         b.check_candidate(proof, D)
     else:
