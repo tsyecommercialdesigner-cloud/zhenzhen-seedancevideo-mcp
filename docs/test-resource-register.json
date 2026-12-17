@@ -1547,5 +1547,16 @@
     "status": "removed",
     "release_condition": "After targeted tests",
     "cleanup": "Check root, unlink fixtures and remove task directory"
+  },
+  {
+    "path": ".cache/align-cutover",
+    "purpose": "Transition and final workflow tests",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates 8.3 C1-C3",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After each isolated suite",
+    "cleanup": "Check root, unlink fixtures and remove task directory"
   }
 ]

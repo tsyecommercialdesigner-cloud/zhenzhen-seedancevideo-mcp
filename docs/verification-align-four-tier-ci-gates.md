@@ -303,3 +303,22 @@ uv run --frozen pytest -q --tb=short -p no:cacheprovider --basetemp=.cache/align
 维护者接受 dev 自然失败尚无样本，后续首次出现时补录，未注入故障。#47 首轮晋级失败早于规则绑定，不能作为平台强制阻断证明。过渡记录按 8.2 收口，阶段 B 单独观察等待与成功。隔离运行 test_ci_gates.py 中 no_promotion_with_bad_dev_report 和 same_candidate_decision，12 通过、77 未选。手册、文档链接、敏感信息、严格 OpenSpec 和差异检查通过。
 
 以 #47 源 c4af5be、基线 3abe8f0 为前提逐项读回规则集及生效分支规则。dev 29795011 从无必需项增加 dev-unit-component（19:18:04 +08），main 29681703 保留 quality 并增加 main-contract-integration（19:18:14 +08）。来源均为 GitHub Actions 15368，strict_required_status_checks_policy 均为 true。原分支范围、PR 要求、删除和非快进限制、空绕过列表不变。#47 刷新前已列两项必需检查。未开启队列或发布。阶段 B 将核对新候选与合并状态。
+
+## 2026-12-17 · 8.3 阶段 B 实际候选观察（UTC+08）
+
+[PR #49](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/49) 基线 c4af5be92237c93e1befb1378a59f2af677fb56b、源 743369b5b3f6a86ee3a8955cd68c606636503e4e、候选 cc54d51887c21a6f54fe725c547b98dc47bf5b11。非草稿、无冲突。19:18:56 必需 dev-unit-component 排队、19:19:07 运行中均为 BLOCKED，19:20:44 同候选成功且 CLEAN。按源 SHA 限定正常合入 dev，实际 c452d93dac379c11aa3b0cc2e09a5f533e354355 父序匹配。合入后 ci_platform.py dev 只读核验退出 0。
+
+- [第二层 50040667221](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50040667221/job/154261690416) 作业 154261690416，来源 15368，223 单元和 466 组件通过，报告 SHA-256 e4d4074d866ae2be3247b57a05d4fb6dc19e24ff322e90454c2539a37a7759d2。
+- [旧 dev 推送 50041043915](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50041043915/job/154262979911) 同范围通过，verified_push 核实成功。报告 SHA-256 4ba048095002c525df383ef583198c0817f680908310974d98f3a5fea6a240a0。
+- #47 在 19:21:04 刷新时暂为 UNKNOWN，不能认定缺失检查已阻断。19:21:11 候选 8d3dfbb0983fc938dcf68d41c09fde7fa094c217 已生成，两项必需检查运行中，非草稿且可无冲突合并，状态 BLOCKED。父提交依次为 3abe8f0433e16db9ea16d6fd836b563ecf0b4185 和本次 dev 合入，候选树与 #49 候选及实际 dev 树均为 7db93ad65f714898789dc26e586e0aade638a052。19:22:26 旧 dev 推送已通过，#47 仍受阻。
+
+19:28:22 同一 #47 候选的 quality 成功，唯一未完成的必需项为 main-contract-integration，合并状态仍为 BLOCKED。19:28:26 连续读数跨越新检查完成时刻；19:28:39 再读两者成功，状态 CLEAN、OPEN。两作业来源均为 15368，分别通过 213 契约、164 集成。核验第 1 次尝试附件归属、ZIP 摘要、候选 SHA 及晋级输入，均匹配。
+
+- [旧 quality](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50041052562/job/154263010222) 报告 SHA-256 724f2919d70e2d0c5cdb920e3e94b4fc982d4e5489610a9a962260fa74ebbbcd，晋级绑定 50041043915。
+- [新 main-contract-integration](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50041052562/job/154263009647) 报告 SHA-256 694ace7fc877aa55f8b7474ef57714e3c786e7d82f083b4ec12da169c0a6294b，晋级按序匹配 #46、#48、#49 的第二层摘要。
+
+结论：两分支均实测等待阻断和通过后放行。最终回读严格基线启用、必需项与阶段 A 相同。未制造缺失、失败、基线落后或队列场景，不据此宣称已实测上述情形。保留旧保护和推送路径，未合并 main、未发布，开关未设。阶段 B 结果本地留档，避免再次刷新 #47。观察进程已结束，附件仅在内存核验，.cache/align-bind8 已清理并复扫。
+
+## 2026-12-17 · 8.3 C1 解除旧晋级依赖
+
+保留旧 layer 测试和双 push。旧 quality 的 promotion 改用第二层候选链，仍在验证前后比对平台候选。test_ci_tier、test_ci_transition、test_ci_gates 共 120 项通过，覆盖缺证、超时、混批、过期尝试及拒绝推送依赖。Ruff 检查与格式检查、Pyright 通过。
