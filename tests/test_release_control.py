@@ -24,6 +24,17 @@ TAG = "v" + VERSION
 REPO = release.REPOSITORY
 
 
+def test_candidate_root_resolves_temporary_alias_before_deriving_paths(tmp_path):
+    import ci_candidate
+
+    nested = tmp_path / "runner temporary directory"
+    nested.mkdir()
+    alias = nested / ".."
+    assert ci_candidate.candidate_root(str(alias)) == tmp_path.resolve()
+    with pytest.raises(FileNotFoundError):
+        ci_candidate.candidate_root(nested / "missing")
+
+
 def test_release_assets_are_exact_and_verified(tmp_path):
     names = [
         "seedance-maintenance-0.1.0.dev1-win_amd64.zip",

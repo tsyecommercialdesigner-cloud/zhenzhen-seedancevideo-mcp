@@ -387,6 +387,12 @@ def portable_case(mirror, folder, root):
         require(all(shutil.which(name) is None for name in names), "global tool added")
 
 
+def candidate_root(temp):
+    # Hosted Windows TEMP can contain an 8.3 alias (RUNNER~1). Only normalize
+    # our own fixture, before deriving the mirror, installations and state.
+    return Path(temp).resolve(strict=True)
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1]).resolve()
     require(digest(folder / PROOF) == os.environ["PROOF_SHA"], "proof digest")
@@ -397,7 +403,7 @@ if __name__ == "__main__":
         "binding",
     )
     with tempfile.TemporaryDirectory() as temp:
-        root = Path(temp)
+        root = candidate_root(temp)
         mirror = root / "mirror"
         git(root, "clone", "--no-local", "--no-tags", str(Path.cwd()), str(mirror))
         git(mirror, "tag", proof["tag"], proof["sha"])
