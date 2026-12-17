@@ -133,7 +133,12 @@ def git(root,*args):
     old = tomllib.loads((app / "pyproject.toml").read_text())["project"]["version"]
     for name in ("pyproject.toml", "uv.lock"):
         path = app / name
-        path.write_text(path.read_text().replace('version = "' + old + '"', 'version = "1.2.3"'))
+        # Dependencies (e.g. mdurl) can have the same version as the application.
+        project = 'name = "zhenzhen-seedancevideo-mcp"\nversion = '
+        original = project + f'"{old}"'
+        text = path.read_text()
+        assert text.count(original) == 1
+        path.write_text(text.replace(original, project + '"1.2.3"'))
     after = commit(app)
     command(app, "git", "tag", "v1.2.3")
     command(app, "git", "switch", "--detach", before)

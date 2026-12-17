@@ -46,7 +46,13 @@ def example(tmp_path):
     sample = "".join(f"## {i}. {s}\n\nbody\n\n" for i, s in enumerate(manual.SECTIONS, 1))
     sample += """待发布 CI 固定 uv 0.12.9
 ```powershell
-$ExpectedCommit = Read-Host 'SHA'
+$ExpectedCommit = '待确认'
+$BootstrapHash = '待确认'
+$ProofHash = '待确认'
+$Digest = '待确认'
+$BootstrapSize = 0
+$ProofSize = 0
+$BundleSize = 0
 git clone --branch v1.2.3 --single-branch https://example.invalid/project
 git rev-parse HEAD
 uv sync --frozen --no-dev
@@ -59,21 +65,23 @@ Invoke-WebRequest 'https://files.pythonhosted.org/example'
 if ((Get-FileHash 'uv.zip').Hash -ne $Hash) {throw 'invalid'}
 Expand-Archive uv.zip
 $Tools = 'uv.exe','uvx.exe'
+& $Uv --no-config python install --no-bin --no-registry
 ```
 ```powershell
-$Release = Get-SeedanceEvidence 'releases/tags/v1.2.3'
-$Ref = Get-SeedanceEvidence 'git/ref/tags/v1.2.3'
-if ($Release.draft -or $Release.prerelease -or !$ExpectedCommit) {throw 'invalid'}
-gh release download v1.2.3 --pattern qualification.json
-if ((Get-FileHash qualification.json).Hash -ne $ProofHash -or !$Q.schema -or !$Digest) {throw}
-$Jobs = Get-SeedanceEvidence 'actions/runs/1/jobs'
-if ($Jobs.candidate.conclusion -ne 'success') {throw 'invalid'}
+$Url = "https://raw.githubusercontent.com/owner/repo/$ExpectedCommit/bootstrap.py"
+if ($BootstrapSize -ne 1 -or (HashData) -ne $BootstrapHash) {throw}
+Get-FileHash $Entry
+& $Python -I -B $Entry v1.2.3 $ExpectedCommit $ProofSize $ProofHash $BundleSize $Digest $Base
 ```
+| v0.1.0 | v1.2.3 | v0.1.0 |
+| v0.1.1 | v1.2.3 | v0.1.1 |
+UPGRADE_OK ROLLBACK_OK 备份 ID 停机 离线 历史 实际 Host 公开下载 待确认
 ```powershell
 Get-FileHash seedance-maintenance-1.2.3-win_amd64.zip
 $Launch = @('--offline','--no-index','--find-links','wheels')
 $Common = @('--restore-uv','uv')
 $Flags = @('--bundle-sha256','hash')
+$ProofArgs = @('--proof-size',1,'--proof-sha256',$ProofHash)
 & $Uvx @Launch seedance-maintenance doctor @Common --tag v1.2.3 --expected-commit $Sha
 ```
 ```powershell
@@ -186,6 +194,11 @@ def test_gate_keeps_required_validator(tmp_path, monkeypatch, ready):
     "before,after",
     [
         ("--tag v1.2.3", "--tag v1.2.2"),
+        ("$Tools =", "gh auth login\n$Tools ="),
+        ("$Tools =", "gh api repos/example\n$Tools ="),
+        ("| v0.1.0 |", "| unknown |"),
+        ("| v0.1.1 |", "| unknown |"),
+        ("--proof-size", "--size"),
         ("Get-FileHash", "Write-Output"),
         ("seedance-maintenance upgrade", "scripts/upgrade.ps1"),
         ("@Common @Flags --manifest", "@Common --manifest"),

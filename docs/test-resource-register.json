@@ -1349,5 +1349,115 @@
     "status": "removed",
     "release_condition": "after regression and closing test handles",
     "cleanup": "2026-12-17 verified internal links and root, removed isolated fixtures. Rescan confirmed absent and no extra worktree."
+  },
+  {
+    "path": ".cache/account-free",
+    "purpose": "Initial isolated pytest fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "record results or interruption",
+    "cleanup": "2026-12-17 checked ownership, links and process exit, removed test roots, rescan confirmed absent."
+  },
+  {
+    "path": ".cache/test-runs/03926466da504fbd953cc9f930386405",
+    "purpose": "Initial isolated pytest fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "record results or interruption",
+    "cleanup": "2026-12-17 checked ownership, links and process exit, removed test roots, rescan confirmed absent."
+  },
+  {
+    "path": ".cache/test-runs/0e14d3ae335646aba79f9a33cac3ff42",
+    "purpose": "Initial isolated pytest fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "record results or interruption",
+    "cleanup": "2026-12-17 checked ownership, links and process exit, removed test roots, rescan confirmed absent."
+  },
+  {
+    "path": ".cache/test-runs/30bb9b4f9fac4e2e93e74fb03540adf6",
+    "purpose": "Initial isolated pytest fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "record results or interruption",
+    "cleanup": "2026-12-17 checked ownership, links and process exit, removed test roots, rescan confirmed absent."
+  },
+  {
+    "path": ".cache/test-runs/3bf5c4d8ad2c4dd9bf8eaf51a80c6a80",
+    "purpose": "Initial isolated pytest fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "record results or interruption",
+    "cleanup": "2026-12-17 checked ownership, links and process exit, removed test roots, rescan confirmed absent."
+  },
+  {
+    "path": ".cache/verify-account-free",
+    "purpose": "Offline review of CLI, manual, CI and interrupted rollback state",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "After isolated review and evidence capture",
+    "cleanup": "2026-12-17 validated root and link targets, removed isolated pytest data and temporary probes, verified absent and no additional worktree."
+  },
+  {
+    "path": ".cache/resume46",
+    "purpose": "Git ref drift and same-instance rollback resumption with isolated fixtures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "After 4.6 and 5.4 checks and evidence capture",
+    "cleanup": "2026-12-17 verified process exit, paths and links, removed isolated Git fixtures, manifests, wheel and logs. No remaining directory or additional worktree."
+  },
+  {
+    "path": ".cache/verify-resume46",
+    "purpose": "Post-fix review of Git drift and same-install rollback, including transient verifier failures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "After evidence capture",
+    "cleanup": "2026-12-17 validated paths and links, removed temporary fixtures, verified absent. No additional worktree."
+  },
+  {
+    "path": ".cache/verify-resume46-edge",
+    "purpose": "Post-fix review of Git drift and same-install rollback, including transient verifier failures",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "After evidence capture",
+    "cleanup": "2026-12-17 validated paths and links, removed temporary fixtures, verified absent. No additional worktree."
+  },
+  {
+    "path": ".cache/resume54",
+    "purpose": "5.4 three-way environment classification, sealed same-instance retries and wheel verification",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "Capture offline results and close test processes",
+    "cleanup": "2026-12-17 verified handles closed, processes exited and links contained, removed fixtures, logs and wheel. Rescan found no directory or additional worktree."
+  },
+  {
+    "path": ".cache/check54",
+    "purpose": "5.4 post-fix isolated verification for both rollback sources",
+    "version": "v0.1.2 candidate",
+    "task": "enable-account-free-upgrades",
+    "owner": "Agent",
+    "status": "removed",
+    "release_condition": "Capture evidence and wait for pytest exit",
+    "cleanup": "2026-12-17 checked paths and links, removed fixtures, verified absent and no extra worktree."
   }
 ]

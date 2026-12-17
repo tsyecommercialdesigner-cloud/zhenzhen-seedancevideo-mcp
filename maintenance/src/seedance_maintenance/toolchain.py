@@ -47,7 +47,7 @@ def invoke(path, *args):
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.upper().startswith(("UV_", "PYTHON", "ZHENZHEN_"))
+        if not k.upper().startswith(("UV_", "PYTHON", "ZHENZHEN_", "GH_", "GITHUB_", "GIT_"))
     }
     return subprocess.check_output(
         [str(path), *args],

@@ -2,13 +2,15 @@
 
 import ast
 import hashlib
-import json
 import os
 import re
 import subprocess
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from . import bootstrap
 
 if TYPE_CHECKING:
     from scripts import ci_platform as ci
@@ -27,10 +29,20 @@ def run(root: Path, *args, timeout=60):
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.upper().startswith(("GIT_", "PYTHON", "UV_", "PIP_", "ZHENZHEN_"))
+        if not k.upper().startswith(
+            ("GIT_", "GH_", "GITHUB_", "PYTHON", "UV_", "PIP_", "ZHENZHEN_")
+        )
         and k.upper() not in {"VIRTUAL_ENV", "UV_CONFIG_FILE", "UV_ENV_FILE"}
     }
-    env.update(GIT_TERMINAL_PROMPT="0", PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+    env.update(
+        GIT_NO_LAZY_FETCH="1",
+        GIT_TERMINAL_PROMPT="0",
+        PYTHONDONTWRITEBYTECODE="1",
+        PYTHONUTF8="1",
+    )
+    # Local status and checkout must use the installation's original CRLF policy.
+    if args[0] == "git" and ("fetch" in args or "init" in args):
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     return (
         subprocess.run(
             args,
@@ -47,13 +59,31 @@ def run(root: Path, *args, timeout=60):
 
 
 def git(root, *args):
-    return run(root, "git", "--no-replace-objects", "-c", "core.hooksPath=NUL", *args)
+    return run(
+        root,
+        "git",
+        "--no-replace-objects",
+        "-c",
+        "core.hooksPath=NUL",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "credential.helper=",
+        "-c",
+        "http.followRedirects=false",
+        "-c",
+        "protocol.allow=never",
+        "-c",
+        "protocol.file.allow=always",
+        "-c",
+        "protocol.https.allow=always",
+        *args,
+    )
 
 
 def clean(root):
     require(
-        Path(git(root, "rev-parse", "--show-toplevel")) == root
-        and git(root, "remote", "get-url", "origin").removesuffix(".git") == ORIGIN[:-4],
+        Path(git(root, "rev-parse", "--show-toplevel")) == root and origin(root),
         "unexpected repository",
     )
     require(
@@ -102,124 +132,110 @@ def check_schema(root, sha, expected):
 
 
 def historical(version, sha):
-    evidence = MATRIX["source_evidence"]
-    stem = "zhenzhen_seedancevideo_mcp-" + version
+    row = ci.one([r for r in MATRIX["sources"] if r["version"] == version])
     require(
-        evidence["schema"] == 2
-        and evidence["tag"] == "v" + version
-        and sha == MATRIX["source_sha"]
-        and version == MATRIX["source"]
-        and set(evidence["files"])
-        == {stem + ".tar.gz", stem + "-py3-none-any.whl", release.SUMS, release.PROOF}
+        row["sha"] == ci.sha(sha)
+        and row["tag"] == "v" + version
+        and row["schema"] == {"0.1.0": 2, "0.1.1": 3}.get(version)
+        and row["migration"] == "preserve-schema-1"
+        and row["restore"] == "restore"
+        and row["protocol"] == "tools.json"
+        and re.fullmatch("[a-f0-9]{64}", row["lock"]),
+        "unsupported source",
+    )
+    stem = "zhenzhen_seedancevideo_mcp-" + version
+    names = {stem + ".tar.gz", stem + "-py3-none-any.whl", release.SUMS, release.PROOF}
+    if row["schema"] == 3:
+        names.add(f"seedance-maintenance-{version}-win_amd64.zip")
+    require(
+        set(row["files"]) == names
         and all(
             f["size"] > 0 and re.fullmatch("[a-f0-9]{64}", f["sha256"])
-            for f in evidence["files"].values()
+            for f in row["files"].values()
         ),
-        "unsupported historical installation",
+        "historical assets",
     )
-    return evidence
+    return row
 
 
-def verify_release(tag, sha, digest):
-    require(os.environ.get("GH_HOST", "github.com").lower() == "github.com", "host")
-    repo = release.REPOSITORY
-    prefix = f"repos/{repo}"
-    info = ci.api(f"{prefix}/releases/tags/{tag}")
-    require(
-        info["draft"] is False
-        and info["prerelease"] is False
-        and info["target_commitish"] == sha
-        and info["tag_name"] == tag
-        and info["published_at"],
-        "not public and final",
+def origin(root):
+    return (
+        git(root, "config", "--local", "--get-all", "remote.origin.url").removesuffix(".git")
+        == ORIGIN[:-4]
+        and git(root, "remote", "get-url", "origin").removesuffix(".git") == ORIGIN[:-4]
     )
-    asset = ci.one([a for a in info["assets"] if a["name"] == release.PROOF])
-    raw = subprocess.run(
-        [
-            "gh",
-            "api",
-            "-H",
-            "Accept: application/octet-stream",
-            f"{prefix}/releases/assets/{ci.natural(asset['id'])}",
-        ],
-        capture_output=True,
-        check=True,
-        timeout=45,
-    ).stdout
-    proof = json.loads(raw)
-    require(
-        proof["schema"] == 3
-        and proof["repository"] == repo
-        and proof["sha"] == sha
-        and proof["tag"] == tag == "v" + proof["version"]
-        and release.qualify(proof) == proof,
-        "wrong qualification",
+
+
+def tag_snapshot(root, source_tag, target_tag):
+    """Include raw tag identities so deletion and annotated-tag changes are visible."""
+    return git(
+        root,
+        "tag",
+        "--list",
+        "--sort=refname",
+        "--format=%(refname) %(objectname)",
+        source_tag,
+        target_tag,
     )
-    rid, attempt = ci.natural(proof["run_id"]), ci.natural(proof["attempt"])
-    workflow = ci.api(f"{prefix}/actions/workflows/release.yml")
-    record = ci.api(f"{prefix}/actions/runs/{rid}")
-    job = ci.job_for(repo, rid, attempt, "regression")
-    require(
-        record["id"] == rid
-        and record["workflow_id"] == workflow["id"]
-        and record["path"] == workflow["path"] == ci.RELEASE_WORKFLOW
-        and record["repository"]["full_name"] == record["head_repository"]["full_name"] == repo
-        and record["event"] == "workflow_dispatch"
-        and record["head_branch"] == "main"
-        and record["run_attempt"] == attempt
-        and job["id"] == proof["regression_job"]
-        and record["head_sha"] == job["head_sha"] == ci.sha(proof["workflow_sha"])
-        and job["status"] == record["status"] == "completed"
-        and job["conclusion"] == record["conclusion"] == "success",
-        "unverified run",
+
+
+def local_tag_matches(root, row):
+    tag = row["tag"]
+    return (
+        not git(root, "tag", "--list", tag)
+        or git(root, "rev-parse", "refs/tags/" + tag + "^{commit}") == row["sha"]
     )
-    for name in (
-        "Validate and build",
-        "Upload packages",
-        "Freeze qualification",
-        "Upload qualification",
-    ):
+
+
+def check_source(root, row):
+    tag = row["tag"]
+    if git(root, "tag", "--list", tag):
         require(
-            ci.one([s for s in job["steps"] if s["name"] == name])["conclusion"] == "success",
-            "incomplete checks",
+            git(root, "rev-parse", "refs/tags/" + tag + "^{commit}") == row["sha"], "source tag"
         )
-    stem = "zhenzhen_seedancevideo_mcp-" + tag[1:]
-    files = proof["files"]
-    candidate = ci.job_for(repo, rid, attempt, "candidate")
+    lock = git(root, "show", row["sha"] + ":uv.lock").replace("\r\n", "\n")
+    require(hashlib.sha256((lock + "\n").encode()).hexdigest() == row["lock"], "source lock")
+    bootstrap.match_assets(bootstrap.release_info(tag, row["sha"]), row["files"])
+
+
+def verify_release(tag, sha, digest, proof_pin=None, size=None):
+    require(tag == "v" + MATRIX["target"] and proof_pin and size, "missing release pins")
+    proof = bootstrap.audit(tag, sha, proof_pin, dict(size=size, sha256=digest))
     require(
-        candidate["head_sha"] == record["head_sha"]
-        and candidate["status"] == "completed"
-        and candidate["conclusion"] == "success",
-        "candidate",
-    )
-    name = f"seedance-maintenance-{tag[1:]}-win_amd64.zip"
-    require(
-        files[name]["sha256"] == digest
-        and proof["maintenance_version"] == MATRIX["target"]
-        and proof["matrix_sha256"]
+        proof["matrix_sha256"]
         == hashlib.sha256(Path(__file__).with_name("matrix.json").read_bytes()).hexdigest(),
-        "unbound tool",
+        "matrix drift",
     )
-    require(
-        set(files) == {name, release.SUMS, stem + ".tar.gz", stem + "-py3-none-any.whl"}
-        and all(
-            re.fullmatch("[a-f0-9]{64}", f["sha256"]) and f["size"] > 0 for f in files.values()
-        ),
-        "assets",
-    )
-    files[release.PROOF] = dict(size=len(raw), sha256=hashlib.sha256(raw).hexdigest())
-    release.verify_remote(proof, info["body"], files, info["id"], False)
-    return json.loads(raw)
+    return proof
 
 
-def destination(root, tag, sha, digest):
+def destination(root, tag, sha, digest, proof_pin=None, size=None):
     ci.sha(sha)
     require(re.fullmatch(r"v\d+\.\d+\.\d+(?:\.dev\d+)?", tag), "tag")
     ref = "refs/tags/" + tag
     if ref in git(root, "tag", "--list", tag, "--format=%(refname)").splitlines():
         require(git(root, "rev-parse", ref + "^{commit}") == sha, "conflicting tag")
-    qualification = verify_release(tag, sha, digest)
-    git(root, "fetch", "--no-tags", "--no-recurse-submodules", "origin", ref)
+    qualification = verify_release(tag, sha, digest, proof_pin, size)
+    with tempfile.TemporaryDirectory() as temp:
+        isolated = Path(temp)
+        git(isolated, "init", "--bare", "--template=")
+        git(
+            isolated,
+            "fetch",
+            "--no-tags",
+            "--no-recurse-submodules",
+            ORIGIN,
+            ref + ":refs/tags/verified",
+        )
+        require(git(isolated, "rev-parse", "refs/tags/verified^{commit}") == sha, "tag drift")
+        git(
+            root,
+            "fetch",
+            "--no-tags",
+            "--no-recurse-submodules",
+            str(isolated),
+            "refs/tags/verified",
+        )
     require(
         git(root, "rev-parse", "FETCH_HEAD^{commit}") == sha and version(root, sha) == tag[1:],
         "fetched tag mismatch",
