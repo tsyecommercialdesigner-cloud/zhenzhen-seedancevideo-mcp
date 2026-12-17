@@ -1,104 +1,56 @@
 name: Branch checks
+
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  merge_group:
+    types: [checks_requested]
+    branches: [dev, main]
+
 env:
   CI_QUEUE_TARGETS: ${{ vars.CI_QUEUE_TARGETS }}
+
 permissions:
   actions: read
   contents: read
   pull-requests: read
+
 concurrency:
   group: branch-${{ github.repository }}-${{ github.event_name }}-${{ (github.event.action != 'edited' || github.event.changes.base) && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   checks:
-    if: github.event_name != 'push' && (github.event.action != 'edited' || github.event.changes.base != null)
-    name: ${{ github.event_name == 'push' && 'transition-only' || github.event.action == 'edited' && !github.event.changes.base && 'metadata-only' || (github.base_ref == 'dev' || github.event.merge_group.base_ref == 'refs/heads/dev') && 'dev-unit-component' || 'main-contract-integration' }}
+    if: github.event.action != 'edited' || github.event.changes.base != null
+    name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata-only' || (github.base_ref == 'dev' || github.event.merge_group.base_ref == 'refs/heads/dev') && 'dev-unit-component' || 'main-contract-integration' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        ref: ${{ github.sha }}
-        fetch-depth: 0
-        persist-credentials: false
-    - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      with:
-        version: 0.12.9
-    - run: uv sync --locked --managed-python
-    - name: Run tier checks
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: uv run --frozen python scripts/ci_branch.py
-    - name: Record scope
-      if: always()
-      shell: pwsh
-      run: '$record = Get-Content -LiteralPath "$env:RUNNER_TEMP/evidence.json" -Raw -ErrorAction Stop | ConvertFrom-Json
-
-        if ($record.schema -ne 3 -or $record.sha -ne $env:GITHUB_SHA -or $record.exit_code -ne 0) { throw ''Missing or failed layer evidence'' }
-
-        Write-Output "$($record.tier) $($record.scope) $($record.reason)"
-
-        '
-    - name: Upload evidence
-      if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: candidate-checks-${{ github.run_id }}-${{ github.run_attempt }}
-        path: ${{ runner.temp }}/evidence.json
-        if-no-files-found: error
-  legacy:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'integration-dev' || (github.event_name == 'push' || github.base_ref == 'main' || github.event.merge_group.base_ref == 'refs/heads/main') && 'quality' || 'legacy-unused' }}
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        ref: ${{ github.sha }}
-        fetch-depth: 0
-        persist-credentials: false
-    - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      with:
-        version: 0.12.9
-    - run: uv sync --locked
-    - name: Run tier checks
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: uv run --frozen python scripts/ci_legacy.py
-    - name: Record scope
-      if: always()
-      shell: pwsh
-      run: '$record = Get-Content -LiteralPath "$env:RUNNER_TEMP/evidence.json" -Raw -ErrorAction Stop | ConvertFrom-Json
-
-        if ($record.schema -ne 2 -or $record.sha -ne $env:GITHUB_SHA -or $record.exit_code -ne 0) { throw ''Missing or failed layer evidence'' }
-
-        Write-Output "$($record.tier) $($record.scope) $($record.reason)"
-
-        '
-    - name: Upload evidence
-      if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: checks-${{ github.run_id }}-${{ github.run_attempt }}
-        path: ${{ runner.temp }}/evidence.json
-        if-no-files-found: error
-    if: github.event_name == 'push' || github.base_ref == 'main' || github.event.merge_group.base_ref == 'refs/heads/main'
-'on':
-  pull_request:
-    branches:
-    - dev
-    - main
-    types:
-    - opened
-    - reopened
-    - synchronize
-    - ready_for_review
-    - edited
-  merge_group:
-    types:
-    - checks_requested
-    branches:
-    - dev
-    - main
-  push:
-    branches:
-    - dev
-    - main
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: "0.12.9"
+      - run: uv sync --locked --managed-python
+      - name: Run tier checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --frozen python scripts/ci_branch.py
+      - name: Record scope
+        if: always()
+        shell: pwsh
+        run: |
+          $record = Get-Content -LiteralPath "$env:RUNNER_TEMP/evidence.json" -Raw -ErrorAction Stop | ConvertFrom-Json
+          if ($record.schema -ne 3 -or $record.sha -ne $env:GITHUB_SHA -or $record.exit_code -ne 0) { throw 'Missing or failed layer evidence' }
+          Write-Output "$($record.tier) $($record.scope) $($record.reason)"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-checks-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence.json
+          if-no-files-found: error
