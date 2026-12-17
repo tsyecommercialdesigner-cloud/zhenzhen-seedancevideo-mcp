@@ -334,3 +334,35 @@ uv run --frozen pytest -q --tb=short -p no:cacheprovider --basetemp=.cache/align
 ### C3 隔离验证
 
 活动 pr-checks.yml 与原最终模板 Git 对象同为 dbcbf8d0184b89570d988daa6c3605734ee4f3b2，仅含 pull_request 和 merge_group。移除冗余模板，保留过渡生成器和历史测试。恢复过渡阶段时同步恢复 C1 版本的模板和测试选择逻辑。三组门禁测试 120 项、手册及回填测试 49 项通过。Ruff 和 Pyright 通过。C1、C3 分别使用同一隔离根，分轮清理。
+
+### C3 远端最终单门禁（2026-12-17 UTC+08）
+
+[PR #51](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/51) 源 4ad6e7f8ece582b7ec3f51b8d7298b72d514128f、候选 ccdfe5d8b75dd81cdfe4b770bd4bea10fee715aa。[第二层](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50045302969/job/154277669475) 仅 dev-unit-component，226 单元及 466 组件全部通过。报告 SHA-256 1e8fbec33066b97d11e635092d6847ca8478a532a0973a9d9915c1371c00aa5d。按源 SHA 合入 dev，实际 4e193ebcb57c91ebfdbd3c17ec606526258c257f 父序为 #50 合入及 #51 源，树与候选均为 21a6dd0a40ede38b039b5c2e507ac3db39d862dd。
+
+[PR #47 最终检查](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50045633779/job/154278808968) 的 df4e2f25ebb16fadf1a4e07576866381de4d6672 父序为 3abe8f0433e16db9ea16d6fd836b563ecf0b4185 及上述 dev 头，树与 #51 相同。19:47:41 必需项排队时 BLOCKED，19:55:55 回读 OPEN / CLEAN。仅 main-contract-integration，213 契约及 164 集成全部通过。已比对作业、ZIP 摘要与 schema 3 报告（SHA-256 80fd7f7ed6eeea56a97210b2e6268b2e8c9541762b3d1bf0a8b8bde54327acb7），晋级按序精确引用 #46、#48、#49、#50、#51 报告。
+
+按 #51 源及 dev 实际合入 SHA 分别复查运行，各只有上述一次 PR，无 push 运行。两分支各仅要求本层检查（15368），严格基线、PR、禁止删除及强推仍有效。两审批环境仍有审核和分支限制，发布开关未设。未回退、未注入故障。Node 运行时提示仍在。测试缓存已复扫清理，远端附件在内存核验。最终验收记录留在本地。main 未合入，不能据此宣称 main 推送与实际发布准入实测通过，留待 8.4。
+
+## 2026-12-17 · 8.4 合入完成，正式资格只读核验阻断
+
+- 合入前 #47 为 OPEN / CLEAN，非草稿、无冲突。唯一必需项 [main-contract-integration](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50045633779/job/154278808968) 来自 15368，首次尝试成功。重新核对候选报告归属、ZIP 和上节摘要、377 项测试及五批晋级摘要均匹配。按完整源 SHA 限定，以普通 merge 合入 [#47](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/47)。
+- GitHub merged_at 为 11:58:02 UTC。main 实际提交 018b6864a90665a27b0cf1ecbc3a11c980b47bbe，双亲依次为 3abe8f0433e16db9ea16d6fd836b563ecf0b4185 和 4e193ebcb57c91ebfdbd3c17ec606526258c257f。与候选 df4e2f25ebb16fadf1a4e07576866381de4d6672 的树均为 21a6dd0a40ede38b039b5c2e507ac3db39d862dd。main 与 dev 树差异为空，不同步。逐项核对八项构建输入对象、项目与锁版本 0.1.2 一致；报告为 Python 3.12.14、uv 0.12.9。
+- 19:58:11、19:59:21、20:00:25（UTC+08）按合入 SHA 查询 Actions 运行及检查均为 0，按 main 分支、push 事件和合入时间再查为 0。dev 及 main 严格基线分别要求 dev-unit-component 和 main-contract-integration，来源 15368。两审批环境仍要求审核并仅限 main，仓库开关未设。未执行 workflow_dispatch、第四层、标签或发布。
+- **真实资格不通过**。用本地与 main 一致的核验代码，仅调用 release_control.qualify 的只读函数，传官方仓库及实际 SHA，未伪造发布运行。两次均退出 1，ci_platform.verified_merge 抛出 Wrong PR。源 4e193eb 的 commits/{sha}/pulls 只列 #51（其合入点正是 dev 源），没有 head 为源的 #47；运行关联为空。实际合入 018b686 的同一查询返回 #47，按 closed、base main、同仓 dev 查询再精确筛选源也仅得 #47，landed 独立核验通过。精确工作流引用正确，_historical_pr 对源关联返回 false。
+- **匿名端诊断**。内存使用真实报告和合入字段组装候选，直接沿用原报告的字段类型时先报 EVIDENCE_MISMATCH；按资格格式使用平台整数运行、尝试和作业 ID 后，bootstrap.check_candidate 通过公开 HTTPS 在历史归属检查报 UNRELATED_RUN。没有生成或消费真实新 Release 资格文件。
+- **隔离样例**。test_ci_gates、test_release_control 和 test_standalone_maintenance 中 public_chain、historical_link_parity、same_candidate_decision、release_pipeline、anonymous_evidence、evidence_must_cover_every_origin_and_batch 选择集 84 通过、197 未选，退出 0。既有模拟成功不能抵销真实失败。
+- **后续修复条件**。两端须区分源本身是上一条 PR 合入点和源指向目标 PR 的情形。增加 #51 → #47 真实形态回归，结合实际落地关联、唯一同源 PR、双亲与受审运行交叉证明，保留歧义、缺证及混批拒绝；受保护合入后再核验。8.4 保持未完成，发布继续关闭。
+
+本轮 .cache/align-qualification 已清理并复扫，未新增 worktree，远端报告仅在内存读取。结论及资源清单留在本地。
+
+## 2026-12-17 · 8.4 #51 → #47 本地修复与真实只读复验
+
+上一节为 main 原代码的失败记录。本节只用工作区修复后的核验器读取同一远端提交，未改写 PR、报告、标签、分支或发布设置。
+
+- 现场复读 dev 源 4e193eb 仅关联 #51，而 main 合入 018b686 仅关联 #47。直接关联路径保留。仅当唯一源记录证明同仓 dev 合入、上游 PR 身份与目标不同、时间及父序匹配时，交叉比对 main 合入关联和同仓 dev → main 完整分页列表中的唯一精确源。两端采用相同十页限制，每页 100 条，最后一页仍满时拒绝。原有受审运行、尝试、工作流、报告和父链校验继续适用。
+- **真实远端数据、本地核验器**。最终版本确认 main HEAD 为 018b6864a90665a27b0cf1ecbc3a11c980b47bbe。调用 release_control.qualify 只传仓库与提交，返回 0.1.2 和预期标签 v0.1.2。核对候选 df4e2f25ebb16fadf1a4e07576866381de4d6672、运行 50045633779、作业 154278808968、上节报告摘要、#46/#48/#49/#50/#51 五批有序摘要及八项 Git 输入对象全部匹配。树 21a6dd0a40ede38b039b5c2e507ac3db39d862dd，报告工具链 Python 3.12.14、uv 0.12.9。将实际返回的 main 证据直接传给独立 bootstrap.check_candidate，匿名 HTTPS 查询通过，整个进程退出 0。首轮及补强时间、身份和分页边界后的最终复跑均通过。
+- **隔离回归**。新增 20 组双端样例，含第二页命中、历史截断、缺失或重复关联、同源歧义、伪造身份、错误基线及双亲、混用尝试等。初次未创建临时父目录导致 107 项 setup 错误；建目录后 105 通过、2 失败，原因是夹具为同一 dev PR 的两个端点提供不同合入时间。统一夹具后 107 通过，补强后 test_ci_gates.py 109 通过。
+- **扩展回归**。uv run --frozen pytest 覆盖 test_ci*.py、test_release_control.py、test_manual_gate.py，及 test_standalone_maintenance.py 中 anonymous_evidence、exact_matrix、evidence_must_cover、public_transport、bootstrap_rejects 子集。355 通过、98 未选，80.12 秒，退出 0，含上述定向用例。全仓 Ruff 检查及格式检查（290 文件）、Pyright 零诊断、手册、文档链接及秘密扫描、OpenSpec 严格校验和差异检查通过。
+- **边界**。8.4 的本地修复和只读准入复核完成。main 仍是修复前代码，不能据此直接发布。后续须经受保护 PR 交付修复，并重新核验新的合入 SHA。未执行第四层、未生成正式资格文件、未实测新 Release 的全套匿名验收。发布开关未设置，dev 自然失败等已知限制保留。
+
+本轮复用 .cache/align-qualification 路径，已清理并复扫，清单为 removed，未新增 worktree。

@@ -1558,5 +1558,16 @@
     "status": "removed",
     "release_condition": "After each isolated suite",
     "cleanup": "Check root, unlink fixtures and remove task directory"
+  },
+  {
+    "path": ".cache/align-qualification",
+    "purpose": "Isolated release identity and anonymous checks",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates 8.4",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After qualification comparison",
+    "cleanup": "Check root, unlink fixtures and remove task directory"
   }
 ]

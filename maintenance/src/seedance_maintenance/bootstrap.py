@@ -130,6 +130,63 @@ def _in_window(row, pr):
     )
 
 
+def _source_rows(repo, pr, run, read, listing):
+    """A dev merge may be indexed only by its producing PR (#51), not its consumer (#47)."""
+    source = pr["head"]["sha"]
+    rows = listing(f"commits/{source}/pulls")
+    if len(rows) != 1 or rows[0]["head"]["sha"] == source or pr["base"]["ref"] != "main":
+        return rows
+
+    producer = rows[0]
+    head, base = producer["head"], producer["base"]
+    if not (
+        pr["head"]["ref"] == "dev"
+        and pr["head"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"] == repo
+        and producer["state"] == "closed"
+        and type(producer["number"]) is int
+        and producer["number"] > 0
+        and producer["number"] != pr["number"]
+        and producer["id"] != pr["id"]
+        and producer["merge_commit_sha"] == source
+        and base["ref"] == "dev"
+        and (head["ref"] == "main" or head["ref"].startswith(("feature/", "sync/")))
+        and head["repo"]["full_name"] == base["repo"]["full_name"] == repo
+        and _instant(producer["created_at"])
+        <= _instant(producer["merged_at"])
+        <= _instant(run["created_at"])
+    ):
+        return []
+    dev = read(f"git/commits/{source}")
+    if dev["sha"] != source or [p["sha"] for p in dev["parents"]] != [base["sha"], head["sha"]]:
+        return []
+
+    landing = pr["merge_commit_sha"]
+    landed = [p for p in listing(f"commits/{landing}/pulls") if p["merge_commit_sha"] == landing]
+    if len(landed) != 1:
+        return []
+    owner = repo.split("/")[0]
+    candidates = listing(f"pulls?state=all&base=main&head={owner}:dev")
+    matches = [p for p in candidates if p["head"]["sha"] == source]
+    if len(matches) != 1:
+        return []
+    for row in (landed[0], matches[0]):
+        if not (
+            row["state"] == "closed"
+            and all(
+                row[k] == pr[k]
+                for k in ("id", "number", "created_at", "merged_at", "merge_commit_sha")
+            )
+            and all(
+                row[side]["repo"]["full_name"] == repo
+                and row[side]["ref"] == pr[side]["ref"]
+                and row[side]["sha"] == pr[side]["sha"]
+                for side in ("head", "base")
+            )
+        ):
+            return []
+    return matches
+
+
 def _historical_pr(run, pr, baseline, sources, lookup):
     """Live PR links can disappear or point to a later PR on the same branch."""
     links = run.get("pull_requests")
@@ -317,7 +374,7 @@ def workflow(rid, attempt, head, candidate=None):
                 run,
                 pr,
                 candidate["baseline"],
-                pages(f"commits/{head}/pulls"),
+                _source_rows(REPO, pr, run, api, pages),
                 lambda n: api(f"pulls/{n}"),
             ),
             "UNRELATED_RUN",
