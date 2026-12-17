@@ -739,6 +739,7 @@ def test_anonymous_evidence(package, tmp_path, monkeypatch, issue):
         main=dict(
             branch="main",
             workflow_id=1,
+            workflow=f"{b.REPO}/.github/workflows/pr-checks.yml@refs/pull/7/merge",
             job_id=2,
             run_id=10,
             attempt=1,
@@ -834,7 +835,7 @@ def test_anonymous_evidence(package, tmp_path, monkeypatch, issue):
         return (tmp_path / url.split("/")[-1]).read_bytes()
 
     monkeypatch.setattr(b, "fetch", fetch)
-    if issue == "clean":
+    if issue in ("clean", "no-link"):
         assert b.audit(tag, sha, pin, files[bundle]) == proof
     else:
         with pytest.raises(b.EvidenceError):

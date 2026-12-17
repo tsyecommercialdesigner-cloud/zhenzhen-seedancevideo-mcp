@@ -10,6 +10,7 @@ import stat
 import sys
 import tempfile
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -101,7 +102,8 @@ def one(rows):
 def pages(path, field=None):
     result = []
     for page in range(1, 11):
-        value = api(f"{path}?per_page=100&page={page}")
+        sep = "&" if "?" in path else "?"
+        value = api(f"{path}{sep}per_page=100&page={page}")
         rows = value[field] if field else value
         check(isinstance(rows, list) and len(rows) <= 100)
         result.extend(rows)
@@ -112,6 +114,72 @@ def pages(path, field=None):
             )
             return result
     raise EvidenceError("INCOMPLETE_PAGES")
+
+
+def _instant(value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value):
+        raise ValueError("Invalid platform timestamp")
+    return datetime.fromisoformat(value)
+
+
+def _in_window(row, pr):
+    return (
+        row["head_sha"] == pr["head"]["sha"]
+        and row["head_branch"] == pr["head"]["ref"]
+        and _instant(pr["created_at"]) <= _instant(row["created_at"]) <= _instant(pr["merged_at"])
+    )
+
+
+def _historical_pr(run, pr, baseline, sources, lookup):
+    """Live PR links can disappear or point to a later PR on the same branch."""
+    links = run.get("pull_requests")
+    if not isinstance(links, list) or len(links) > 1 or not _in_window(run, pr):
+        return False
+    if (
+        not _instant(run["created_at"])
+        <= _instant(run["run_started_at"])
+        <= _instant(pr["merged_at"])
+    ):
+        return False
+    head = pr["head"]
+    matches = [
+        p
+        for p in sources
+        if p["head"]["sha"] == head["sha"]
+        and p["head"]["repo"]["full_name"] == head["repo"]["full_name"]
+    ]
+    if len(matches) != 1:
+        return False
+    original = matches[0]
+    if not (
+        original["number"] == pr["number"]
+        and original["head"]["ref"] == head["ref"]
+        and original["base"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"]
+        and original["base"]["ref"] == pr["base"]["ref"]
+        and original["base"]["sha"] == pr["base"]["sha"] == baseline
+        and original["merge_commit_sha"] == pr["merge_commit_sha"]
+        and original["merged_at"] == pr["merged_at"]
+    ):
+        return False
+    if not links:
+        return True
+    link = links[0]
+    if link["number"] == pr["number"]:
+        return link["head"]["sha"] == head["sha"] and link["base"]["sha"] == baseline
+    if type(link["number"]) is not int or link["number"] <= pr["number"]:
+        return False
+    later = lookup(link["number"])
+    return (
+        later["number"] == link["number"]
+        and _instant(later["created_at"]) > _instant(pr["merged_at"])
+        and later["head"]["repo"]["full_name"] == head["repo"]["full_name"]
+        and later["head"]["ref"] == head["ref"]
+        and re.fullmatch("[0-9a-f]{40}", later["head"]["sha"]) is not None
+        and later["head"]["sha"] == link["head"]["sha"] != head["sha"]
+        and later["base"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"]
+        and later["base"]["ref"] == pr["base"]["ref"]
+        and later["base"]["sha"] == link["base"]["sha"]
+    )
 
 
 def check_candidate(main, sha):
@@ -238,7 +306,57 @@ def workflow(rid, attempt, head, candidate=None):
         and run["conclusion"] == "success",
         "UNQUALIFIED_RUN",
     )
-    if candidate:
+    if candidate and candidate["event"] == "pull_request":
+        number = candidate["members"][0]["number"]
+        pr = api(f"pulls/{number}")
+        check(
+            candidate.get("workflow") == f"{REPO}/{wf['path']}@refs/pull/{number}/merge"
+            and pr["number"] == number
+            and pr["merge_commit_sha"] == candidate["sha"]
+            and _historical_pr(
+                run,
+                pr,
+                candidate["baseline"],
+                pages(f"commits/{head}/pulls"),
+                lambda n: api(f"pulls/{n}"),
+            ),
+            "UNRELATED_RUN",
+        )
+        rows = pages(
+            f"actions/workflows/{name}/runs?event=pull_request&head_sha={head}", "workflow_runs"
+        )
+        for row in sorted(
+            (r for r in rows if _in_window(r, pr)), key=lambda r: r["run_number"], reverse=True
+        ):
+            if row["id"] == rid:
+                check(
+                    all(
+                        row[k] == run[k]
+                        for k in (
+                            "id",
+                            "run_number",
+                            "run_attempt",
+                            "created_at",
+                            "head_sha",
+                            "head_branch",
+                            "conclusion",
+                        )
+                    ),
+                    "RUN_LIST_MISMATCH",
+                )
+                break
+            check(row["conclusion"] in ("success", "skipped"), "NEWER_RUN")
+            other = pages(f"actions/runs/{row['id']}/attempts/{row['run_attempt']}/jobs", "jobs")
+            check(
+                any(j["name"] == "metadata-only" and j["conclusion"] == "skipped" for j in other)
+                and not any(
+                    j["name"] in ("dev-unit-component", "main-contract-integration") for j in other
+                ),
+                "NEWER_RUN",
+            )
+        else:
+            raise EvidenceError("MISSING_RUN")
+    elif candidate:
         check(
             sorted(
                 (p["number"], p["head"]["sha"], p["base"]["sha"])

@@ -65,11 +65,14 @@ def routes(source, sha, folder, proof):
         number = member["number"]
         store[f"pulls/{number}"] = dict(
             number=number,
-            merged_at="fixture",
+            id=number,
+            created_at="2026-12-17T10:38:30Z",
+            merged_at="2026-12-17T10:40:12Z",
             merge_commit_sha=commit,
             head=dict(repo=repo, sha=member["sha"], ref=member["ref"]),
-            base=dict(repo=repo, ref="main"),
+            base=dict(repo=repo, ref="main", sha=cursor),
         )
+        store[f"commits/{member['sha']}/pulls"] = [store[f"pulls/{number}"]]
         store["git/commits/" + commit] = dict(
             sha=commit,
             tree=dict(sha=main["tree"]),
@@ -105,6 +108,15 @@ def routes(source, sha, folder, proof):
             status="completed",
             conclusion="success",
         )
+        if gate:
+            store[key].update(
+                run_number=17,
+                created_at="2026-12-17T10:38:38Z",
+                run_started_at="2026-12-17T10:38:41Z",
+            )
+            store["actions/workflows/pr-checks.yml/runs"] = dict(
+                total_count=1, workflow_runs=[store[key]]
+            )
         jobs = []
         for job in (
             ["main-contract-integration"]

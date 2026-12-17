@@ -1525,5 +1525,16 @@
     "status": "removed",
     "release_condition": "After local validation",
     "cleanup": "2026-12-17 verified root, unlinked 238 fixture links and removed isolated directory. Rescan confirmed absent."
+  },
+  {
+    "path": ".cache/align-history",
+    "purpose": "Offline historical PR association regression",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates 4.2, 6.1",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After offline history verification",
+    "cleanup": "Check root, unlink fixtures and remove task directory"
   }
 ]
