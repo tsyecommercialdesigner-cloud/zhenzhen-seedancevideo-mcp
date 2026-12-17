@@ -1,6 +1,6 @@
 # 成员安装与维护手册
 
-**v0.1.2 候选，待发布。** 当前已发布版本为 [v0.1.1](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.1)。下列目标命令须等[正式回填手册](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/blob/main/MANUAL.md)确认两条路径后使用。请勿自己填写待确认值。
+**[v0.1.2 正式版](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.2) 已发布。** 新装请按下方固定提交核对。已安装旧版的成员请暂缓升级，公开网络下的升级与回滚验收尚未完成。标签内手册保留发布前状态，请以[正式回填手册](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/blob/main/MANUAL.md)为准。
 
 ## 1. 环境准备与适用范围
 
@@ -19,7 +19,7 @@
 ```powershell
 $ErrorActionPreference = 'Stop'
 $ProjectDir = 'D:\MCP\zhenzhen-seedancevideo-mcp'
-$ExpectedCommit = '待确认'
+$ExpectedCommit = 'fdcedaf7bcb8658d5b64b8e0d1b1b4cd48ffaeeb'
 if ($ExpectedCommit -notmatch '^[0-9a-fA-F]{40}$') { throw '需要完整的 40 位提交 SHA。' }
 if (Test-Path -LiteralPath $ProjectDir) { throw '目标已存在，请按升级步骤处理。' }
 New-Item -ItemType Directory -Path 'D:\MCP' -Force | Out-Null
@@ -187,6 +187,8 @@ API Key 用于供应商；本地前后端 RPC 使用受当前用户目录权限�
 
 ### 升级与回滚
 
+> **旧版用户请先保留原安装。** 以下两条路径已通过发布前演练。公开后核验遇到网络故障，尚未完成真实往返。请等待验收记录更新后再执行升级，不要跳过校验。
+
 #### 先查版本，选择一条路径
 
 在独立 PowerShell 7 窗口中操作。将安装路径改为自己的 Git 目录，下面两行查询不会切换版本。
@@ -226,19 +228,19 @@ if ($LASTEXITCODE -or !$Python) { throw '请使用备用环境' }
 **首次获取和资格核验**　仅使用发布后回填的固定值。先核对引导文件，再由它核对正式发布、工作流资格和维护附件。不要执行来源不明的脚本。保留整个工具目录以便离线恢复。
 
 ```powershell
-$ExpectedCommit = '待确认'
-$BootstrapHash = '待确认'
-$BootstrapSize = 0
-$ProofHash = '待确认'
-$ProofSize = 0
-$Digest = '待确认'
-$BundleSize = 0
+$ExpectedCommit = 'fdcedaf7bcb8658d5b64b8e0d1b1b4cd48ffaeeb'
+$BootstrapHash = '1858ee98bfc5fc703351971cc3e08b699a0d3ab5d99132cd67b4a2814c5eff90'
+$BootstrapSize = 23775
+$ProofHash = '38415b602f99eebf5ff37fb1df90ea9b310d6b0166d7faf408990177f95963e1'
+$ProofSize = 3828
+$Digest = 'fe500ae09e5b051feb678881d7825bfa1a484adce3794eb67a443b1ced800e4a'
+$BundleSize = 15650053
 if ($ExpectedCommit -notmatch '^[a-f0-9]{40}$' -or !$BootstrapSize -or !$ProofSize -or !$BundleSize) { throw '等待正式手册' }
 $Entry = Join-Path $Base 'bootstrap.py'
 $Bundle = "$Base\v0.1.2\$Digest\seedance-maintenance-0.1.2-win_amd64.zip"
 ```
 
-**在线获取**　离线回滚跳过这一段。
+> **在线获取暂缓。** 本版公开下载时出现过网络超时。若核验失败，请停止操作并保留原安装。离线回滚跳过下面的在线下载步骤。
 
 ```powershell
 New-Item -ItemType Directory -Path $Base -Force | Out-Null
@@ -343,7 +345,7 @@ v0.1.1 旧工具仍需已认证的 gh，见[当时手册](https://github.com/tsy
 
 #### 附录：核验依据与恢复材料
 
-v0.1.2 正式链接、完整 SHA、引导与五附件名称、大小及 SHA-256 待确认。两个来源的候选演练、公开下载及往返、实际 Host 和供应商分别待确认。
+下方验收记录列出了正式提交中的引导文件和五个发行附件。引导文件单独从固定提交获取，不计入附件数。
 
 [验收记录](#验收记录)列出正式 Release、提交及附件摘要。维护 ZIP 包含维护 wheel、锁定依赖、许可、矩阵与逐文件清单。恢复期内保留版本工具目录、清单所在目录及清单 materials 指向的同级目录。确认不再需要恢复并检查实例、ID、引用和占用后，仅清理本次工作目录、专用工具和不再需要的备份。关闭专用窗口，不删除共享缓存、任务库、配置或产物。
 
@@ -380,6 +382,23 @@ v0.1.2 正式链接、完整 SHA、引导与五附件名称、大小及 SHA-256 
 
 
 ## 验收记录
+
+### v0.1.2 正式版
+
+[正式发行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.2) 于 2026-12-17 21:11（UTC+8）公开。服务和独立维护工具版本均为 0.1.2。发行提交为 `fdcedaf7bcb8658d5b64b8e0d1b1b4cd48ffaeeb`，标签内不含本次回填。
+
+第三层运行 50053064689 通过。第四层运行 50054903757 的 Windows 全量测试 1,191 项全部通过，覆盖率 87.77%。源码包和 wheel 干净安装通过。发布前使用冻结维护包，分别在 0.12.9 和隔离的 0.12.8 工具链上验证从 v0.1.0、v0.1.1 直升和离线回滚，共 4 次往返通过。
+
+公开后，五个附件的实际下载内容均与冻结文件一致，引导文件与发行提交一致。隔离环境从 v0.1.0 开始验收时，两次读取引导文件超时，第三次匿名核验返回 BOOTSTRAP_FAILED NETWORK_FAILURE，未进入版本切换。v0.1.0 公开往返未完成，v0.1.1 公开往返尚未执行。两条路径暂缓推荐。未复验实际 Host 或视频供应商。
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| bootstrap.py | 23775 | 1858ee98bfc5fc703351971cc3e08b699a0d3ab5d99132cd67b4a2814c5eff90 |
+| qualification.json | 3828 | 38415b602f99eebf5ff37fb1df90ea9b310d6b0166d7faf408990177f95963e1 |
+| seedance-maintenance-0.1.2-win_amd64.zip | 15650053 | fe500ae09e5b051feb678881d7825bfa1a484adce3794eb67a443b1ced800e4a |
+| SHA256SUMS.txt | 329 | 54b34d980c260dd882f8e02bcce4d9cf6cc1cf8f0c05e77fab8f84bb9afd5dfa |
+| zhenzhen_seedancevideo_mcp-0.1.2-py3-none-any.whl | 116657 | 1b1995931d532d47f7d2152baef9334b9a8cb2da978fb465f63f443e67024a03 |
+| zhenzhen_seedancevideo_mcp-0.1.2.tar.gz | 425079 | 8048dac36f1d71b5ce6e59c4b8ed73ca58a691460243398f8128036990cbf157 |
 
 ### v0.1.1 正式版
 
