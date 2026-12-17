@@ -85,6 +85,7 @@ def branch_check(tier, base, target, *, lookup_dev=None, record=None, associated
                 path.startswith(
                     (
                         b"MANUAL.md",
+                        b"maintenance/",
                         b"openspec/specs/manual-writing/",
                         b"openspec/specs/engineering-practices/",
                         b"scripts/check_manual",

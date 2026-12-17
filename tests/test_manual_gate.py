@@ -20,8 +20,15 @@ def example(tmp_path):
     )
     tools = tmp_path / "scripts"
     tools.mkdir()
-    for name in ("upgrade.ps1", "rollback.ps1", "smoke.py", "verify_upgrade.py"):
-        (tools / name).write_text("# test fixture only")
+    project = tmp_path / "maintenance"
+    (project / "src/seedance_maintenance").mkdir(parents=True)
+    for name in (
+        "pyproject.toml",
+        "uv.lock",
+        "src/seedance_maintenance/cli.py",
+        "src/seedance_maintenance/matrix.json",
+    ):
+        (project / name).write_text("# test fixture only")
     args = ["--directory", r"D:\MCP\demo", "run", "--no-sync", manual.CLI, "stdio"]
     env = {"NO_PROXY": "localhost,127.0.0.1,::1", "no_proxy": "localhost,127.0.0.1,::1"}
     cfg = {"command": "uv", "args": args}
@@ -37,7 +44,7 @@ def example(tmp_path):
         }
     ]
     sample = "".join(f"## {i}. {s}\n\nbody\n\n" for i, s in enumerate(manual.SECTIONS, 1))
-    sample += """待发布
+    sample += """待发布 CI 固定 uv 0.12.9
 ```powershell
 $ExpectedCommit = Read-Host 'SHA'
 git clone --branch v1.2.3 --single-branch https://example.invalid/project
@@ -48,10 +55,32 @@ python -m zhenzhen_seedance_video.protocol_probe
 New-Item -Path 'NEVER_EXECUTE' -ItemType File
 ```
 ```powershell
-pwsh -NoProfile -File scripts/upgrade.ps1 -ProjectDir d -Tag v1.2.3 -ExpectedCommit $ExpectedCommit
+Invoke-WebRequest 'https://files.pythonhosted.org/example'
+if ((Get-FileHash 'uv.zip').Hash -ne $Hash) {throw 'invalid'}
+Expand-Archive uv.zip
+$Tools = 'uv.exe','uvx.exe'
 ```
 ```powershell
-pwsh -NoProfile -File 'scripts/rollback.ps1' -ProjectDir d -Manifest backup
+$Release = Get-SeedanceEvidence 'releases/tags/v1.2.3'
+$Ref = Get-SeedanceEvidence 'git/ref/tags/v1.2.3'
+if ($Release.draft -or $Release.prerelease -or !$ExpectedCommit) {throw 'invalid'}
+gh release download v1.2.3 --pattern qualification.json
+if ((Get-FileHash qualification.json).Hash -ne $ProofHash -or !$Q.schema -or !$Digest) {throw}
+$Jobs = Get-SeedanceEvidence 'actions/runs/1/jobs'
+if ($Jobs.candidate.conclusion -ne 'success') {throw 'invalid'}
+```
+```powershell
+Get-FileHash seedance-maintenance-1.2.3-win_amd64.zip
+$Launch = @('--offline','--no-index','--find-links','wheels')
+$Common = @('--restore-uv','uv')
+$Flags = @('--bundle-sha256','hash')
+& $Uvx @Launch seedance-maintenance doctor @Common --tag v1.2.3 --expected-commit $Sha
+```
+```powershell
+& $Uvx @Launch seedance-maintenance upgrade @Common @Flags --tag v1.2.3 --expected-commit $Sha
+```
+```powershell
+& $Uvx @Launch seedance-maintenance rollback @Common @Flags --manifest backup
 ```
 """
     for kind, body in [
@@ -79,7 +108,7 @@ def test_parse_without_execution(tmp_path):
     bad = sample.replace("git clone", "if (").replace("## 2.", "## 12.")
     bad = bad.replace("no_proxy", "wrong").replace("--no-sync", "--invalid")
     (tmp_path / "MANUAL.md").write_text(bad + "\nAPI_KEY=PRIVATE_TEST_VALUE", encoding="utf8")
-    (tmp_path / "scripts/rollback.ps1").unlink()
+    (tmp_path / "maintenance/uv.lock").unlink()
     errors = "\n".join(manual.validate(tmp_path))
     for field in (
         "section 2",
@@ -89,7 +118,7 @@ def test_parse_without_execution(tmp_path):
         "toml",
         "yaml",
         "credentials",
-        "rollback.ps1",
+        "maintenance/uv.lock",
     ):
         assert field in errors
     assert "PRIVATE_TEST_VALUE" not in errors
@@ -117,9 +146,9 @@ def test_validator_cli(tmp_path):
         )
 
     assert run().returncode == 0
-    (tmp_path / "scripts/upgrade.ps1").unlink()
+    (tmp_path / "maintenance/src/seedance_maintenance/cli.py").unlink()
     failure = run()
-    assert failure.returncode == 1 and b"upgrade.ps1" in failure.stderr
+    assert failure.returncode == 1 and b"cli.py" in failure.stderr
     assert not Path("NEVER_EXECUTE").exists()
 
 
@@ -150,3 +179,39 @@ def test_gate_keeps_required_validator(tmp_path, monkeypatch, ready):
     monkeypatch.setattr(subprocess, "run", run)
     assert ci_check.branch_check("dev", "0" * 40, "1" * 40) != 0
     assert calls == [("dev", ready)]
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(
+    "before,after",
+    [
+        ("--tag v1.2.3", "--tag v1.2.2"),
+        ("Get-FileHash", "Write-Output"),
+        ("seedance-maintenance upgrade", "scripts/upgrade.ps1"),
+        ("@Common @Flags --manifest", "@Common --manifest"),
+        (
+            "$Sha\n```\n```powershell\n& $Uvx @Launch seedance-maintenance rollback",
+            "$Sha\n& $Uvx @Launch seedance-maintenance rollback",
+        ),
+    ],
+)
+def test_reject_unverified_or_chained_maintenance(tmp_path, before, after):
+    text = example(tmp_path)
+    assert before in text
+    (tmp_path / "MANUAL.md").write_text(text.replace(before, after), encoding="utf8")
+    assert manual.validate(tmp_path)
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("heading", ["可选隔离方案", "首次获取和资格核验"])
+def test_missing_bootstrap_section_is_rejected(monkeypatch, heading):
+    read = Path.read_text
+    path = ROOT / "MANUAL.md"
+    original = read(path, encoding="utf8")
+    start = original.index("**" + heading + "**")
+    end = original.index("\n**", start)
+    changed = original[:start] + original[end:]
+    monkeypatch.setattr(
+        Path, "read_text", lambda self, *a, **kw: changed if self == path else read(self, *a, **kw)
+    )
+    assert any("portable bootstrap" in error for error in manual.validate(ROOT))

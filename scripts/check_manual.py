@@ -151,26 +151,90 @@ def validate(root: Path):
         )
     ):
         report("restore locked installation, SHA, version and protocol checks")
-    for tool in ("upgrade.ps1", "rollback.ps1", "smoke.py", "verify_upgrade.py"):
-        file = root / "scripts" / tool
-        if not file.is_file() or file.is_symlink() or not file.stat().st_size:
-            report(f"missing required maintenance entry scripts/{tool}")
-    for tool, flags in (
-        ("upgrade.ps1", ("-ProjectDir", "-Tag", "-ExpectedCommit")),
-        ("rollback.ps1", ("-ProjectDir", "-Manifest")),
+    for tool in (
+        "pyproject.toml",
+        "uv.lock",
+        "src/seedance_maintenance/cli.py",
+        "src/seedance_maintenance/matrix.json",
     ):
-        calls = [
-            line
-            for line in commands.splitlines()
-            if re.match(r"^\s*pwsh\s+-NoProfile\s+-File\s+", line, re.I)
-            and "scripts/" + tool in line.replace("\\", "/")
+        file = root / "maintenance" / tool
+        if not file.is_file() or file.is_symlink() or not file.stat().st_size:
+            report(f"missing required maintenance entry maintenance/{tool}")
+    if f"seedance-maintenance-{tag[1:]}-win_amd64.zip" not in commands or not all(
+        item in commands
+        for item in (
+            "Get-FileHash",
+            "--offline",
+            "--no-index",
+            "--find-links",
+            "--bundle-sha256",
+            "--restore-uv",
+        )
+    ):
+        report("pin and verify the standalone maintenance package and offline launcher")
+    if re.search(r"(?im)^[^#\n]*(?:upgrade|rollback)\.ps1", commands):
+        report("remove legacy script calls from current commands")
+
+    def ordered_block(*needles):
+        for i, block in enumerate(blocks):
+            content = block["text"]
+            pos = 0
+            for needle in needles:
+                index = content.find(needle, pos)
+                if index < 0:
+                    break
+                pos = index + len(needle)
+            else:
+                return i
+        return -1
+
+    portable = ordered_block(
+        "Invoke-WebRequest 'https://files.pythonhosted.org/",
+        "Get-FileHash",
+        "throw",
+        "Expand-Archive",
+        "uv.exe",
+        "uvx.exe",
+    )
+    qualification = ordered_block(
+        "releases/tags/" + tag + "'",
+        "git/ref/tags/" + tag + "'",
+        "$Release.draft",
+        "$Release.prerelease",
+        "$ExpectedCommit",
+        "gh release download " + tag + " ",
+        "Get-FileHash",
+        "$ProofHash",
+        "$Q.schema",
+        "$Digest",
+        "actions/runs/",
+        "candidate",
+        "conclusion",
+    )
+    if "CI 固定 uv 0.12.9" not in text or not 0 <= portable < qualification:
+        report("restore CI pin, portable bootstrap and Release verification before use")
+    used = set()
+    for mode in ("doctor", "upgrade", "rollback"):
+        found = [
+            (i, line)
+            for i, block in enumerate(blocks)
+            for line in block["text"].splitlines()
+            if re.match(r"^\s*& \$Uvx @Launch seedance-maintenance " + mode + r"\s+", line)
         ]
-        if len(calls) != 1 or not all(flag + " " in calls[0] for flag in flags):
-            report(f"document one standalone {tool} invocation with required parameters")
-        elif tool == "upgrade.ps1" and not re.search(
-            r"-Tag\s+['\"]?" + re.escape(tag) + r"['\"]?(?:\s|$)", calls[0]
-        ):
-            report(f"align upgrade target with {tag}")
+        if len(found) != 1 or found[0][0] in used or "@Common" not in found[0][1]:
+            report(f"document one separate seedance-maintenance {mode} invocation")
+            continue
+        i, line = found[0]
+        if i <= max(used, default=qualification):
+            report("verify the release before doctor, upgrade and explicit rollback")
+        used.add(i)
+        if mode != "doctor" and "@Flags" not in line:
+            report("supply state and bundle")
+        if mode == "rollback":
+            if "--manifest " not in line:
+                report("provide recovery manifest")
+        elif f"--tag {tag} " not in line or "--expected-commit " not in line:
+            report(f"align {mode} target with {tag}")
     return errors
 
 

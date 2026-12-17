@@ -5,6 +5,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ REPO = release.REPOSITORY
 
 def test_release_assets_are_exact_and_verified(tmp_path):
     names = [
+        "seedance-maintenance-0.1.0.dev1-win_amd64.zip",
         "zhenzhen_seedancevideo_mcp-0.1.0.dev1.tar.gz",
         "zhenzhen_seedancevideo_mcp-0.1.0.dev1-py3-none-any.whl",
     ]
@@ -140,6 +142,9 @@ def platform(tmp_path, monkeypatch, env):
     ]
     for name in names:
         (folder / name).write_bytes(name.encode())
+    names.append(f"seedance-maintenance-{VERSION}-win_amd64.zip")
+    with zipfile.ZipFile(folder / names[-1], "w") as archive:
+        archive.writestr("matrix.json", json.dumps(dict(target=VERSION)))
     (folder / release.SUMS).write_text(
         "".join(f"{release.digest(folder / n)}  {n}\n" for n in names)
     )
@@ -263,7 +268,9 @@ def platform(tmp_path, monkeypatch, env):
     monkeypatch.setattr(release.ci, "api", api)
     monkeypatch.setattr(release.ci, "verified_push", lambda *a: data["main"])
     monkeypatch.setattr(release.ci, "pages", pages)
-    monkeypatch.setattr(release.ci, "job_for", lambda *a: job)
+    monkeypatch.setattr(
+        release.ci, "job_for", lambda *a: dict(job, id=124) if a[-1] == "candidate" else job
+    )
     monkeypatch.setattr(release, "mutate", mutate)
     monkeypatch.setattr(release.subprocess, "run", upload)
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
@@ -287,6 +294,8 @@ def platform(tmp_path, monkeypatch, env):
         "skipped",
         "expired",
         "missing",
+        "candidate_failed",
+        "candidate_skipped",
         "wrong_id",
         "mixed",
         "tampered",
@@ -316,6 +325,16 @@ def test_release_pipeline(platform, env, monkeypatch, case):
             raise ValueError("Only a PR succeeded")
 
         monkeypatch.setattr(release.ci, "verified_push", reject)
+    if case in ("candidate_failed", "candidate_skipped"):
+        lookup = release.ci.job_for
+
+        def changed(*args):
+            job = lookup(*args)
+            if args[-1] == "candidate":
+                return dict(job, conclusion=case.split("_")[1])
+            return job
+
+        monkeypatch.setattr(release.ci, "job_for", changed)
     if case == "stale":
         env["IDENTITY_SHA"] = "f" * 64
     if case == "job":
@@ -354,7 +373,7 @@ def test_release_pipeline(platform, env, monkeypatch, case):
         return
     release.main("qualify", env)
     release.main("draft", env)
-    assert state["writes"] == ["POST", "POST"] + ["upload"] * 4
+    assert state["writes"] == ["POST", "POST"] + ["upload"] * 5
     if case != "no_public":
         state["approval"] = "publish"
     if case == "changed_notes":
