@@ -282,3 +282,24 @@ uv run --frozen pytest -q --tb=short -p no:cacheprovider --basetemp=.cache/align
 ## 2026-12-17 · 8.2 过渡修复前只读复核
 
 在 dev 仍指向 #46 合入点时，`uv run --frozen python scripts/ci_platform.py dev 4d0a9072fadae8ca064a1508cf32fffe23ae0442` 退出 0。关联原 PR #46、候选 db39c4a38ffa0dec8c892b6fc7bc2a6d2a1d43fd、运行 50033498032 第 1 次尝试及作业 154237036733。报告 SHA-256 与上文一致。dev 规则集 29795011 要求 PR，禁止删除和强推。main 29681703 仍绑定 quality（15368）。#47 仍需新候选实测。
+
+## 2026-12-17 · 8.2 合入 dev 后的双门禁实测
+
+[修复 PR #48](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/48) 以 #46 合入点为基线，源 14c59bb5b4fd452c0896d53fe8c4668e13722b76。候选 f91e3c33bbc52cd7eafe76a85528219c73072e44 与实际 dev 合入 c4af5be92237c93e1befb1378a59f2af677fb56b 的树均为 b8ab8da0c632314e3688e97dffb40c75a7f0c408。实际双亲依次为基线与修复源。合入后 ci_platform.py dev 对新头完整核验退出 0。
+
+[PR #47](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/pull/47) 自动刷新，main 基线 3abe8f0433e16db9ea16d6fd836b563ecf0b4185、新 dev 头依次为候选 ef357a0b99f25ec0d34b2c42d4bd52e0688eb467 双亲，树同上。以下均为 GitHub Actions（15368）首次尝试，常规范围通过。已在内存核对附件归属、ZIP 摘要和报告，无本地下载遗留。
+
+| 运行及作业 | 通过范围及晋级输入 | 报告 SHA-256 |
+| --- | --- | --- |
+| [#48 dev-unit-component](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50037890721/job/154252156705) | 223 单元、466 组件 | 3b4314425fdc990853d949365ed47d7e68ae24fd78768d9541d274114ed1fcf4 |
+| [dev 推送 integration-dev](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50038247973/job/154253373484) | 223 单元、466 组件，旧链输入 | f5e11a76e8f003a51c038477ca92c9752e974e7ac21920ddc9afd24fba28a8a1 |
+| [#47 quality](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50038257519/job/154253406555) | 213 契约、164 集成，promotion 退出 0，绑定 50038247973 | 571c104e2e6a2bf566f741d6a7cf5d98a7e085563cf51fed3b959e62066ac0bd |
+| [#47 main-contract-integration](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50038257519/job/154253405850) | 213 契约、164 集成，identity、layer、promotion 均退出 0，integration 按序精确匹配 #46、#48 报告摘要 | 5b56691af47c48c3514eef23942ca517e65fd45528628c5a0dc6b52eb3f05b22 |
+
+较早读取时 #47 附件尚未生成，以上使用完成后的结果。Actions 提示三个固定 Action 从 Node 20 转到 Node 24 执行，本次未阻断。#47 回读 OPEN、CLEAN，未合并。main 仍只要求 quality，dev 未绑定新检查。此前 #47 的晋级失败证明作业失败，不能证明保护强制阻断。8.2 仍缺 dev 自然失败样本，队列未启用。未变更保护、注入故障或发布。合入后记录仅保存在本地，避免再次改变候选。
+
+## 2026-12-17 · 8.2 例外与 8.3 阶段 A
+
+维护者接受 dev 自然失败尚无样本，后续首次出现时补录，未注入故障。#47 首轮晋级失败早于规则绑定，不能作为平台强制阻断证明。过渡记录按 8.2 收口，阶段 B 单独观察等待与成功。隔离运行 test_ci_gates.py 中 no_promotion_with_bad_dev_report 和 same_candidate_decision，12 通过、77 未选。手册、文档链接、敏感信息、严格 OpenSpec 和差异检查通过。
+
+以 #47 源 c4af5be、基线 3abe8f0 为前提逐项读回规则集及生效分支规则。dev 29795011 从无必需项增加 dev-unit-component（19:18:04 +08），main 29681703 保留 quality 并增加 main-contract-integration（19:18:14 +08）。来源均为 GitHub Actions 15368，strict_required_status_checks_policy 均为 true。原分支范围、PR 要求、删除和非快进限制、空绕过列表不变。#47 刷新前已列两项必需检查。未开启队列或发布。阶段 B 将核对新候选与合并状态。

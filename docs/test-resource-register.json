@@ -1536,5 +1536,16 @@
     "status": "removed",
     "release_condition": "After offline history verification",
     "cleanup": "Check root, unlink fixtures and remove task directory"
+  },
+  {
+    "path": ".cache/align-bind8",
+    "purpose": "Required gate offline regression",
+    "version": "v0.1.2 / schema 4",
+    "task": "align-four-tier-ci-gates 8.3",
+    "owner": "Agent",
+    "created": "2026-12-17",
+    "status": "removed",
+    "release_condition": "After targeted tests",
+    "cleanup": "Check root, unlink fixtures and remove task directory"
   }
 ]
