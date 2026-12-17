@@ -1,6 +1,6 @@
 # 成员安装与维护手册
 
-**v0.1.1 待发布**，完整提交、附件摘要和正式验收待确认。当前公开版本请参阅 [v0.1.0 手册](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/blob/v0.1.0/MANUAL.md)。
+**[v0.1.1 正式版](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.1)** 于 2026-12-17 发布，标签指向 `bcf986a5bccbaec911de29421358c7f9abbe1086`。首次安装和从 v0.1.0 升级均已填入该提交。附件摘要见[验收记录](#验收记录)。
 
 ## 1. 环境准备与适用范围
 
@@ -19,7 +19,7 @@
 ```powershell
 $ErrorActionPreference = 'Stop'
 $ProjectDir = 'D:\MCP\zhenzhen-seedancevideo-mcp'
-$ExpectedCommit = Read-Host '维护者公布的目标完整提交 SHA'
+$ExpectedCommit = 'bcf986a5bccbaec911de29421358c7f9abbe1086'
 if ($ExpectedCommit -notmatch '^[0-9a-fA-F]{40}$') { throw '需要完整的 40 位提交 SHA。' }
 if (Test-Path -LiteralPath $ProjectDir) { throw '目标已存在，请按升级步骤处理。' }
 New-Item -ItemType Directory -Path 'D:\MCP' -Force | Out-Null
@@ -187,7 +187,7 @@ API Key 用于供应商；本地前后端 RPC 使用受当前用户目录权限�
 
 ### 升级与回滚
 
-**v0.1.1 待发布，仅适用于官方 Git 安装的 v0.1.0。** 维护 ZIP 独立交付，包含维护 wheel、锁定依赖、许可、矩阵与逐文件清单。旧预发布版及旧清单见[历史维护说明](docs/maintenance-v010.md)。正式发布前禁止使用候选值升级。先从维护者独立公布的记录核对完整提交和两个文件摘要，不能从下载件推导。
+**升级到 v0.1.1 仅适用于官方 Git 安装的 v0.1.0。** 维护 ZIP 独立交付，包含维护 wheel、锁定依赖、许可、矩阵与逐文件清单。旧预发布版及旧清单见[历史维护说明](docs/maintenance-v010.md)。下方命令已填入正式提交、维护 ZIP 和资格文件的 SHA-256。核验失败时请停止，不要用下载件的计算结果替换预期值。
 
 **准备**　在单独的 PowerShell 7 窗口使用 Git、已登录的 GitHub CLI 和应用目录外的 Windows x64 CPython 3.12.14。工具目录不得位于应用或业务目录内。CI 固定 uv 0.12.9。用户端可信 uv 与 uvx 的候选范围为 0.12.8 至 0.12.9，含两端，仍须检测能力。没有兼容入口时跳过最后两行。
 
@@ -222,9 +222,9 @@ if (!$Python) {
 
 ```powershell
 $Repo = 'tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp'
-$ExpectedCommit = Read-Host '目标完整 SHA'
-$Digest = Read-Host '维护 ZIP SHA-256，小写'
-$ProofHash = Read-Host '资格文件 SHA-256，小写'
+$ExpectedCommit = 'bcf986a5bccbaec911de29421358c7f9abbe1086'
+$Digest = 'cefac4e247fd90f369db480a37783f015f3eba30951a11a419c41305452a9c9c'
+$ProofHash = '4f799f951ed580d43eefb6a2dc4fe68a9d8af3dbed69690bbdd2b059a4e12555'
 if ($ExpectedCommit -cnotmatch '^[a-f0-9]{40}$' -or $Digest -cnotmatch '^[a-f0-9]{64}$' -or $ProofHash -cnotmatch '^[a-f0-9]{64}$') { throw '缺少可信发布值' }
 $Download = New-Item -ItemType Directory -Path "$Base\release"
 $Name = 'seedance-maintenance-0.1.1-win_amd64.zip'
@@ -368,7 +368,23 @@ if ($LASTEXITCODE) { throw '保持停机，保留现场并联系维护者' }
 
 ## 验收记录
 
-v0.1.1 仅有本地模拟资格，正式发行、公开下载往返及实际 Host 验收待确认。
+### v0.1.1 正式版
+
+[主分支检查](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49970409190)和[受控发布](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49971152521)均通过。Windows 全量测试 957 项通过，覆盖率 87%。源码包和 wheel 分别独立安装，协议检查均发现 26 个工具。发布前用冻结维护包在 uv 0.12.9 和隔离的 0.12.8 上验证升级与回滚。
+
+公开后在隔离 Windows 目录用 uv 0.12.9、实际 Git 标签和公开下载的维护包验证 v0.1.0 → v0.1.1 → v0.1.0。测试 .env、任务库、初始化标记、托管素材和历史视频的摘要保持一致。新增产物时工具拒绝覆盖，撤去测试新增文件后可离线恢复损坏的环境，再次回滚同一备份被拒绝。本轮使用 local 模式，未复验实际 Host 或视频供应商。
+
+[正式版 5 个附件](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.1)的公开下载结果与发布时冻结的大小和 SHA-256 一致。标签内手册保留发布前状态，以下为发布后核对结果。
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| SHA256SUMS.txt | 329 | dcc3ebf1a0f3132b97e9898d010d2505b46cb34496d6e23497ab132149ae2f59 |
+| seedance-maintenance-0.1.1-win_amd64.zip | 15635736 | cefac4e247fd90f369db480a37783f015f3eba30951a11a419c41305452a9c9c |
+| zhenzhen_seedancevideo_mcp-0.1.1-py3-none-any.whl | 116655 | 61e77899dc5d5cf86fd71bab07d89f0dc2ae6a756daa8ccdb2f3539c2aaeb3d6 |
+| zhenzhen_seedancevideo_mcp-0.1.1.tar.gz | 386890 | ca5bcc19fee741964f66e8e21b8a2faa4589bef1dccfef3e2ff00fd960b78138 |
+| qualification.json | 1547 | 4f799f951ed580d43eefb6a2dc4fe68a9d8af3dbed69690bbdd2b059a4e12555 |
+
+### v0.1.0 正式版
 
 v0.1.0 的[主分支检查](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49767738779)和[受控发布](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/49771533147)均通过。Windows 发布验证独立运行 874 项测试，全部通过。源码包和 wheel 分别完成独立安装与协议检查，均返回 `protocol=2025-11-25 tools=26 resources=0 templates=0 prompts=0 local=ok`。
 
