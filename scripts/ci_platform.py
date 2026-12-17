@@ -28,13 +28,13 @@ def api(path):
     return json.loads(subprocess.check_output(["gh", "api", path], timeout=25))
 
 
-def pages(path, field=None):
+def pages(path, field=None, *, max_pages=100):
     result = []
     sep = "&" if "?" in path else "?"
-    for page in range(1, 101):
+    for page in range(1, max_pages + 1):
         data = api(f"{path}{sep}per_page=100&page={page}")
         batch = data[field] if field else data
-        require(isinstance(batch, list), "Unexpected collection")
+        require(isinstance(batch, list) and len(batch) <= 100, "Unexpected collection")
         result.extend(batch)
         if len(batch) < 100:
             if field:
@@ -267,6 +267,63 @@ def _in_window(row, pr):
         and row["head_branch"] == pr["head"]["ref"]
         and _instant(pr["created_at"]) <= _instant(row["created_at"]) <= _instant(pr["merged_at"])
     )
+
+
+def _source_rows(repo, pr, run, read, listing):
+    """A dev merge may be indexed only by its producing PR (#51), not its consumer (#47)."""
+    source = pr["head"]["sha"]
+    rows = listing(f"commits/{source}/pulls")
+    if len(rows) != 1 or rows[0]["head"]["sha"] == source or pr["base"]["ref"] != "main":
+        return rows
+
+    producer = rows[0]
+    head, base = producer["head"], producer["base"]
+    if not (
+        pr["head"]["ref"] == "dev"
+        and pr["head"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"] == repo
+        and producer["state"] == "closed"
+        and type(producer["number"]) is int
+        and producer["number"] > 0
+        and producer["number"] != pr["number"]
+        and producer["id"] != pr["id"]
+        and producer["merge_commit_sha"] == source
+        and base["ref"] == "dev"
+        and (head["ref"] == "main" or head["ref"].startswith(("feature/", "sync/")))
+        and head["repo"]["full_name"] == base["repo"]["full_name"] == repo
+        and _instant(producer["created_at"])
+        <= _instant(producer["merged_at"])
+        <= _instant(run["created_at"])
+    ):
+        return []
+    dev = read(f"git/commits/{source}")
+    if dev["sha"] != source or [p["sha"] for p in dev["parents"]] != [base["sha"], head["sha"]]:
+        return []
+
+    landing = pr["merge_commit_sha"]
+    landed = [p for p in listing(f"commits/{landing}/pulls") if p["merge_commit_sha"] == landing]
+    if len(landed) != 1:
+        return []
+    owner = repo.split("/")[0]
+    candidates = listing(f"pulls?state=all&base=main&head={owner}:dev")
+    matches = [p for p in candidates if p["head"]["sha"] == source]
+    if len(matches) != 1:
+        return []
+    for row in (landed[0], matches[0]):
+        if not (
+            row["state"] == "closed"
+            and all(
+                row[k] == pr[k]
+                for k in ("id", "number", "created_at", "merged_at", "merge_commit_sha")
+            )
+            and all(
+                row[side]["repo"]["full_name"] == repo
+                and row[side]["ref"] == pr[side]["ref"]
+                and row[side]["sha"] == pr[side]["sha"]
+                for side in ("head", "base")
+            )
+        ):
+            return []
+    return matches
 
 
 def _historical_pr(run, pr, baseline, sources, lookup):
@@ -510,7 +567,13 @@ def verified_merge(repo, target, commit):
                 run,
                 pr,
                 data["baseline"],
-                pages(f"{prefix}/commits/{source['sha']}/pulls"),
+                _source_rows(
+                    repo,
+                    pr,
+                    run,
+                    lambda path: api(f"{prefix}/{path}"),
+                    lambda path: pages(f"{prefix}/{path}", max_pages=10),
+                ),
                 lambda n: api(f"{prefix}/pulls/{n}"),
             ),
             "Wrong PR",
