@@ -160,6 +160,16 @@ def main():
         if not re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", args.base):
             parser.error("expected full SHA")
         target = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        if args.tier == "main" and os.environ.get("GITHUB_ACTIONS") == "true":
+            from types import SimpleNamespace
+
+            from quality_gate import capture
+
+            record = SimpleNamespace(data={})
+            code = branch_check(args.tier, args.base, target, junit=args.junit, record=record)
+            if not code:
+                capture(record.data, target)
+            return code
         return branch_check(args.tier, args.base, target, junit=args.junit)
     return run_suite(args.tier, junit=args.junit)
 

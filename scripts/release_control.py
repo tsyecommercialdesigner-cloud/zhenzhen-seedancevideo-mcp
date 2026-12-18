@@ -11,7 +11,9 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+import ci_acceptance as acceptance
 import ci_platform as ci
+import quality_gate
 from ci_platform import require
 
 REPOSITORY = "tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp"
@@ -72,20 +74,24 @@ def dispatch(env):
         and env["GITHUB_REPOSITORY"] == REPOSITORY
         and env["GITHUB_WORKFLOW_REF"] == f"{REPOSITORY}/{ci.RELEASE_WORKFLOW}@refs/heads/main"
         and env["GITHUB_SHA"] == ci.sha(env["GITHUB_WORKFLOW_SHA"])
-        and env["RELEASE_ENABLED"] == "true",
+        and env["RELEASE_ENABLED"] == "true"
+        and env["GITHUB_RUN_ATTEMPT"] == "1",
         "Unapproved dispatcher",
     )
     event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text(encoding="utf8"))
     params = event["inputs"]
     require(
-        set(params) == {"main_sha", "notes", "acceptance_reviewed"}
+        set(params) == {"target_sha", "tag", "quality_run_id", "notes", "acceptance_reviewed"}
+        and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", params["tag"])
         and params["acceptance_reviewed"] == "true"
         and params["notes"].strip(),
         "Invalid release request",
     )
     return dict(
         repository=REPOSITORY,
-        sha=ci.sha(params["main_sha"]),
+        sha=ci.sha(params["target_sha"]),
+        tag=params["tag"],
+        quality_run_id=ci.natural(params["quality_run_id"]),
         workflow_sha=env["GITHUB_WORKFLOW_SHA"],
         run_id=ci.natural(env["GITHUB_RUN_ID"]),
         attempt=ci.natural(env["GITHUB_RUN_ATTEMPT"]),
@@ -115,7 +121,7 @@ def qualify(identity):
             comparison["merge_base_commit"]["sha"] == sha and comparison["status"] == "ahead",
             "Target outside main",
         )
-    candidate = ci.verified_merge(repo, "main", sha)
+    candidate = quality_gate.verify(repo, sha, identity["quality_run_id"], identity["workflow_sha"])
 
     def read(name):
         blob = ci.api(f"repos/{repo}/contents/{name}?ref={sha}")
@@ -123,7 +129,25 @@ def qualify(identity):
         return tomllib.loads(base64.b64decode(blob["content"]).decode())
 
     version = metadata(read("pyproject.toml"), read("uv.lock"))
-    return dict(identity, version=version, tag="v" + version, main=candidate)
+    require(
+        identity["tag"] == "v" + version and version not in ("0.1.0", "0.1.1", "0.1.2"),
+        "Tag conflict",
+    )
+    tool = read("maintenance/pyproject.toml")["project"]
+    lock = ci.one(
+        [
+            x
+            for x in read("maintenance/uv.lock")["package"]
+            if x["name"] == "zhenzhen-seedance-maintenance"
+        ]
+    )
+    require(
+        tool["name"] == lock["name"]
+        and tool["version"] == lock["version"] == version
+        and lock["source"] == {"editable": "."},
+        "Maintenance lock",
+    )
+    return dict(identity, version=version, main=candidate)
 
 
 def output(**values):
@@ -148,7 +172,7 @@ def proof_for(data, folder, artifact_id) -> dict:
         require(json.loads(matrix)["target"] == version, "matrix target")
     return dict(
         data,
-        schema=4,
+        schema=5,
         maintenance_version=version,
         matrix_sha256=hashlib.sha256(matrix).hexdigest(),
         regression_job=job["id"],
@@ -164,7 +188,10 @@ def approved(data, stage):
         r for r in reviews if any(e["name"] == "release-" + stage for e in r["environments"])
     ]
     require(
-        entries and all(r["state"] == "approved" and r["user"]["id"] for r in entries),
+        len(entries) == 1
+        and len(entries[0]["environments"]) == 1
+        and entries[0]["state"] == "approved"
+        and entries[0]["user"]["id"],
         "Missing release approval",
     )
 
@@ -203,6 +230,7 @@ def verify_frozen(data, folder, env):
     )
     for name in (
         "Validate and build",
+        "Upload regression evidence",
         "Upload packages",
         "Freeze qualification",
         "Upload qualification",
@@ -249,6 +277,19 @@ def verify_tag(data):
     require(tag["object"]["type"] == "commit" and tag["object"]["sha"] == data["sha"], "Wrong tag")
 
 
+def downloaded(repo, asset_id):
+    return subprocess.check_output(
+        [
+            "gh",
+            "api",
+            f"repos/{repo}/releases/assets/{ci.natural(asset_id)}",
+            "-H",
+            "Accept: application/octet-stream",
+        ],
+        timeout=180,
+    )
+
+
 def verify_remote(data, notes, files, release_id, draft):
     verify_tag(data)
     prefix = f"repos/{data['repository']}/releases/{ci.natural(release_id)}"
@@ -273,6 +314,12 @@ def verify_remote(data, notes, files, release_id, draft):
             and asset["digest"] == "sha256:" + file["sha256"],
             "Wrong asset digest",
         )
+        body = downloaded(data["repository"], asset["id"])
+        require(
+            len(body) == file["size"] and hashlib.sha256(body).hexdigest() == file["sha256"],
+            "Downloaded asset changed",
+        )
+    release["assets_fingerprint"] = fingerprint({a["name"]: ci.natural(a["id"]) for a in assets})
     return release
 
 
@@ -322,12 +369,30 @@ def draft(data, notes, files, folder):
             timeout=180,
             stdout=subprocess.DEVNULL,
         )
-    verify_remote(data, notes, files, rid, True)
-    output(draft_id=rid)
+    result = verify_remote(data, notes, files, rid, True)
+    output(draft_id=rid, assets=result["assets_fingerprint"])
+    summary(data, "release-publish", rid)
 
 
-def publish(data, notes, files, rid):
-    verify_remote(data, notes, files, rid, True)
+def summary(data, stage, draft_id=None):
+    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf8") as stream:
+        print(
+            stage,
+            data["tag"],
+            data["sha"],
+            data["run_id"],
+            data["attempt"],
+            fingerprint(data),
+            draft_id,
+            file=stream,
+        )
+
+
+def publish(data, notes, files, rid, assets):
+    require(
+        verify_remote(data, notes, files, rid, True)["assets_fingerprint"] == assets,
+        "Draft changed",
+    )
     mutate(
         f"repos/{data['repository']}/releases/{rid}", "PATCH", dict(draft=False, prerelease=False)
     )
@@ -359,13 +424,48 @@ def main(stage, env):
         )
         output(proof_sha=digest(path))
         return
+    if stage == "aggregate":
+        verify_frozen(data, folder, env)
+        acceptance.complete(data, "qualify", None)
+        acceptance.complete(data, "candidate", "Exercise frozen maintenance candidate")
+        acceptance.complete(data, "candidate", "Upload roundtrips")
+        reports = folder.parent / "reports"
+
+        def read(name):
+            return quality_gate.parse((reports / name).read_bytes())
+
+        expected = describe(folder, data["version"])
+        require(
+            read("installations.json")
+            == {n: v["sha256"] for n, v in expected.items() if n.endswith((".whl", ".tar.gz"))},
+            "Missing clean installation evidence",
+        )
+        receipt = acceptance.aggregate(
+            folder,
+            quality_gate.parse((folder / PROOF).read_bytes()),
+            read("regression.json"),
+            read("roundtrips.json"),
+        )
+        output(
+            acceptance=fingerprint([fingerprint(data), env["PROOF_SHA"], receipt]), receipt=receipt
+        )
+        summary(data, "release-draft")
+        return
     require(stage in ("draft", "publish"), "Unexpected stage")
+    acceptance.complete(data, "release-quality", "Verify acceptance")
+    require(
+        re.fullmatch("[a-f0-9]{64}", env["RECEIPT"])
+        and env["ACCEPTANCE"] == fingerprint([fingerprint(data), env["PROOF_SHA"], env["RECEIPT"]]),
+        "Missing acceptance",
+    )
     approved(data, stage)
     files = verify_frozen(data, folder, env)
     if stage == "draft":
         draft(data, notes, files, folder)
     else:
-        publish(data, notes, files, ci.natural(env["DRAFT_ID"]))
+        acceptance.complete(data, "draft", "Verify and draft")
+        approved(data, "draft")
+        publish(data, notes, files, ci.natural(env["DRAFT_ID"]), env["ASSETS"])
 
 
 if __name__ == "__main__":

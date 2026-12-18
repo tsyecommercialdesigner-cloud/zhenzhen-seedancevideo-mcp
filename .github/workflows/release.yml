@@ -3,7 +3,15 @@ name: Controlled release
 on:
   workflow_dispatch:
     inputs:
-      main_sha:
+      tag:
+        description: Reviewed release tag
+        type: string
+        required: true
+      quality_run_id:
+        description: Successful pre-merge quality run
+        type: string
+        required: true
+      target_sha:
         description: Reviewed merged main SHA
         type: string
         required: true
@@ -27,10 +35,11 @@ env:
 
 jobs:
   qualify:
-    runs-on: windows-latest
+    runs-on: windows-2025
     permissions:
       pull-requests: read
       actions: read
+      checks: read
       contents: read
     outputs:
       version: ${{ steps.check.outputs.version }}
@@ -41,7 +50,9 @@ jobs:
           ref: ${{ github.workflow_sha }}
           path: control
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            maintenance/src/seedance_maintenance
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,13 +60,15 @@ jobs:
 
   regression:
     needs: qualify
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 90
     permissions:
       pull-requests: read
       actions: read
+      checks: read
       contents: read
     outputs:
+      regression_id: ${{ steps.regressionreport.outputs.artifact-id }}
       packages_id: ${{ steps.packages.outputs.artifact-id }}
       qualification_id: ${{ steps.qualification.outputs.artifact-id }}
       proof_sha: ${{ steps.freeze.outputs.proof_sha }}
@@ -65,10 +78,12 @@ jobs:
           ref: ${{ github.workflow_sha }}
           path: control
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            maintenance/src/seedance_maintenance
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ inputs.main_sha }}
+          ref: ${{ inputs.target_sha }}
           path: source
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
@@ -86,14 +101,12 @@ jobs:
       - name: Validate and build
         working-directory: source
         env:
-          MAIN_SHA: ${{ inputs.main_sha }}
+          MAIN_SHA: ${{ inputs.target_sha }}
           VERSION: ${{ needs.qualify.outputs.version }}
           PYRIGHT_PYTHON_FORCE_VERSION: '1.1.414'
-        run: |
-          uv sync --locked
-          if ($LASTEXITCODE -ne 0) { throw 'Locked install failed' }
-          uv run --frozen python ../control/scripts/ci_release.py
+        run: ../control/scripts/ci/release.ps1
       - name: Upload regression evidence
+        id: regressionreport
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -123,17 +136,20 @@ jobs:
           if-no-files-found: error
 
   candidate:
+    outputs:
+      report_id: ${{ steps.cases.outputs.artifact-id }}
     needs: [qualify, regression]
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 45
     permissions:
       pull-requests: read
       actions: read
+      checks: read
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ inputs.main_sha }}
+          ref: ${{ inputs.target_sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
@@ -147,21 +163,75 @@ jobs:
           path: ${{ runner.temp }}/frozen
       - name: Exercise frozen maintenance candidate
         env:
+          CANDIDATE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
           PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
-          MAIN_SHA: ${{ inputs.main_sha }}
+          MAIN_SHA: ${{ inputs.target_sha }}
         run: uv run --locked python scripts/ci_candidate.py "$env:RUNNER_TEMP/frozen"
 
-  draft:
+      - name: Upload roundtrips
+        id: cases
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: roundtrips-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/roundtrips.json
+            ${{ runner.temp }}/installations.json
+          if-no-files-found: error
+
+  release-quality:
     needs: [qualify, regression, candidate]
-    runs-on: windows-latest
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      pull-requests: read
+      actions: read
+      checks: read
+      contents: read
+    outputs:
+      acceptance: ${{ steps.write.outputs.acceptance }}
+      receipt: ${{ steps.write.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            maintenance/src/seedance_maintenance
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/frozen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.regression.outputs.regression_id }},${{ needs.candidate.outputs.report_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/reports
+      - name: Verify acceptance
+        id: write
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
+          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
+          QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
+          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
+        run: python -E -s control/scripts/release_control.py aggregate
+
+  draft:
+    needs: [qualify, regression, candidate, release-quality]
+    runs-on: windows-2025
     environment: release-draft
     timeout-minutes: 15
     permissions:
       pull-requests: read
       actions: read
+      checks: read
       contents: write
     outputs:
+      assets: ${{ steps.write.outputs.assets }}
       draft_id: ${{ steps.write.outputs.draft_id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -169,7 +239,9 @@ jobs:
           ref: ${{ github.workflow_sha }}
           path: control
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            maintenance/src/seedance_maintenance
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
@@ -182,17 +254,20 @@ jobs:
           IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
           PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
           QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
+          RECEIPT: ${{ needs.release-quality.outputs.receipt }}
+          ACCEPTANCE: ${{ needs.release-quality.outputs.acceptance }}
           PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
         run: python -E -s control/scripts/release_control.py draft
 
   publish:
-    needs: [qualify, regression, candidate, draft]
-    runs-on: windows-latest
+    needs: [qualify, regression, candidate, release-quality, draft]
+    runs-on: windows-2025
     environment: release-publish
     timeout-minutes: 15
     permissions:
       pull-requests: read
       actions: read
+      checks: read
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -200,7 +275,9 @@ jobs:
           ref: ${{ github.workflow_sha }}
           path: control
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            maintenance/src/seedance_maintenance
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
@@ -213,6 +290,9 @@ jobs:
           IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
           PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
           QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
+          RECEIPT: ${{ needs.release-quality.outputs.receipt }}
+          ACCEPTANCE: ${{ needs.release-quality.outputs.acceptance }}
           PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
+          ASSETS: ${{ needs.draft.outputs.assets }}
           DRAFT_ID: ${{ needs.draft.outputs.draft_id }}
         run: python -E -s control/scripts/release_control.py publish

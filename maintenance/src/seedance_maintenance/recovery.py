@@ -25,6 +25,22 @@ from .maintenance_release import git, run
 from .toolchain import MATRIX, fingerprint, inspect_tool
 
 
+def current_manifest(record):
+    proof = record.get("qualification")
+    return (
+        record.get("format") == 2
+        and isinstance(proof, dict)
+        and proof.get("schema") == 5
+        and proof.get("maintenance_version") == MATRIX["target"]
+        and record.get("tag") == "v" + MATRIX["target"]
+    )
+
+
+def distribution_inventory(root):
+    site = state.absolute(root / ".venv/Lib/site-packages")
+    return sorted(p.name for p in site.iterdir() if p.name.endswith(".dist-info"))
+
+
 def batch(record, *, publish=False):
     key = hashlib.sha256(record["root"].casefold().encode()).hexdigest()
     path = state.absolute(state.home() / (key + ".current"))
@@ -149,6 +165,9 @@ def rehearse(root, revision, report, cache):
         reject_reparse_path(target / ".venv")
         shutil.rmtree(target / ".venv")
         install_env(target, report["path"], cache, True)
+        inventory = distribution_inventory(target)
+        require(inventory, "empty rehearsal")
+        return inventory
 
 
 def prepare(root, record, reports, bundle, digest):
@@ -174,7 +193,11 @@ def prepare(root, record, reports, bundle, digest):
         uv.parent.mkdir()
         shutil.copyfile(report["path"], uv)
         require(inspect_tool(role, uv)["sha256"] == report["sha256"], "changed tool")
-        rehearse(root, record[revision], dict(report, path=str(uv)), uv.parent / "cache")
+        inventory = rehearse(
+            root, record[revision], dict(report, path=str(uv)), uv.parent / "cache"
+        )
+        if role == "restore":
+            record["restore_inventory"] = inventory
         record["cache_digest"][role] = cache_digest(uv.parent / "cache")
     return private
 

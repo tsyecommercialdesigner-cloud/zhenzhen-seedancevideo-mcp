@@ -36,6 +36,8 @@ def parser():
             c.add_argument("--bundle-sha256", required=True)
             c.add_argument("--hosts-stopped", action="store_true", required=True)
         if cmd == "upgrade":
+            c.add_argument("--notice", type=Path, required=True)
+            c.add_argument("--trusted-sha256", required=True)
             c.add_argument("--proof-sha256", required=True)
             c.add_argument("--proof-size", required=True, type=int)
         if cmd == "rollback":
@@ -59,7 +61,7 @@ def _record_info(folder, root, identity, current):
     record = state.read_sealed(manifest)
     if record["root"] != str(root) or record["instance"] != identity:
         return None, False
-    if record.get("format") != 2:
+    if not recovery.current_manifest(record):
         return dict(id=folder.name, phase="unknown", action="use original tool"), False
 
     try:

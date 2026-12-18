@@ -36,12 +36,14 @@ def run(root: Path, *args, timeout=60):
     }
     env.update(
         GIT_NO_LAZY_FETCH="1",
+        GCM_INTERACTIVE="never",
+        UV_PYTHON_DOWNLOADS="never",
         GIT_TERMINAL_PROMPT="0",
         PYTHONDONTWRITEBYTECODE="1",
         PYTHONUTF8="1",
     )
     # Local status and checkout must use the installation's original CRLF policy.
-    if args[0] == "git" and ("fetch" in args or "init" in args):
+    if args[0] == "git" and ("fetch" in args or "init" in args or "ls-remote" in args):
         env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     return (
         subprocess.run(
@@ -136,7 +138,7 @@ def historical(version, sha):
     require(
         row["sha"] == ci.sha(sha)
         and row["tag"] == "v" + version
-        and row["schema"] == {"0.1.0": 2, "0.1.1": 3}.get(version)
+        and row["schema"] == {"0.1.0": 2, "0.1.1": 3, "0.1.2": 4}.get(version)
         and row["migration"] == "preserve-schema-1"
         and row["restore"] == "restore"
         and row["protocol"] == "tools.json"
@@ -145,7 +147,7 @@ def historical(version, sha):
     )
     stem = "zhenzhen_seedancevideo_mcp-" + version
     names = {stem + ".tar.gz", stem + "-py3-none-any.whl", release.SUMS, release.PROOF}
-    if row["schema"] == 3:
+    if row["schema"] in (3, 4):
         names.add(f"seedance-maintenance-{version}-win_amd64.zip")
     require(
         set(row["files"]) == names
@@ -195,7 +197,20 @@ def check_source(root, row):
         )
     lock = git(root, "show", row["sha"] + ":uv.lock").replace("\r\n", "\n")
     require(hashlib.sha256((lock + "\n").encode()).hexdigest() == row["lock"], "source lock")
-    bootstrap.match_assets(bootstrap.release_info(tag, row["sha"]), row["files"])
+    remote_tags([(tag, row["sha"])])
+
+
+def remote_tags(rows):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        git(root, "init", "--bare", "--template=")
+        refs = ["refs/tags/" + tag for tag, _ in rows]
+        output = git(root, "ls-remote", "--tags", ORIGIN, *refs, *(r + "^{}" for r in refs))
+        values = {ref: ci.sha(oid) for oid, ref in (line.split() for line in output.splitlines())}
+        for ref, (_, sha) in zip(refs, rows, strict=True):
+            require(
+                ref in values and values.get(ref + "^{}", values[ref]) == sha, "remote tag drift"
+            )
 
 
 def verify_release(tag, sha, digest, proof_pin=None, size=None):

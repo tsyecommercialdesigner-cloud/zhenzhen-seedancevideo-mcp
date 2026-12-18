@@ -206,7 +206,6 @@ def build(folder, version):
     run("uv", "build", "--out-dir", str(folder))
     # uv may add its own output-directory marker. Never include it as an asset.
     (folder / ".gitignore").unlink(missing_ok=True)
-    verify_install(folder, version)
     packages = list(inspect_packages(folder, version))
     from build_maintenance import build as build_tool
 
@@ -285,7 +284,7 @@ def full(record, folder, version):
         record.data["coverage_percent"] = cov.report()
         if code:
             raise subprocess.CalledProcessError(code, "full regression")
-    with record.step("build and clean installations"):
+    with record.step("build distributions"):
         build(folder, version)
 
 
@@ -313,7 +312,9 @@ def main():
             record.data[name] = dict(
                 version=env["VERSION"],
                 builder=meta["build-system"]["requires"],
-                lock=hashlib.sha256((base / "uv.lock").read_bytes()).hexdigest(),
+                lock=hashlib.sha256(
+                    (base / "uv.lock").read_bytes().replace(b"\r\n", b"\n")
+                ).hexdigest(),
             )
         record.data["checkers"] = {
             k: installed(k) for k in ("ruff", "pyright", "pip", "pip-audit", "pytest", "coverage")

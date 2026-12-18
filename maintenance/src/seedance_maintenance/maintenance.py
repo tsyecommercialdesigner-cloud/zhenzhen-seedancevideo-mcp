@@ -154,8 +154,16 @@ def independent(script, root, *args):
     )
 
 
-def original_environment(root, sha, uv, expected) -> EnvironmentState:
+def original_environment(root, sha, uv, expected, inventory=None) -> EnvironmentState:
     try:
+        if inventory:
+            require(source.clean(root) == sha, "revision drift")
+            try:
+                actual = recovery.distribution_inventory(root)
+            except FileNotFoundError:
+                return EnvironmentState.DAMAGED
+            if set(inventory).difference(actual):
+                return EnvironmentState.DAMAGED
         dependencies(root, sha, uv)
     except EnvironmentDamage:
         return EnvironmentState.DAMAGED
@@ -237,7 +245,7 @@ class Maintenance:
         record: dict
         if self.rollback:
             record = state.load(self.target[0])
-            check(record.get("format") == 2, "USE_ORIGINAL_MAINTENANCE_TOOL")
+            check(recovery.current_manifest(record), "USE_ORIGINAL_MAINTENANCE_TOOL")
             phase = recovery.phase(self.target[0].parent)
             check(
                 phase in ("switching", "installed", "verified", "restoring", "restored"),
@@ -335,7 +343,9 @@ class Maintenance:
             if phase == "restoring" and self.original == sha:
                 check(on_original, "RESTORED_HEAD_CHANGED")
             if on_original:
-                status = original_environment(root, sha, self.reports[2]["path"], expected)
+                status = original_environment(
+                    root, sha, self.reports[2]["path"], expected, record.get("restore_inventory")
+                )
                 check(status != EnvironmentState.UNVERIFIED, "ENVIRONMENT_UNVERIFIED")
                 if status == EnvironmentState.INTACT and phase == "restoring":
                     resume_checks = True
@@ -383,6 +393,9 @@ class Maintenance:
                 )
                 git(root, "merge-base", "--is-ancestor", self.original, sha)
                 check(branch_ref(root) == record["branch"], "SOURCE_BRANCH_CHANGED")
+                source.remote_tags(
+                    [(record["history"]["tag"], self.original), (record["tag"], sha)]
+                )
                 recovery.batch(record, publish=True)
             # A failed probe or final journal write leaves an intact installation in
             # restoring. Re-run gates 7–10 without switching or replacing it again.
@@ -453,7 +466,16 @@ def execute_cli(args, reports):
     target = (
         [args.manifest]
         if args.mode == "rollback"
-        else [args.tag, args.expected_commit, dict(size=args.proof_size, sha256=args.proof_sha256)]
+        else [
+            args.tag,
+            args.expected_commit,
+            dict(
+                size=args.proof_size,
+                sha256=args.proof_sha256,
+                notice=str(args.notice.resolve()),
+                trusted_sha256=args.trusted_sha256,
+            ),
+        ]
     )
     return Maintenance(
         args.mode,

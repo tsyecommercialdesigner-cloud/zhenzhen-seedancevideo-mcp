@@ -215,6 +215,10 @@ def validate(root: Path):
         r"(?im)\bgh(?:\.exe)?\s+|\b(?:GH|GITHUB)_TOKEN\b|api\.github\.com|git pull", commands
     ):
         report("remove member authentication and manual API requests")
+    if "Schema 5" in text:
+        for key in ("--notice", "--trusted-sha256", "独立渠道", "GraphQL", "离线回滚", "v0.1.2"):
+            if key not in text:
+                report("missing offline verification guidance " + key)
     for version in ("v0.1.0", "v0.1.1"):
         if not re.search(
             r"(?m)^\| "

@@ -14,6 +14,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+import ci_acceptance
 from ci_platform import require
 from release_control import PROOF, REPOSITORY, describe, digest
 
@@ -154,21 +155,23 @@ def adapters(home, source, sha, folder, proof, row):
 
     maker = ScriptMaker(None, str(home))
     maker.variants.discard("X.Y")
-    store = routes(source, sha, folder, proof)
-    store["git/ref/tags/" + row["tag"]] = dict(object=dict(type="commit", sha=row["sha"]))
-    store["releases/tags/" + row["tag"]] = dict(
-        store["releases/1"], id=2, tag_name=row["tag"], name=row["tag"], target_commitish=row["sha"]
-    )
-    store["releases/2/assets"] = [
-        dict(name=k, id=i, state="uploaded", size=v["size"], digest="sha256:" + v["sha256"])
-        for i, (k, v) in enumerate(row["files"].items(), 1)
-    ]
-    (home / "routes.json").write_text(json.dumps(store))
     # Inject transport only into this child interpreter. Never ship a test endpoint.
     (home / "sitecustomize.py").write_text(f"""
 from pathlib import Path
 import http.client,io,json
 base=Path(__file__).parent
+import os,sys
+suffix=os.environ.get("SEEDANCE_AUDIT_SUFFIX","")
+def record(label):
+    with (base/("children"+suffix)).open("a") as stream:
+        print(label,file=stream)
+def watch(event,args):
+    if event=="socket.connect" and args[1][0] not in ("127.0.0.1","::1"):
+        record("direct")
+        raise RuntimeError("Blocked direct connection")
+    if event=="subprocess.Popen":
+        record("offline" if (base/"offline").exists() else "online")
+sys.addaudithook(watch)
 class Reply(io.BytesIO):
     status=200
     def getheader(self,name):
@@ -178,17 +181,16 @@ class Fixture:
         self.host=host
     def request(self,method,path,headers):
         assert method=='GET' and set(headers)=={{'User-Agent'}}
+        self.path=path.split("?")[0]
+        with (base/('requests'+suffix)).open('a') as f:
+            phase="offline " if (base/"offline").exists() else "online "
+            print(phase+self.host+self.path,file=f)
         assert not (base/'offline').exists()
-        self.path=path.split('?')[0]
-        with (base/'requests').open('a') as f:
-            print(self.path,file=f)
     def getresponse(self):
         if self.host=='github.com':
             assert self.path.startswith('/{REPOSITORY}/releases/download/{proof["tag"]}/')
             return Reply((Path({str(folder)!r})/self.path.split('/')[-1]).read_bytes())
-        assert self.host=='api.github.com'
-        routes=json.loads((base/'routes.json').read_text())
-        return Reply(json.dumps(routes[self.path.removeprefix('/repos/{REPOSITORY}/')]).encode())
+        raise AssertionError("unexpected network")
     def close(self): pass
 http.client.HTTPSConnection=Fixture
 """)
@@ -196,7 +198,9 @@ http.client.HTTPSConnection=Fixture
         "git": f"""
 import subprocess,sys
 args=sys.argv[1:]
-if 'fetch' in args and {ORIGIN!r} in args:
+if {ORIGIN!r} in args:
+    assert "fetch" in args or "ls-remote" in args
+    assert not __import__("pathlib").Path({str(home / "offline")!r}).exists()
     args[args.index({ORIGIN!r})]={str(source)!r}
 code=subprocess.call([{shutil.which("git")!r},*args])
 from pathlib import Path
@@ -249,13 +253,89 @@ def data(app, local):
     return db, output, [app / ".env", marker, db / "tasks.sqlite3", video, material, cred, current]
 
 
+def network_counts(lines):
+    require(bool(lines), "Missing request telemetry")
+    counts = dict(rest=0, graphql=0, offline=0)
+    for line in lines:
+        phase, url = line.split(" ", 1)
+        if phase == "offline":
+            counts["offline"] += 1
+        if url.startswith("api.github.com/") or url.startswith("github.com/api/"):
+            counts["graphql" if "graphql" in url else "rest"] += 1
+        else:
+            require(
+                url.startswith("github.com/" + REPOSITORY + "/releases/download/"),
+                "Unexpected request",
+            )
+    return counts
+
+
+def verify_requests(home, roots, tag, bundle):
+    base = f"online github.com/{REPOSITORY}/releases/download/{tag}/"
+    expected = {base + PROOF, base + "SHA256SUMS.txt"}
+    paths = {
+        home / f"requests-{i}"
+        for i, (_, role) in enumerate(roots)
+        if role in ("bootstrap", "upgrade")
+    }
+    require(paths and set(home.glob("requests*")) == paths, "Missing or unexpected request trace")
+    lines = []
+    for i, (_, role) in enumerate(roots):
+        if role in ("bootstrap", "upgrade"):
+            rows = (home / f"requests-{i}").read_text().splitlines()
+            wanted = expected | {base + bundle} if role == "bootstrap" else expected
+            require(set(rows) == wanted, f"Incomplete or forbidden requests for launch {i + 1}")
+            lines.extend(rows)
+    return network_counts(lines)
+
+
 def exercise(source, folder, home, uv, row, *, public=False, python=None):
+    if public:
+        return _exercise(source, folder, home, uv, row, public, python, None)
+    from ci_native_audit import capture
+    from ci_network import observe
+
+    launches = []
+    with observe(home, launches) as proxy:
+        with capture(home, int(proxy.rsplit(":", 1)[1])) as roots:
+            result = _exercise(source, folder, home, uv, row, public, python, proxy, roots)
+        launches.extend(roots)
+        return result
+
+
+def _exercise(source, folder, home, uv, row, public, python, proxy, roots=None):
+    def launch(
+        role, args, *, env, cwd=None, check=False, timeout=900, text=True, capture_output=True
+    ):
+        if roots is not None:
+            env = dict(env, SEEDANCE_AUDIT_SUFFIX=f"-{len(roots)}")
+        with subprocess.Popen(
+            args,
+            env=env,
+            cwd=cwd,
+            text=text,
+            stdout=subprocess.PIPE if capture_output else None,
+            stderr=subprocess.PIPE if capture_output else None,
+        ) as process:
+            if roots is not None:
+                roots.append((process.pid, role))
+            try:
+                out, err = process.communicate(timeout=timeout)
+            except BaseException:
+                process.kill()
+                process.communicate()
+                raise
+            result = subprocess.CompletedProcess(args, process.returncode, out, err)
+            if check:
+                result.check_returncode()
+            return result
+
     python = python or getattr(sys, "_base_executable", sys.executable)
     old = row["sha"]
     proof = json.loads((folder / PROOF).read_bytes())
     sha = proof["sha"]
     require(
-        proof["schema"] == 4 and describe(folder, proof["version"]) == proof["files"],
+        proof["schema"] == 5 and describe(folder, proof["version"]) == proof["files"],
         "frozen assets",
     )
     bundle = folder / f"seedance-maintenance-{proof['version']}-win_amd64.zip"
@@ -282,8 +362,14 @@ def exercise(source, folder, home, uv, row, *, public=False, python=None):
         ZHENZHEN_SEEDANCE_API_KEY="fixture",
         ZHENZHEN_SEEDANCE_EXECUTION_MODE="local",
     )
-    subprocess.run(
-        [
+    if proxy:
+        env.update(
+            HTTP_PROXY=proxy, HTTPS_PROXY=proxy, ALL_PROXY=proxy, NO_PROXY="localhost,127.0.0.1"
+        )
+    launch(
+        "setup",
+        capture_output=False,
+        args=[
             uv,
             "sync",
             "--no-config",
@@ -327,9 +413,27 @@ def exercise(source, folder, home, uv, row, *, public=False, python=None):
     )
     require(verifier.read_bytes() == expected, "bootstrap changed")
     receipt = folder / PROOF
+    if public:
+        notice_path = Path(os.environ["REVIEWED_NOTICE"])
+        notice_hash = os.environ["TRUSTED_SHA256"]
+        require(digest(notice_path) == notice_hash, "untrusted notice")
+        require(
+            digest(verifier) == json.loads(notice_path.read_bytes())["bootstrap_sha256"],
+            "bootstrap mismatch",
+        )
+    else:
+        # Synthetic platform facts stay outside the frozen directory.
+        notice_path = home / "fixture.json"
+        notice_path.write_text(
+            json.dumps(ci_acceptance.notice(proof, ci_acceptance.pin(receipt), 1, digest(verifier)))
+        )
+        notice_hash = digest(notice_path)
+    trust = ["--notice", str(notice_path), "--trusted-sha256", notice_hash]
     extracted = Path(
-        subprocess.check_output(
-            [
+        launch(
+            "bootstrap",
+            check=True,
+            args=[
                 python,
                 "-B",
                 verifier,
@@ -340,11 +444,12 @@ def exercise(source, folder, home, uv, row, *, public=False, python=None):
                 str(bundle.stat().st_size),
                 digest(bundle),
                 home / "tool",
+                *trust,
             ],
             env=env,
             cwd=home,
             text=True,
-        ).strip()
+        ).stdout.strip()
     )
     bundle = extracted / bundle.name
     wheels = extracted / "wheels"
@@ -378,14 +483,21 @@ def exercise(source, folder, home, uv, row, *, public=False, python=None):
     target = ["--tag", proof["tag"], "--expected-commit", sha]
 
     def invoke(cmd, *extra, ok=True):
-        result = subprocess.run(
+        result = launch(
+            cmd,
             [
                 *prefix,
                 cmd,
                 *common,
                 *extra,
                 *(
-                    ["--proof-size", str(receipt.stat().st_size), "--proof-sha256", digest(receipt)]
+                    [
+                        *trust,
+                        "--proof-size",
+                        str(receipt.stat().st_size),
+                        "--proof-sha256",
+                        digest(receipt),
+                    ]
                     if cmd == "upgrade"
                     else []
                 ),
@@ -461,12 +573,13 @@ def exercise(source, folder, home, uv, row, *, public=False, python=None):
     repeated = invoke("rollback", *restore, ok=False)
     require("reason=ALREADY_RESTORED " in repeated and "ROLLBACK_OK" not in repeated, "duplicate")
     require(before == list(map(digest, files)), "rollback changed data")
-    if not public and row["tag"] == "v0.1.0":
-        require("v0.1.1" not in (home / "requests").read_text(), "intermediate request")
+    stats = {} if public else verify_requests(home, roots, proof["tag"], bundle.name)
     case = "public" if public else "candidate"
     tool = subprocess.check_output([uv, "--version"], text=True).split()[1]
     print(case.upper() + "_ROUNDTRIP_OK", old, sha, digest(bundle), tool, flush=True)
     return dict(
+        **stats,
+        interruption=tool == "0.12.8",
         case=case,
         source=old,
         target=sha,
@@ -504,6 +617,8 @@ def verify_results(results, folder, *, public=False):
     tools = ["0.12.9"] if public else ["0.12.9", "0.12.8"]
     expected = [
         dict(
+            **({} if public else dict(rest=0, graphql=0, offline=0)),
+            interruption=tool == "0.12.8",
             case="public" if public else "candidate",
             source=row["sha"],
             target=proof["sha"],
@@ -517,10 +632,24 @@ def verify_results(results, folder, *, public=False):
         for row in SOURCES
     ]
     require(
-        [row["tag"] for row in SOURCES] == ["v0.1.0", "v0.1.1"] and results == expected,
+        [row["tag"] for row in SOURCES] == ["v0.1.0", "v0.1.1", "v0.1.2"] and results == expected,
         "missing or mixed maintenance evidence",
     )
     print(json.dumps(results, sort_keys=True), flush=True)
+
+
+def check_installations(folder, proof, root):
+    from ci_release import verify_install
+
+    require(describe(folder, proof["version"]) == proof["files"], "Changed download")
+    stage = root / "clean"
+    stage.mkdir()
+    for name in proof["files"]:
+        if name.endswith((".tar.gz", ".whl")):
+            shutil.copyfile(folder / name, stage / name)
+            require(digest(stage / name) == proof["files"][name]["sha256"], "Installation input")
+    verify_install(stage, proof["version"])
+    return {p.name: digest(p) for p in stage.iterdir()}
 
 
 def run_matrix(mirror, folder, root, *, public=False):
@@ -542,6 +671,8 @@ def run_matrix(mirror, folder, root, *, public=False):
         if not public:
             results.extend(portable_case(mirror, folder, root))
         verify_results(results, folder, public=public)
+        if not public:
+            (folder.parent / "roundtrips.json").write_text(json.dumps(results))
     finally:
         require(global_snapshot() == before, "global environment drift")
 
@@ -621,5 +752,12 @@ if __name__ == "__main__":
             run_matrix(mirror, folder, root, public=True)
         else:
             require(len(sys.argv) == 2, "usage")
+            for row in SOURCES:
+                git(mirror, "tag", row["tag"], row["sha"])
             git(mirror, "tag", proof["tag"], proof["sha"])
+            frozen_before = {f.name: digest(f) for f in folder.iterdir()}
+            require(set(frozen_before) == {*proof["files"], PROOF}, "Unexpected frozen set")
+            installs = check_installations(folder, proof, root)
             run_matrix(mirror, folder, root)
+            (folder.parent / "installations.json").write_text(json.dumps(installs))
+            require(frozen_before == {f.name: digest(f) for f in folder.iterdir()}, "Frozen drift")
