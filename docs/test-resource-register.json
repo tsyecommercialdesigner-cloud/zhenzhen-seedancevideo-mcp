@@ -1569,5 +1569,93 @@
     "status": "removed",
     "release_condition": "After qualification comparison",
     "cleanup": "Check root, unlink fixtures and remove task directory"
+  },
+  {
+    "path": "%TEMP%/zz12-public-1218",
+    "purpose": "Anonymous release verification, isolated clones, frozen downloads and local fixtures",
+    "version": "v0.1.2",
+    "task": "v0.1.0 and v0.1.1 public upgrade and offline rollback",
+    "owner": "Agent",
+    "created": "2026-12-18",
+    "status": "removed",
+    "release_condition": "After recording public verification",
+    "cleanup": "Verify resolved task root, remove task directory and rescan"
+  },
+  {
+    "path": "%TEMP%/zz12-recheck-1218",
+    "purpose": "Anonymous public verification, independent installations and local fixtures",
+    "version": "v0.1.2",
+    "task": "Resume v0.1.0 and v0.1.1 public upgrade and offline rollback",
+    "owner": "Agent",
+    "created": "2026-12-18",
+    "status": "removed",
+    "release_condition": "After recording public verification",
+    "cleanup": "Check task root, remove isolated files and rescan"
+  },
+  {
+    "path": ".cache/aq5",
+    "purpose": "Groups 1-8 Windows fixtures, Git mirrors, frozen bundles, uv 0.12.8, proxy, caches, backups and probe states",
+    "version": "Schema 5",
+    "task": "adapt-release-qualification-and-offline-verification",
+    "owner": "Agent",
+    "created": "2026-12-18",
+    "status": "removed",
+    "release_condition": "After recording isolated checks",
+    "cleanup": "Removed verified task subtree after unlinking pytest links. Rescan found no task directory or additional worktree. Proxy settings were child-only."
+  },
+  {
+    "path": ".cache/aq5verify",
+    "purpose": "Local verify-change regression and synthetic evidence",
+    "version": "Schema 5",
+    "task": "adapt-release-qualification-and-offline-verification",
+    "owner": "Agent",
+    "created": "2026-12-18",
+    "status": "removed",
+    "release_condition": "After recording isolated checks",
+    "cleanup": "Unlinked pytest symlinks, removed verified subtree and confirmed absence. Only original worktree remains."
+  },
+  {
+    "path": ".cache/aq5fix",
+    "purpose": "Local fixes 2.2, 4.5, 6.1, 6.2, 7.4 tests, audit and isolated caches",
+    "version": "Schema 5",
+    "task": "adapt-release-qualification-and-offline-verification",
+    "owner": "Agent",
+    "created": "2026-12-18",
+    "status": "removed",
+    "release_condition": "After recording isolated checks",
+    "cleanup": "Removed pytest links and verified task subtree including local v0.1.2 clone and rebuilt environments. Rescan absent, original worktree only. Existing shared uv cache retained."
+  },
+  {
+    "path": ".cache/aq5review",
+    "purpose": "Verify five reopened tasks with isolated tests and event fixtures",
+    "version": "Schema 5",
+    "task": "adapt-release-qualification-and-offline-verification",
+    "owner": "Agent",
+    "created": "2026-12-18",
+    "status": "removed",
+    "release_condition": "After recording isolated checks",
+    "cleanup": "Removed pytest symlinks and verified task subtree. Confirmed absent, original worktree only."
+  },
+  {
+    "path": ".cache/aq5pid",
+    "purpose": "4.5 per-launch lifetime tests, isolated audit and Ruff caches",
+    "version": "Schema 5",
+    "task": "adapt-release-qualification-and-offline-verification",
+    "owner": "Agent",
+    "created": "2026-12-18",
+    "status": "removed",
+    "release_condition": "After recording isolated checks",
+    "cleanup": "Removed pytest symlinks and verified task subtree including caches. Rescan absent, original worktree only."
+  },
+  {
+    "path": ".cache/aq5pidreview",
+    "purpose": "4.5 independent verification, regression fixtures and audit replay",
+    "version": "Schema 5",
+    "task": "adapt-release-qualification-and-offline-verification",
+    "owner": "Agent",
+    "created": "2026-12-18",
+    "status": "removed",
+    "release_condition": "After recording isolated checks",
+    "cleanup": "Unlinked pytest symlinks and removed isolated test files and replay logs. Rescan absent, original worktree only."
   }
 ]

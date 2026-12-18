@@ -37,6 +37,8 @@ class Suite:
             ):
                 drop.append(item)
                 continue
+            if item.nodeid in self.selected:
+                raise pytest.UsageError("Duplicate selection")
             stats["selected"] += 1
             self.selected[item.nodeid] = group, SCENARIOS.intersection(marks)
             keep.append(item)
@@ -52,6 +54,8 @@ class Suite:
         node = report.nodeid
         group, scenarios = self.selected[node]
         if report.when == "call":
+            if node in self.executed:
+                self.errors.append("Duplicate execution: " + node)
             self.counts[group]["executed"] += 1
             self.executed.add(node)
             if report.passed:

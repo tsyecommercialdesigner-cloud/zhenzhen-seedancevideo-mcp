@@ -1,0 +1,7 @@
+schema: spec-driven
+created: 2026-12-18
+goal: 以统一 quality 的 dev → main 第三层
+  PR、受测候选、实际合入提交及机器可读记录核验发布资格。第四层独立全量验收，构建一次并冻结同批产物，保留 release-draft 和
+  release-publish 两次独立审批。引入 Schema 5 发行证明，成员通过可信独立摘要、固定下载地址和 Git 标签校验升级，正常升级不依赖
+  GitHub REST API、gh、账号或 Token。兼容 Schema 2、3、4，覆盖 v0.1.0、v0.1.1、v0.1.2
+  直接升级和原版本离线回滚，保留配置、任务及产物，不改写历史标签与资产。

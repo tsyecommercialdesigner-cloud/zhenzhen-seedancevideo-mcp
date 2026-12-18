@@ -10,12 +10,11 @@ import stat
 import sys
 import tempfile
 import zipfile
-from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
 REPO = "tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp"
-API = f"https://api.github.com/repos/{REPO}/"
+
 PROOF = "qualification.json"
 SUMS = "SHA256SUMS.txt"
 
@@ -30,19 +29,39 @@ def check(ok, code="EVIDENCE_MISMATCH"):
 
 
 def fetch(url, limit=4_000_000):
+    original = url
     for i in range(4):
         part = urlsplit(url)
         check(
             part.scheme == "https"
             and part.netloc
             in (
-                "api.github.com",
                 "github.com",
+                "raw.githubusercontent.com",
                 "release-assets.githubusercontent.com",
                 "objects.githubusercontent.com",
             ),
             "UNSAFE_REDIRECT",
         )
+        check(
+            part.netloc != "github.com"
+            or (
+                url == original
+                and part.path.startswith(f"/{REPO}/releases/download/")
+                and not part.query
+            ),
+            "UNSAFE_REDIRECT",
+        )
+        if part.netloc == "raw.githubusercontent.com":
+            check(
+                url == original
+                and not part.query
+                and re.fullmatch(
+                    f"/{REPO}/[0-9a-f]{{40}}/maintenance/src/seedance_maintenance/bootstrap[.]py",
+                    part.path,
+                ),
+                "UNSAFE_REDIRECT",
+            )
         conn = http.client.HTTPSConnection(part.netloc, timeout=35)
         try:
             conn.request(
@@ -86,10 +105,6 @@ def fetch(url, limit=4_000_000):
     raise EvidenceError("REDIRECT_LIMIT")
 
 
-def api(path):
-    return json.loads(fetch(API + path))
-
-
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -97,363 +112,6 @@ def digest(data):
 def one(rows):
     check(len(rows) == 1, "MISSING_OR_DUPLICATE")
     return rows[0]
-
-
-def pages(path, field=None):
-    result = []
-    for page in range(1, 11):
-        sep = "&" if "?" in path else "?"
-        value = api(f"{path}{sep}per_page=100&page={page}")
-        rows = value[field] if field else value
-        check(isinstance(rows, list) and len(rows) <= 100)
-        result.extend(rows)
-        if len(rows) < 100:
-            check(
-                len({v["id"] for v in result}) == len(result)
-                and (not field or value["total_count"] == len(result))
-            )
-            return result
-    raise EvidenceError("INCOMPLETE_PAGES")
-
-
-def _instant(value):
-    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value):
-        raise ValueError("Invalid platform timestamp")
-    return datetime.fromisoformat(value)
-
-
-def _in_window(row, pr):
-    return (
-        row["head_sha"] == pr["head"]["sha"]
-        and row["head_branch"] == pr["head"]["ref"]
-        and _instant(pr["created_at"]) <= _instant(row["created_at"]) <= _instant(pr["merged_at"])
-    )
-
-
-def _source_rows(repo, pr, run, read, listing):
-    """A dev merge may be indexed only by its producing PR (#51), not its consumer (#47)."""
-    source = pr["head"]["sha"]
-    rows = listing(f"commits/{source}/pulls")
-    if len(rows) != 1 or rows[0]["head"]["sha"] == source or pr["base"]["ref"] != "main":
-        return rows
-
-    producer = rows[0]
-    head, base = producer["head"], producer["base"]
-    if not (
-        pr["head"]["ref"] == "dev"
-        and pr["head"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"] == repo
-        and producer["state"] == "closed"
-        and type(producer["number"]) is int
-        and producer["number"] > 0
-        and producer["number"] != pr["number"]
-        and producer["id"] != pr["id"]
-        and producer["merge_commit_sha"] == source
-        and base["ref"] == "dev"
-        and (head["ref"] == "main" or head["ref"].startswith(("feature/", "sync/")))
-        and head["repo"]["full_name"] == base["repo"]["full_name"] == repo
-        and _instant(producer["created_at"])
-        <= _instant(producer["merged_at"])
-        <= _instant(run["created_at"])
-    ):
-        return []
-    dev = read(f"git/commits/{source}")
-    if dev["sha"] != source or [p["sha"] for p in dev["parents"]] != [base["sha"], head["sha"]]:
-        return []
-
-    landing = pr["merge_commit_sha"]
-    landed = [p for p in listing(f"commits/{landing}/pulls") if p["merge_commit_sha"] == landing]
-    if len(landed) != 1:
-        return []
-    owner = repo.split("/")[0]
-    candidates = listing(f"pulls?state=all&base=main&head={owner}:dev")
-    matches = [p for p in candidates if p["head"]["sha"] == source]
-    if len(matches) != 1:
-        return []
-    for row in (landed[0], matches[0]):
-        if not (
-            row["state"] == "closed"
-            and all(
-                row[k] == pr[k]
-                for k in ("id", "number", "created_at", "merged_at", "merge_commit_sha")
-            )
-            and all(
-                row[side]["repo"]["full_name"] == repo
-                and row[side]["ref"] == pr[side]["ref"]
-                and row[side]["sha"] == pr[side]["sha"]
-                for side in ("head", "base")
-            )
-        ):
-            return []
-    return matches
-
-
-def _historical_pr(run, pr, baseline, sources, lookup):
-    """Live PR links can disappear or point to a later PR on the same branch."""
-    links = run.get("pull_requests")
-    if not isinstance(links, list) or len(links) > 1 or not _in_window(run, pr):
-        return False
-    if (
-        not _instant(run["created_at"])
-        <= _instant(run["run_started_at"])
-        <= _instant(pr["merged_at"])
-    ):
-        return False
-    head = pr["head"]
-    matches = [
-        p
-        for p in sources
-        if p["head"]["sha"] == head["sha"]
-        and p["head"]["repo"]["full_name"] == head["repo"]["full_name"]
-    ]
-    if len(matches) != 1:
-        return False
-    original = matches[0]
-    if not (
-        original["number"] == pr["number"]
-        and original["head"]["ref"] == head["ref"]
-        and original["base"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"]
-        and original["base"]["ref"] == pr["base"]["ref"]
-        and original["base"]["sha"] == pr["base"]["sha"] == baseline
-        and original["merge_commit_sha"] == pr["merge_commit_sha"]
-        and original["merged_at"] == pr["merged_at"]
-    ):
-        return False
-    if not links:
-        return True
-    link = links[0]
-    if link["number"] == pr["number"]:
-        return link["head"]["sha"] == head["sha"] and link["base"]["sha"] == baseline
-    if type(link["number"]) is not int or link["number"] <= pr["number"]:
-        return False
-    later = lookup(link["number"])
-    return (
-        later["number"] == link["number"]
-        and _instant(later["created_at"]) > _instant(pr["merged_at"])
-        and later["head"]["repo"]["full_name"] == head["repo"]["full_name"]
-        and later["head"]["ref"] == head["ref"]
-        and re.fullmatch("[0-9a-f]{40}", later["head"]["sha"]) is not None
-        and later["head"]["sha"] == link["head"]["sha"] != head["sha"]
-        and later["base"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"]
-        and later["base"]["ref"] == pr["base"]["ref"]
-        and later["base"]["sha"] == link["base"]["sha"]
-    )
-
-
-def check_candidate(main, sha):
-    check(
-        main["branch"] == "main"
-        and main["sha"] == sha
-        and main["event"] in ("pull_request", "merge_group")
-        and re.fullmatch("[0-9a-f]{64}", main["report_sha256"])
-        and main["candidate"] == main["workflow_sha"]
-        and main.get("toolchain", {}).get("uv") == "0.12.9"
-        and main["toolchain"].get("python") == "3.12.14"
-        and main["toolchain"].get("project_env") is True
-        and main["toolchain"].get("managed_base") is True
-        and main["scope"] in ("regular", "documentation"),
-        "INVALID_CANDIDATE",
-    )
-    for value in (main["tree"], main["baseline"], main["candidate"], *main["inputs"].values()):
-        check(re.fullmatch("[0-9a-f]{40}", value))
-    check(
-        set(main["inputs"])
-        == {
-            "uv.lock",
-            "pyproject.toml",
-            ".python-version",
-            "scripts",
-            ".github",
-            "src",
-            "maintenance",
-            "tests",
-        }
-    )
-    reports = main.get("integration")
-    check(
-        isinstance(reports, list)
-        and reports
-        and all(isinstance(v, str) and re.fullmatch("[a-f0-9]{64}", v) for v in reports)
-        and len(set(reports)) == len(reports),
-        "INVALID_DEV_EVIDENCE",
-    )
-    groups = {"contract", "integration"}
-    check(groups.issubset(main["counts"]), "INCOMPLETE_GATE")
-    for name, row in main["counts"].items():
-        if name not in groups:
-            check(
-                name in {"unit", "component", "release_only"}
-                and all(
-                    type(row.get(k)) is int and row[k] == 0
-                    for k in ("selected", "executed", "passed", "failed", "skipped")
-                ),
-                "CROSS_TIER",
-            )
-            continue
-        check(
-            all(
-                type(row[k]) is int
-                for k in ("discovered", "selected", "executed", "passed", "failed", "skipped")
-            )
-            and (main["scope"] == "documentation" or row["discovered"] == row["selected"])
-            and row["discovered"] >= row["selected"] == row["executed"] == row["passed"] > 0
-            and row["failed"] == row["skipped"] == 0,
-            "INCOMPLETE_GATE",
-        )
-    members = main["members"]
-    check(len({m["number"] for m in members}) == len(members) == len(main["landings"]) > 0)
-    if main["event"] == "pull_request":
-        check(
-            len(members) == 1
-            and main["source"] == members[0]["sha"]
-            and main["head_branch"] == "dev"
-        )
-    else:
-        check(
-            main["source"] == main["candidate"]
-            and main["head_branch"].startswith("gh-readonly-queue/main/")
-        )
-    cursor = main["baseline"]
-    for member, commit in zip(members, main["landings"], strict=True):
-        number = member["number"]
-        check(type(number) is int and number > 0 and re.fullmatch("[0-9a-f]{40}", commit))
-        pr = api(f"pulls/{number}")
-        check(
-            pr["number"] == number
-            and pr["merged_at"]
-            and pr["merge_commit_sha"] == commit
-            and pr["head"]["repo"]["full_name"] == pr["base"]["repo"]["full_name"] == REPO
-            and pr["base"]["ref"] == "main"
-            and pr["head"]["ref"] == member["ref"] == "dev"
-            and pr["head"]["sha"] == member["sha"],
-            "PR_CONFLICT",
-        )
-        obj = api("git/commits/" + commit)
-        check(
-            obj["sha"] == commit
-            and [x["sha"] for x in obj["parents"]] == [cursor, member["sha"]]
-            and (commit != sha or obj["tree"]["sha"] == main["tree"]),
-            "MERGE_CONFLICT",
-        )
-        cursor = commit
-    check(
-        cursor == sha
-        and workflow(main["run_id"], main["attempt"], main["source"], main)
-        == (main["job_id"], main["workflow_id"]),
-        "GATE_CONFLICT",
-    )
-
-
-def workflow(rid, attempt, head, candidate=None):
-    name = "pr-checks.yml" if candidate else "release.yml"
-    wf = api("actions/workflows/" + name)
-    check(type(rid) is int and rid > 0 and type(attempt) is int and attempt > 0)
-    endpoint = f"actions/runs/{rid}"
-    run = api(endpoint)
-    check(
-        run["repository"]["full_name"] == run["head_repository"]["full_name"] == REPO
-        and run["id"] == rid
-        and run["run_attempt"] == attempt
-        and run["event"] == (candidate["event"] if candidate else "workflow_dispatch")
-        and run["head_branch"] == (candidate["head_branch"] if candidate else "main")
-        and run["head_sha"] == head
-        and re.fullmatch("[a-f0-9]{40}", head)
-        and run["workflow_id"] == wf["id"]
-        and wf["path"] == run["path"] == ".github/workflows/" + name
-        and run["status"] == "completed"
-        and run["conclusion"] == "success",
-        "UNQUALIFIED_RUN",
-    )
-    if candidate and candidate["event"] == "pull_request":
-        number = candidate["members"][0]["number"]
-        pr = api(f"pulls/{number}")
-        check(
-            candidate.get("workflow") == f"{REPO}/{wf['path']}@refs/pull/{number}/merge"
-            and pr["number"] == number
-            and pr["merge_commit_sha"] == candidate["sha"]
-            and _historical_pr(
-                run,
-                pr,
-                candidate["baseline"],
-                _source_rows(REPO, pr, run, api, pages),
-                lambda n: api(f"pulls/{n}"),
-            ),
-            "UNRELATED_RUN",
-        )
-        rows = pages(
-            f"actions/workflows/{name}/runs?event=pull_request&head_sha={head}", "workflow_runs"
-        )
-        for row in sorted(
-            (r for r in rows if _in_window(r, pr)), key=lambda r: r["run_number"], reverse=True
-        ):
-            if row["id"] == rid:
-                check(
-                    all(
-                        row[k] == run[k]
-                        for k in (
-                            "id",
-                            "run_number",
-                            "run_attempt",
-                            "created_at",
-                            "head_sha",
-                            "head_branch",
-                            "conclusion",
-                        )
-                    ),
-                    "RUN_LIST_MISMATCH",
-                )
-                break
-            check(row["conclusion"] in ("success", "skipped"), "NEWER_RUN")
-            other = pages(f"actions/runs/{row['id']}/attempts/{row['run_attempt']}/jobs", "jobs")
-            check(
-                any(j["name"] == "metadata-only" and j["conclusion"] == "skipped" for j in other)
-                and not any(
-                    j["name"] in ("dev-unit-component", "main-contract-integration") for j in other
-                ),
-                "NEWER_RUN",
-            )
-        else:
-            raise EvidenceError("MISSING_RUN")
-    elif candidate:
-        check(
-            sorted(
-                (p["number"], p["head"]["sha"], p["base"]["sha"])
-                for p in run.get("pull_requests", [])
-            )
-            == sorted((m["number"], m["sha"], candidate["baseline"]) for m in candidate["members"]),
-            "UNRELATED_RUN",
-        )
-    jobs = pages(f"{endpoint}/attempts/{attempt}/jobs", "jobs")
-    required = (
-        ["main-contract-integration"]
-        if candidate
-        else ["regression", "candidate", "draft", "publish"]
-    )
-    for key in required:
-        job = one([j for j in jobs if j["name"] == key])
-        check(
-            job["run_id"] == rid
-            and job.get("run_attempt", attempt) == attempt
-            and job["head_sha"] == head
-            and job["status"] == "completed"
-            and job["conclusion"] == "success",
-            "UNQUALIFIED_JOB",
-        )
-    first = one([j for j in jobs if j["name"] == required[0]])
-    for step in (
-        ["Run tier checks", "Record scope", "Upload evidence"]
-        if candidate
-        else [
-            "Validate and build",
-            "Upload packages",
-            "Freeze qualification",
-            "Upload qualification",
-        ]
-    ):
-        check(
-            one([s for s in first["steps"] if s["name"] == step])["conclusion"] == "success",
-            "MISSING_STEP",
-        )
-    return first["id"], wf["id"]
 
 
 def artifact(tag, name, pin):
@@ -467,87 +125,218 @@ def artifact(tag, name, pin):
     return raw
 
 
-def release_info(tag, sha):
-    check(re.fullmatch(r"v\d+\.\d+\.\d+", tag) and re.fullmatch("[a-f0-9]{40}", sha))
-    ref = api("git/ref/tags/" + tag)["object"]
-    for _ in range(4):
-        if ref["type"] == "commit":
-            break
-        check(ref["type"] == "tag" and re.fullmatch("[a-f0-9]{40}", ref["sha"]))
-        ref = api("git/tags/" + ref["sha"])["object"]
-    info = api("releases/tags/" + tag)
+def strict(raw):
+    def unique(pairs):
+        check(len(pairs) == len(dict(pairs)), "DUPLICATE_KEY")
+        return dict(pairs)
+
+    return json.loads(raw, object_pairs_hook=unique)
+
+
+def positive(value):
+    return type(value) is int and value > 0
+
+
+def hexid(value, length=40):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{" + str(length) + "}", value)
+
+
+def pin_ok(pin):
+    return set(pin) == {"size", "sha256"} and positive(pin["size"]) and hexid(pin["sha256"], 64)
+
+
+def validate_proof(p, tag, sha):
+    v = tag[1:]
     check(
-        ref["type"] == "commit"
-        and ref["sha"] == sha
-        and info["tag_name"] == info["name"] == tag
-        and info["draft"] is False
-        and info["prerelease"] is False
-        and info["published_at"]
-        and info["target_commitish"] == sha,
-        "RELEASE_IDENTITY",
+        re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", tag)
+        and tag not in ("v0.1.0", "v0.1.1", "v0.1.2")
     )
-    return {a["name"]: a for a in unique_assets(info)}
-
-
-def unique_assets(info):
-    check(type(info["id"]) is int and info["id"] > 0)
-    rows = pages(f"releases/{info['id']}/assets")
-    check(len({a["name"] for a in rows}) == len(rows))
-    return rows
-
-
-def match_assets(assets, files):
-    check(set(assets) == set(files), "ASSET_SET")
-    for name, pin in files.items():
-        a = assets[name]
-        check(
-            a["state"] == "uploaded"
-            and a["size"] == pin["size"] > 0
-            and re.fullmatch("[a-f0-9]{64}", pin["sha256"])
-            and a["digest"] == "sha256:" + pin["sha256"],
-            "ASSET_CONFLICT",
+    check(
+        set(p)
+        == set(
+            (
+                "schema repository tag version maintenance_version sha "
+                "workflow_sha run_id attempt notes_sha256 quality_run_id main "
+                "matrix_sha256 regression_job artifact_id files"
+            ).split()
         )
+    )
+    check(
+        p["schema"] == 5
+        and type(p["schema"]) is int
+        and p["repository"] == REPO
+        and p["version"] == p["maintenance_version"] == v
+        and p["tag"] == tag
+        and p["sha"] == sha
+        and hexid(sha)
+        and hexid(p["workflow_sha"])
+    )
+    check(
+        all(
+            positive(p[k])
+            for k in ("run_id", "attempt", "artifact_id", "regression_job", "quality_run_id")
+        )
+    )
+    check(hexid(p["matrix_sha256"], 64) and hexid(p["notes_sha256"], 64))
+    stem = "zhenzhen_seedancevideo_mcp-" + v
+    check(
+        set(p["files"])
+        == {
+            stem + ".tar.gz",
+            stem + "-py3-none-any.whl",
+            f"seedance-maintenance-{v}-win_amd64.zip",
+            SUMS,
+        }
+        and all(pin_ok(x) for x in p["files"].values())
+    )
+    r = p["main"]
+    check(
+        set(r)
+        == set(
+            (
+                "schema repository repository_id event pr workflow workflow_sha "
+                "run_id attempt job candidate tree tools inputs scope reason "
+                "counts base head artifact job_id workflow_id app_id conclusion "
+                "merged"
+            ).split()
+        )
+    )
+    check(
+        r["repository"] == REPO
+        and r["workflow"] == ".github/workflows/ci.yml"
+        and r["event"] in ("pull_request", "merge_group")
+        and r["workflow_sha"] == r["candidate"]
+        and r["schema"] == 1
+        and type(r["schema"]) is int
+    )
+    check(
+        r["job"] == "gate"
+        and r["app_id"] == 15368
+        and r["conclusion"] == "success"
+        and r["merged"] == sha
+        and r["run_id"] == p["quality_run_id"]
+        and r["run_id"] != p["run_id"]
+    )
+    check(
+        all(
+            positive(r[k])
+            for k in ("repository_id", "run_id", "attempt", "job_id", "workflow_id", "pr")
+        )
+    )
+    check(
+        hexid(r["tree"])
+        and hexid(r["candidate"])
+        and r["tools"] == {"python": "3.12.14", "uv": "0.12.9"}
+    )
+    check(
+        set(r["inputs"])
+        == set(
+            "uv.lock pyproject.toml .python-version scripts .github src maintenance tests".split()
+        )
+        and all(hexid(x) for x in r["inputs"].values())
+    )
+    for key, ref in (("head", "dev"), ("base", "main")):
+        check(r[key] == dict(ref=ref, repo=REPO, sha=r[key]["sha"]) and hexid(r[key]["sha"]))
+    a = r["artifact"]
+    check(
+        set(a) == {"id", "sha256", "archive"}
+        and positive(a["id"])
+        and hexid(a["sha256"], 64)
+        and re.fullmatch("sha256:[0-9a-f]{64}", a["archive"])
+    )
+    check(
+        r["scope"] in ("regular", "documentation")
+        and isinstance(r["reason"], str)
+        and r["reason"].strip()
+        and set(r["counts"]) == {"contract", "integration"}
+    )
+    for group in r["counts"].values():
+        check(
+            set(group)
+            == set("selected executed passed discovered skipped failed conclusion".split())
+            and group["conclusion"] == "success"
+        )
+        check(
+            all(type(x) is int for k, x in group.items() if k != "conclusion")
+            and group["discovered"] >= group["selected"] == group["executed"] == group["passed"] > 0
+            and group["failed"] == group["skipped"] == 0
+        )
+        check(r["scope"] == "documentation" or group["discovered"] == group["selected"])
+
+
+SCOPE = dict(
+    regression="full",
+    installs=["sdist", "wheel"],
+    sources=["v0.1.0", "v0.1.1", "v0.1.2"],
+    uv=["0.12.9", "0.12.8"],
+    rollback="offline",
+    github_api="zero",
+)
+
+
+def validate_public(p, notice, proof_pin, zip_pin, sums, bootstrap_hash):
+    validate_proof(p, p["tag"], p["sha"])
+    check(
+        set(notice)
+        == set(
+            (
+                "publisher repository tag sha run_id attempt workflow_sha "
+                "release_id jobs approvals bootstrap bootstrap_sha256 assets "
+                "status scope"
+            ).split()
+        )
+    )
+    check(
+        all(
+            notice[k] == p[k]
+            for k in ("repository", "tag", "sha", "workflow_sha", "run_id", "attempt")
+        )
+    )
+    check(
+        notice["publisher"] == REPO.split("/")[0]
+        and notice["status"] == "published"
+        and positive(notice["release_id"])
+    )
+    check(
+        notice["scope"] == SCOPE
+        and positive(notice["run_id"])
+        and positive(notice["attempt"])
+        and notice["approvals"] == ["release-draft", "release-publish"]
+        and notice["jobs"]
+        == dict.fromkeys(
+            ("qualify", "regression", "candidate", "release-quality", "draft", "publish"), "success"
+        )
+    )
+    check(
+        notice["bootstrap"]
+        == f"https://raw.githubusercontent.com/{REPO}/{p['sha']}/maintenance/src/seedance_maintenance/bootstrap.py"
+        and notice["bootstrap_sha256"] == bootstrap_hash
+    )
+    check(
+        pin_ok(proof_pin)
+        and notice["assets"] == {**p["files"], PROOF: proof_pin}
+        and all(pin_ok(x) for x in notice["assets"].values())
+    )
+    check(p["files"][f"seedance-maintenance-{p['version']}-win_amd64.zip"] == zip_pin)
+    check(p["files"][SUMS] == dict(size=len(sums), sha256=digest(sums)))
+    lines = sums.decode("ascii").splitlines()
+    check(
+        len(lines) == 3
+        and set(lines) == {v["sha256"] + "  " + k for k, v in p["files"].items() if k != SUMS}
+    )
 
 
 def audit(tag, sha, proof_pin, zip_pin):
-    assets = release_info(tag, sha)
-    proof = json.loads(artifact(tag, PROOF, proof_pin))
-    version = tag[1:]
-    bundle = f"seedance-maintenance-{version}-win_amd64.zip"
-    stem = "zhenzhen_seedancevideo_mcp-" + version
-    files = proof["files"]
-    check(
-        proof["schema"] == 4
-        and type(proof.get("artifact_id")) is int
-        and proof["artifact_id"] > 0
-        and re.fullmatch("[a-f0-9]{64}", proof.get("matrix_sha256", ""))
-        and "main_run_id" not in proof
-        and proof["repository"] == REPO
-        and proof["tag"] == tag
-        and proof["sha"] == sha
-        and proof["maintenance_version"] == proof["version"] == version
-        and set(files) == {bundle, SUMS, stem + ".tar.gz", stem + "-py3-none-any.whl"}
-        and files[bundle] == zip_pin,
-        "PROOF_CONFLICT",
-    )
-    match_assets(assets, {**files, PROOF: proof_pin})
-    head = api("git/ref/heads/main")["object"]["sha"]
-    if head != sha:
-        check(re.fullmatch("[a-f0-9]{40}", head))
-        comparison = api(f"compare/{sha}...{head}")
-        check(comparison["status"] == "ahead" and comparison["merge_base_commit"]["sha"] == sha)
-    check_candidate(proof["main"], sha)
-    check(
-        workflow(proof["run_id"], proof["attempt"], proof["workflow_sha"])[0]
-        == proof["regression_job"]
-    )
-    sums = artifact(tag, SUMS, files[SUMS]).decode("utf-8-sig").splitlines()
-    check(
-        sorted([h.lower(), n.removeprefix("*")] for h, n in (line.split() for line in sums))
-        == sorted([v["sha256"], k] for k, v in files.items() if k != SUMS),
-        "CHECKSUMS",
-    )
-    return proof
+    raw = Path(proof_pin["notice"]).read_bytes()
+    check(digest(raw) == proof_pin["trusted_sha256"], "UNTRUSTED_NOTICE")
+    notice = strict(raw)
+    pin = {k: proof_pin[k] for k in ("size", "sha256")}
+    check(pin_ok(pin) and notice["assets"][PROOF] == pin)
+    p = strict(artifact(tag, PROOF, pin))
+    validate_proof(p, tag, sha)
+    sums = artifact(tag, SUMS, p["files"][SUMS])
+    validate_public(p, notice, pin, zip_pin, sums, digest(Path(__file__).read_bytes()))
+    return p
 
 
 def unpack(raw, proof, folder):
@@ -568,7 +357,7 @@ def unpack(raw, proof, folder):
                 ),
                 "ARCHIVE_PATH",
             )
-        manifest = json.loads(z.read("manifest.json"))
+        manifest = strict(z.read("manifest.json"))
         check(set(manifest) == set(names) - {"manifest.json"})
         for name, pin in manifest.items():
             check(
@@ -576,7 +365,7 @@ def unpack(raw, proof, folder):
                 "MEMBER_DIGEST",
             )
         matrix = z.read("matrix.json")
-        meta = json.loads(matrix)
+        meta = strict(matrix)
         check(
             digest(matrix) == proof["matrix_sha256"]
             and meta["platform"] == "win_amd64"
@@ -602,9 +391,21 @@ def main():
     parser.add_argument("zip_size", type=int)
     parser.add_argument("zip_hash")
     parser.add_argument("home", type=Path)
+    parser.add_argument("--notice", type=Path, required=True)
+    parser.add_argument("--trusted-sha256", required=True)
     a = parser.parse_args()
     pin = dict(size=a.zip_size, sha256=a.zip_hash)
-    proof = audit(a.tag, a.sha, dict(size=a.proof_size, sha256=a.proof_hash), pin)
+    proof = audit(
+        a.tag,
+        a.sha,
+        dict(
+            size=a.proof_size,
+            sha256=a.proof_hash,
+            notice=str(a.notice),
+            trusted_sha256=a.trusted_sha256,
+        ),
+        pin,
+    )
     name = f"seedance-maintenance-{a.tag[1:]}-win_amd64.zip"
     raw = artifact(a.tag, name, pin)
     dest = a.home / a.tag / a.zip_hash

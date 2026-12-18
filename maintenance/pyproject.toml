@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "zhenzhen-seedance-maintenance"
-version = "0.1.2"
+version = "0.1.3"
 requires-python = "==3.12.14"
 dependencies = [
     "mcp==2.3.0",
@@ -27,4 +27,3 @@ packages = ["src/seedance_maintenance"]
 "../src/zhenzhen_seedance_video/ownership.py" = "seedance_maintenance/ownership.py"
 "../src/zhenzhen_seedance_video/windows_security.py" = "seedance_maintenance/windows_security.py"
 "../src/zhenzhen_seedance_video/config.py" = "seedance_maintenance/config.py"
-"../scripts/ci_platform.py" = "seedance_maintenance/ci_platform.py"

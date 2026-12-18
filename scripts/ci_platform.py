@@ -176,14 +176,16 @@ def local_inputs(commit):
     }
 
 
-def report_for(repo, rid, attempt):
+def report_for(repo, rid, attempt, *, quality=False):
     import hashlib
     import io
     import zipfile
 
     prefix = f"repos/{repo}/actions"
     assets = pages(f"{prefix}/runs/{rid}/artifacts", "artifacts")
-    asset = one([a for a in assets if a["name"] == f"candidate-checks-{rid}-{attempt}"])
+    matches = [a for a in assets if a["name"] == f"candidate-checks-{rid}-{attempt}"]
+    require(len(matches) == 1, "Missing or ambiguous candidate evidence; obtain a new PR check")
+    asset = matches[0]
     require(
         not asset["expired"]
         and asset["workflow_run"]["id"] == rid
@@ -202,6 +204,14 @@ def report_for(repo, rid, attempt):
         item = one(archive.infolist())
         require(item.filename == "evidence.json" and item.file_size <= 1048576, "Invalid evidence")
         body = archive.read(item)
+    if quality:
+        from quality_gate import parse
+
+        return parse(body), dict(
+            id=natural(asset["id"]),
+            archive=asset["digest"],
+            sha256=hashlib.sha256(body).hexdigest(),
+        )
     return json.loads(body), hashlib.sha256(body).hexdigest()
 
 

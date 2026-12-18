@@ -259,7 +259,13 @@ def landing(monkeypatch, tmp_path):
     dev_asset = dict(asset, name="candidate-checks-12-2", id=18, workflow_run={"id": 12})
 
     def blob(name):
-        content = (Path(__file__).resolve().parents[1] / name).read_bytes()
+        # Schema 4 belongs to v0.1.2 regardless of the current release candidate.
+        package = b'name = "zhenzhen-seedancevideo-mcp"\nversion = "0.1.2"\n'
+        content = (
+            b"[project]\n" + package
+            if name == "pyproject.toml"
+            else b"[[package]]\n" + package + b'source = { editable = "." }\n'
+        )
         return dict(type="file", encoding="base64", content=base64.b64encode(content).decode())
 
     meta = {name: blob(name) for name in ("pyproject.toml", "uv.lock")}
@@ -508,12 +514,15 @@ def emit_candidate(output, monkeypatch, folder):
 @pytest.mark.parametrize("queue", [True, False])
 def test_public_chain(landing, monkeypatch, tmp_path, queue):
     import ci_candidate as candidate
-    import release_control as release
+
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "fixtures"))
+    release = __import__("v4_control")
 
     monkeypatch.syspath_prepend(str(candidate.PACKAGE))
     import importlib
 
-    b = importlib.import_module("bootstrap")
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "fixtures"))
+    b = importlib.import_module("v4_bootstrap")
 
     if queue:
         ref = "gh-readonly-queue/main/pr-7"
@@ -547,8 +556,9 @@ def test_public_chain(landing, monkeypatch, tmp_path, queue):
     assert data["main"]["report_sha256"] == release.digest(tmp_path.parent / "main.json")
     monkeypatch.setattr(ci, "job_for", lambda *a: dict(id=42))
     bundle = "seedance-maintenance-0.1.2-win_amd64.zip"
+    matrix = Path(__file__).parent / "fixtures/v4_matrix.json"
     with zipfile.ZipFile(tmp_path / bundle, "w") as z:
-        z.write(candidate.PACKAGE / "matrix.json", "matrix.json")
+        z.write(matrix, "matrix.json")
     for ext in (".tar.gz", "-py3-none-any.whl"):
         (tmp_path / ("zhenzhen_seedancevideo_mcp-0.1.2" + ext)).write_bytes(ext.encode())
     sums = "".join(f"{release.digest(p)}  {p.name}\n" for p in tmp_path.iterdir())
@@ -566,9 +576,7 @@ def test_public_chain(landing, monkeypatch, tmp_path, queue):
 
     monkeypatch.setattr(b, "fetch", fetch)
     assert b.audit("v0.1.2", D, pin, proof["files"][bundle]) == proof
-    assert proof["artifact_id"] == 93 and proof["matrix_sha256"] == release.digest(
-        candidate.PACKAGE / "matrix.json"
-    )
+    assert proof["artifact_id"] == 93 and proof["matrix_sha256"] == release.digest(matrix)
     store["actions/runs/11"]["pull_requests"].clear()
     if queue:
         with pytest.raises(b.EvidenceError):
@@ -609,7 +617,8 @@ def test_historical_link_parity(landing, monkeypatch, case):
     import ci_candidate
 
     monkeypatch.syspath_prepend(str(ci_candidate.PACKAGE))
-    b = importlib.import_module("bootstrap")
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "fixtures"))
+    b = importlib.import_module("v4_bootstrap")
     landing.dev_run["pull_requests"] = []
     proof = ci.verified_merge(R, "main", D)
     run = landing.run
@@ -725,7 +734,8 @@ def test_dev_merge_as_main_source(landing, monkeypatch, case):
     import ci_candidate
 
     monkeypatch.syspath_prepend(str(ci_candidate.PACKAGE))
-    b = importlib.import_module("bootstrap")
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "fixtures"))
+    b = importlib.import_module("v4_bootstrap")
     origin = ci.api
     landing.run.update(
         created_at="2026-12-17T11:47:42Z", run_started_at="2026-12-17T11:47:42Z", pull_requests=[]
@@ -808,7 +818,8 @@ def test_observed_pr_46_and_47(monkeypatch):
     import ci_candidate
 
     monkeypatch.syspath_prepend(str(ci_candidate.PACKAGE))
-    b = importlib.import_module("bootstrap")
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "fixtures"))
+    b = importlib.import_module("v4_bootstrap")
     source = "28e1f2f700464a0a545d9b522b9f60ca3674c45c"
     baseline = "97da608745695ff1598c97e43ca65d545a123f80"
     landed = "4d0a9072fadae8ca064a1508cf32fffe23ae0442"
@@ -887,8 +898,9 @@ def test_metadata_run_cannot_replace_candidate(monkeypatch, landing):
 
 
 @pytest.mark.parametrize("bad", [None, [], ["garbage"], ["f" * 64], ["f" * 64, "a" * 64]])
-def test_no_promotion_with_bad_dev_report(landing, bad):
-    import release_control
+def test_no_promotion_with_bad_dev_report(landing, bad, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "fixtures"))
+    release_control = __import__("v4_control")
 
     if bad is None:
         landing.record.pop("integration")
@@ -907,7 +919,8 @@ def test_same_candidate_decision(landing, monkeypatch, fault):
     import ci_candidate
 
     monkeypatch.syspath_prepend(str(ci_candidate.PACKAGE))
-    b = importlib.import_module("bootstrap")
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "fixtures"))
+    b = importlib.import_module("v4_bootstrap")
     proof = ci.verified_merge(R, "main", D)
     if fault in ("managed_base", "project_env"):
         landing.record["toolchain"][fault] = False
