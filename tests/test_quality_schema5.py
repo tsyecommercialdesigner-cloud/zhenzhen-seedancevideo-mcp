@@ -41,12 +41,13 @@ def frozen(tmp_path):
     "fault",
     (
         "ok queue duplicate latest fork second missing title changed "
+        "history history_missing history_mixed history_parent history_late queue_empty "
         "parent tree skip late wrongapp mixed empty foreign_link ref_link check_sha"
     ).split(),
 )
 def test_quality_join(frozen, monkeypatch, fault):
     r = frozen["main"]
-    if fault == "queue":
+    if fault in ("queue", "queue_empty"):
         r["event"] = "merge_group"
     record = {
         k: x
@@ -103,7 +104,7 @@ def test_quality_join(frozen, monkeypatch, fault):
         for sha in (A, C, E)
     }
     listing = [run]
-    if fault == "empty":
+    if fault in ("empty", "queue_empty") or fault.startswith("history"):
         run["pull_requests"] = []
     if fault in ("foreign_link", "ref_link"):
         side = dict(pr["base"])
@@ -150,10 +151,38 @@ def test_quality_join(frozen, monkeypatch, fault):
         **{"git/commits/" + s: o for s, o in objects.items()},
     }
     monkeypatch.setattr(ci, "api", lambda path: routes[path.removeprefix(f"repos/{R}/")])
-    monkeypatch.setattr(ci, "pages", lambda path, *a: [pr] if path.endswith("/pulls") else listing)
+
+    def pages(path, *args):
+        if not fault.startswith("history"):
+            return [pr] if path.endswith("/pulls") else listing
+        if path.endswith(f"commits/{E}/pulls"):
+            return [producer]
+        if "pulls?state=all" in path:
+            if fault == "history_missing":
+                return []
+            return [pr, dict(pr, number=8)] if fault == "history_mixed" else [pr]
+        return [pr] if path.endswith("/pulls") else listing
+
+    # #64 produced dev; only the landing and branch history identify #63 after merge.
+    producer = dict(
+        id=42,
+        number=8,
+        state="closed",
+        merge_commit_sha=E,
+        created_at=t,
+        merged_at=t,
+        head=dict(repo=repo, ref="feature/fix", sha=C),
+        base=dict(repo=repo, ref="dev", sha=B),
+    )
+    if fault.startswith("history"):
+        pr.update(id=41, state="closed")
+        run["run_started_at"] = t if fault != "history_late" else t.replace("10:", "11:")
+        if fault != "history_parent":
+            objects[E]["parents"] = [dict(sha=B), dict(sha=C)]
+    monkeypatch.setattr(ci, "pages", pages)
     monkeypatch.setattr(ci, "job_for", lambda *a: job)
     monkeypatch.setattr(ci, "report_for", lambda *a, **kw: (record, r["artifact"]))
-    if fault in ("ok", "queue"):
+    if fault in ("ok", "queue", "history"):
         assert gate.verify(R, A, 10, A) == r
     else:
         with pytest.raises(ValueError):

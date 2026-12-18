@@ -137,7 +137,31 @@ def verify(repo, commit, rid, control):
         and run["conclusion"] == "success",
         "Untrusted candidate",
     )
-    link = one(run["pull_requests"])
+    if not queue and run["pull_requests"] == []:
+        # GitHub removes live links after merge. Require independent historical joins.
+        require(
+            pr.get("state") == "closed"
+            and pr["base"]["sha"] == baseline
+            and bool(run.get("run_started_at")),
+            "Incomplete historical PR",
+        )
+        rows = ci._source_rows(
+            repo,
+            pr,
+            run,
+            lambda path: ci.api(f"{root}/{path}"),
+            lambda path: ci.pages(f"{root}/{path}"),
+        )
+        link = one([row for row in rows if row["head"]["sha"] == source])
+        require(
+            link["id"] == pr["id"]
+            and link["state"] == "closed"
+            and link["created_at"] == pr["created_at"]
+            and ci._historical_pr(run, pr, baseline, rows, lambda n: ci.api(f"{root}/pulls/{n}")),
+            "Historical PR association mismatch",
+        )
+    else:
+        link = one(run["pull_requests"])
     require(link["number"] == number, "Ambiguous PR")
     for side, ref, revision in (("head", "dev", source), ("base", "main", baseline)):
         linked = link[side]
