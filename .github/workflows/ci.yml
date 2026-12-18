@@ -1,0 +1,79 @@
+name: PR verification
+# release.yml 用该标题核对已合并 PR 的编号、目标分支和当时的基线。
+run-name: "PR #${{ github.event.pull_request.number }} / ${{ github.base_ref }} / ${{ github.event.pull_request.base.sha }}"
+
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-quality-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: quality
+    runs-on: windows-2025
+    steps:
+      - name: Check out PR merge candidate
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify candidate and select test layer
+        shell: pwsh
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or
+              (git rev-parse 'HEAD^1') -ne $env:BASE_SHA -or
+              (git rev-parse 'HEAD^2') -ne $env:HEAD_SHA) {
+            throw 'PR 候选与事件不符，请刷新候选。'
+          }
+          switch -CaseSensitive ($env:GITHUB_BASE_REF) {
+            'dev'  { $layer = 'dev' }
+            'main' {
+              if ($env:HEAD_REPO -ne $env:GITHUB_REPOSITORY -or $env:GITHUB_HEAD_REF -cne 'dev') {
+                throw '只允许本仓库 dev 通过 PR 合入 main。'
+              }
+              if ((git rev-parse 'HEAD^{tree}') -ne (git rev-parse 'HEAD^2^{tree}')) {
+                throw '候选内容与 dev 不符，请通过同步 PR 纳入最新基线。'
+              }
+              $layer = 'main'
+            }
+            default { throw '未知目标分支。' }
+          }
+          "layer=$layer base=$env:BASE_SHA head=$env:HEAD_SHA candidate=$env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "BASE_SHA=$env:BASE_SHA" >> $env:GITHUB_ENV
+          "TEST_LAYER=$layer" >> $env:GITHUB_ENV
+
+      - name: Set up pinned uv
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: "0.12.9"
+          enable-cache: false
+
+      - name: Run selected PR tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          # 两个目标分支复用同一必需状态名称。
+          switch -CaseSensitive ($env:TEST_LAYER) {
+            'dev'  { & ./scripts/ci/dev.ps1 }   # 单元、组件
+            'main' { & ./scripts/ci/main.ps1 }  # 契约、集成
+            default { throw '未选择测试层级。' }
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ([string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Raw))) {
+            throw '项目入口未写入本步测试摘要。'
+          }

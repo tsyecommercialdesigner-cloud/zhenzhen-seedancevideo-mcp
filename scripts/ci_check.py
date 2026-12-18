@@ -16,7 +16,7 @@ from ci_suite import LAYERS, Suite
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_suite(tier, *, docs=False, record=None):
+def run_suite(tier, *, docs=False, record=None, junit=None):
     suite = Suite(tier, docs=docs)
     # A caller's local selection must not turn a complete run into a partial one.
     for name in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
@@ -29,6 +29,7 @@ def run_suite(tier, *, docs=False, record=None):
                 "-c",
                 str(ROOT / "pyproject.toml"),
                 "-q",
+                *([f"--junitxml={junit}"] if junit else []),
                 "--tb=short",
                 "-p",
                 "no:cacheprovider",
@@ -38,6 +39,11 @@ def run_suite(tier, *, docs=False, record=None):
             ],
             plugins=[suite],
         )
+    if junit and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            print(f"{tier} / {'documentation' if suite.docs else 'regular'}", file=summary)
+            for group in sorted(LAYERS[tier]):
+                print(f"- {group}: {suite.summary().get(group)}", file=summary)
     if record:
         if docs and not suite.docs:
             record.data.update(
@@ -62,7 +68,7 @@ def run_suite(tier, *, docs=False, record=None):
     return int(code)
 
 
-def branch_check(tier, base, target, *, lookup_dev=None, record=None, associated=True):
+def branch_check(tier, base, target, *, lookup_dev=None, record=None, associated=True, junit=None):
     ready = (ROOT / "scripts/check_manual.py").is_file()
     paths, reason = scope(tier, base, target, validator_ready=ready, source_verified=associated)
     if paths:
@@ -119,7 +125,12 @@ def branch_check(tier, base, target, *, lookup_dev=None, record=None, associated
             required = True
     token = os.environ.pop("GH_TOKEN", None)
     try:
-        code = run_suite(tier, docs=bool(paths), **({"record": record} if record else {}))
+        options = {}
+        if record:
+            options["record"] = record
+        if junit:
+            options["junit"] = junit
+        code = run_suite(tier, docs=bool(paths), **options)
     finally:
         if token is not None:
             os.environ["GH_TOKEN"] = token
@@ -139,17 +150,18 @@ def branch_check(tier, base, target, *, lookup_dev=None, record=None, associated
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tier", choices=sorted(LAYERS))
+    parser.add_argument("--junit")
     parser.add_argument("--base", help="full comparison SHA for the checked-out branch")
     args = parser.parse_args()
     os.chdir(ROOT)
     if args.base and args.tier != "release":
         import re
 
-        if not re.fullmatch("[0-9a-f]{40}", args.base):
+        if not re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", args.base):
             parser.error("expected full SHA")
         target = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-        return branch_check(args.tier, args.base, target)
-    return run_suite(args.tier)
+        return branch_check(args.tier, args.base, target, junit=args.junit)
+    return run_suite(args.tier, junit=args.junit)
 
 
 if __name__ == "__main__":
