@@ -31,7 +31,13 @@ uv run --frozen python scripts/ci_check.py main
 3. Agent 另核对公开版本、标签、完整来源 SHA、主分支 CI 与发布运行、发布时间及时区、资产名、大小、摘要及安装、升级、回滚记录。维护者复核实际结果，标明未验证范围。分支检查无需 Release API，自动通过不代表已审查发布事实。
 4. 发行源与回填提交分别记录。旧包不含后续手册，不移动标签、重发或覆盖旧资产。回填完成后再恢复 dev 功能集成。
 
-## 分支事件与记录
+## 统一 quality 门禁
+
+当前 PR 入口为 `.github/workflows/ci.yml`。本地用 PowerShell 7.4+ 执行 `pwsh -NoProfile -File scripts/ci/dev.ps1` 或 `pwsh -NoProfile -File scripts/ci/main.ps1`。依次验证单元与组件、契约与集成。按层检查实际执行数，拒绝空组、跳过和失败。分支推送及标签不触发。PR 仅允许同仓 dev 晋级 main，普通合并前须核对源 SHA、最新基线、合并候选树、两层运行及 Actions 来源。当前不使用合并队列。
+
+详见[切换记录](quality-migration.md)。以下分支独立检查、旧版迁移命令和资格记录用于历史追溯及回退。保留原第四层入口与审批环境，但该入口依赖旧证据，新候选发布前须先完成兼容适配。不得以 quality 单项代替发布资格。
+
+## 历史分支事件与记录
 
 远端状态须另行回读。基线为 dev push 的 integration-dev、main PR/队列及 main push 的 quality。旧 quality 查询 dev push，旧发布和成员核验依赖 main push。过渡时保留这些输入，新旧记录独立使用。
 
@@ -112,7 +118,7 @@ uv run --frozen coverage report
 
 schema 4 使用独立固定长度和摘要的 qualification.json，记录合入提交、第三层运行及尝试、候选树与输入、报告摘要、作业计数、第四层调度提交与回归作业、矩阵摘要和另四件资产。公开后再查 candidate、draft、publish 等同次作业。新目标不可使用旧格式。schema 2 与 3 分别只供 v0.1.0 和 v0.1.1 来源。新引导无需登录或私有记录，匿名查询限流时按提示稍后重试，证据不足保持原安装。原版回滚只用本次封存材料。
 
-保护须约束可信工作流来源及最新基线。CI_QUEUE_TARGETS 为逗号分隔的已启用队列目标（dev、main，未启用留空），在受保护工作流变量和只读核对进程使用同一值，按实况逐项核对。缺少组合关联时停止。最终工作流以 .github/workflows/pr-checks.yml 为准。仅在过渡时另存最终模板，恢复过渡作业可由 scripts/ci_transition.py 生成并审阅。
+保护须约束可信工作流来源及最新基线。CI_QUEUE_TARGETS 为逗号分隔的已启用队列目标（dev、main，未启用留空），在受保护工作流变量和只读核对进程使用同一值，按实况逐项核对。缺少组合关联时停止。该阶段的 pr-checks.yml 已留存于 scripts/ci_branch_legacy.yml。仅在过渡时另存最终模板，恢复过渡作业可由 scripts/ci_transition.py 生成并审阅。
 
 ### v0.1.2 候选的免认证升级验收
 
