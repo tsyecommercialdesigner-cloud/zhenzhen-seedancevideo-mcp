@@ -62,7 +62,7 @@ def transition():
     import yaml
 
     root = Path(__file__).resolve().parents[1]
-    path = root / ".github/workflows/pr-checks.yml"
+    path = root / "scripts/ci_branch_legacy.yml"
     current = yaml.safe_load(path.read_text("utf8"))
     legacy = yaml.safe_load((root / "scripts/ci_legacy.yml").read_text("utf8"))
     # PyYAML resolves unquoted on to True.

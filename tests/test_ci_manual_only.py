@@ -8,7 +8,7 @@ import pytest
 
 pytestmark = pytest.mark.integration
 
-WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/pr-checks.yml"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ def release_repo(tmp_path, monkeypatch):
 
 @pytest.fixture
 def precheck(tmp_path, monkeypatch):
-    sys.path.insert(0, str(WORKFLOW.parents[2] / "scripts"))
+    sys.path.insert(0, str(ROOT / "scripts"))
     import ci_check
 
     monkeypatch.setattr(ci_check, "ROOT", tmp_path)
@@ -139,7 +139,7 @@ def test_release_relation_accepts_source_and_rejects_unrelated(release_repo, tmp
     import importlib.util
     import sys
 
-    scripts = str(WORKFLOW.parents[2] / "scripts")
+    scripts = str(ROOT / "scripts")
     sys.path.insert(0, scripts)
     spec = importlib.util.spec_from_file_location(
         "ci_backfill_relation", Path(scripts) / "ci_backfill.py"
@@ -181,7 +181,7 @@ def test_release_relation_accepts_source_and_rejects_unrelated(release_repo, tmp
     ],
 )
 def test_prose_requires_regular(monkeypatch, name, before, after):
-    monkeypatch.syspath_prepend(str(WORKFLOW.parents[2] / "scripts"))
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
     import ci_docs
 
     monkeypatch.setattr(
