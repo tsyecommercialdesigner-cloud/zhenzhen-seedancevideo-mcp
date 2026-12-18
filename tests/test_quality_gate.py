@@ -13,6 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_quality_workflow_and_rulesets():
     directory = ROOT / ".github"
     ci = yaml.safe_load((directory / "workflows/ci.yml").read_text(encoding="utf8"))
+    pr_workflows = {
+        path.name
+        for path in (directory / "workflows").glob("*.y*ml")
+        if "pull_request" in yaml.load(path.read_bytes(), Loader=yaml.BaseLoader)["on"]
+    }
+    assert pr_workflows == {"ci.yml"}
     assert set(ci[True]) == {"pull_request"}
     assert ci[True]["pull_request"]["branches"] == ["dev", "main"]
     assert list(ci["jobs"]) == ["gate"]
