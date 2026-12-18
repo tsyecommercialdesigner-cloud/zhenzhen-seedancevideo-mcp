@@ -105,8 +105,13 @@ def test_pinned_powershell_roundtrip(tmp_path, monkeypatch):
         "smoke.py",
         "ci_platform.py",
         "release_control.py",
+        "quality_gate.py",
+        "ci_acceptance.py",
     ):
         shutil.copyfile(ROOT / "scripts" / name, scripts / name)
+    bootstrap = Path("maintenance/src/seedance_maintenance/bootstrap.py")
+    (tools / bootstrap).parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / bootstrap, tools / bootstrap)
     # Only this isolated tool copy has a local tag transport and a fake Release.
     with (scripts / "maintenance_release.py").open("a") as f:
         f.write("""
@@ -364,7 +369,7 @@ async def test_changed_schema_stops_discovery():
     session.call_tool.assert_not_called()
 
 
-@pytest.mark.parametrize("fault", ["", "attempt", "workflow", "proof", "asset", "step"])
+@pytest.mark.parametrize("fault", ["", "attempt", "workflow", "proof", "asset", "step", "bytes"])
 def test_public_release_check(monkeypatch, fault):
     import hashlib
     import json
@@ -374,7 +379,7 @@ def test_public_release_check(monkeypatch, fault):
     rev = "a" * 40
     repo = source.release.REPOSITORY
     files = {
-        filename: dict(sha256="b" * 64, size=10)
+        filename: dict(sha256=hashlib.sha256(filename.encode()).hexdigest(), size=len(filename))
         for filename in (
             source.release.SUMS,
             "zhenzhen_seedancevideo_mcp-1.2.3.tar.gz",
@@ -476,8 +481,15 @@ def test_public_release_check(monkeypatch, fault):
     monkeypatch.setattr(source.ci, "pages", lambda path: assets)
     monkeypatch.setattr(source.release, "qualify", lambda proof: qualification)
     monkeypatch.setattr(source.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=payload))
+    downloads = {i: name.encode() for i, name in enumerate(files, start=2)}
+    downloads[1] = payload
+    if fault == "bytes":
+        downloads[2] = b"!" + downloads[2][1:]
+    monkeypatch.setattr(source.release, "downloaded", lambda repo, asset_id: downloads[asset_id])
     if fault:
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match="Downloaded asset changed" if fault == "bytes" else None
+        ):
             source.verify_release(tag, rev)
     else:
         source.verify_release(tag, rev)
