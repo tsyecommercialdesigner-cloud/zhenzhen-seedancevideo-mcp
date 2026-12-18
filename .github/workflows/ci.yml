@@ -77,3 +77,12 @@ jobs:
           if ([string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Raw))) {
             throw '项目入口未写入本步测试摘要。'
           }
+
+      - name: Upload candidate evidence
+        if: github.base_ref == 'main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-checks-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence.json
+          if-no-files-found: error
+          retention-days: 30

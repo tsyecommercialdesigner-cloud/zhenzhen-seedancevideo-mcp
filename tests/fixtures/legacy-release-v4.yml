@@ -1,0 +1,218 @@
+name: Controlled release
+
+on:
+  workflow_dispatch:
+    inputs:
+      main_sha:
+        description: Reviewed merged main SHA
+        type: string
+        required: true
+      notes:
+        description: Reviewed release notes
+        type: string
+        required: true
+      acceptance_reviewed:
+        description: Required acceptance and limitations reviewed
+        type: boolean
+        required: true
+        default: false
+
+permissions: {}
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+env:
+  CI_QUEUE_TARGETS: ${{ vars.CI_QUEUE_TARGETS }}
+  RELEASE_ENABLED: ${{ vars.FOUR_TIER_RELEASE_ENABLED }}
+
+jobs:
+  qualify:
+    runs-on: windows-latest
+    permissions:
+      pull-requests: read
+      actions: read
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      identity_sha: ${{ steps.check.outputs.identity_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          sparse-checkout: scripts
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -E -s control/scripts/release_control.py qualify
+
+  regression:
+    needs: qualify
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      pull-requests: read
+      actions: read
+      contents: read
+    outputs:
+      packages_id: ${{ steps.packages.outputs.artifact-id }}
+      qualification_id: ${{ steps.qualification.outputs.artifact-id }}
+      proof_sha: ${{ steps.freeze.outputs.proof_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.main_sha }}
+          path: source
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: "0.12.9"
+          enable-cache: false
+      - name: Identify regression job
+        working-directory: control/scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $id = python -c "import os,ci_platform as c; e=os.environ; print(c.job_for(e['GITHUB_REPOSITORY'],e['GITHUB_RUN_ID'],e['GITHUB_RUN_ATTEMPT'],'regression')['id'])"
+          if ($LASTEXITCODE -ne 0) { throw 'No regression job' }
+          "REGRESSION_JOB=$id" >> $env:GITHUB_ENV
+      - name: Validate and build
+        working-directory: source
+        env:
+          MAIN_SHA: ${{ inputs.main_sha }}
+          VERSION: ${{ needs.qualify.outputs.version }}
+          PYRIGHT_PYTHON_FORCE_VERSION: '1.1.414'
+        run: |
+          uv sync --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Locked install failed' }
+          uv run --frozen python ../control/scripts/ci_release.py
+      - name: Upload regression evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: regression-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/regression.json
+          if-no-files-found: error
+      - name: Upload packages
+        id: packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: packages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/frozen
+          if-no-files-found: error
+      - name: Freeze qualification
+        id: freeze
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
+          PACKAGES_ID: ${{ steps.packages.outputs.artifact-id }}
+        run: python -E -s control/scripts/release_control.py freeze
+      - name: Upload qualification
+        id: qualification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qualification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/frozen/qualification.json
+          if-no-files-found: error
+
+  candidate:
+    needs: [qualify, regression]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      pull-requests: read
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.main_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: "0.12.9"
+          enable-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/frozen
+      - name: Exercise frozen maintenance candidate
+        env:
+          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
+          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
+          MAIN_SHA: ${{ inputs.main_sha }}
+        run: uv run --locked python scripts/ci_candidate.py "$env:RUNNER_TEMP/frozen"
+
+  draft:
+    needs: [qualify, regression, candidate]
+    runs-on: windows-latest
+    environment: release-draft
+    timeout-minutes: 15
+    permissions:
+      pull-requests: read
+      actions: read
+      contents: write
+    outputs:
+      draft_id: ${{ steps.write.outputs.draft_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/frozen
+      - name: Verify and draft
+        id: write
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
+          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
+          QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
+          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
+        run: python -E -s control/scripts/release_control.py draft
+
+  publish:
+    needs: [qualify, regression, candidate, draft]
+    runs-on: windows-latest
+    environment: release-publish
+    timeout-minutes: 15
+    permissions:
+      pull-requests: read
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/frozen
+      - name: Verify and publish
+        id: write
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
+          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
+          QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
+          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
+          DRAFT_ID: ${{ needs.draft.outputs.draft_id }}
+        run: python -E -s control/scripts/release_control.py publish

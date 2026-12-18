@@ -16,8 +16,8 @@ def package(tmp_path, monkeypatch):
     # Match Hatch force-includes while measuring the actual maintenance sources.
     monkeypatch.syspath_prepend(str(ROOT / "maintenance/src"))
     monkeypatch.syspath_prepend(str(ROOT / "scripts"))
-    for name in ("config", "windows_security", "ownership", "ci_platform"):
-        src = ROOT / "scripts" if name == "ci_platform" else ROOT / "src/zhenzhen_seedance_video"
+    for name in ("config", "windows_security", "ownership"):
+        src = ROOT / "src/zhenzhen_seedance_video"
         fullname = "seedance_maintenance." + name
         spec = importlib.util.spec_from_file_location(fullname, src / (name + ".py"))
         assert spec and spec.loader
@@ -217,7 +217,7 @@ def test_first_failure_stops_and_redacts(package, tmp_path, monkeypatch, capsys,
 
 
 @pytest.mark.contract
-@pytest.mark.parametrize("version", ["0.1.0", "0.1.1"])
+@pytest.mark.parametrize("version", ["0.1.0", "0.1.1", "0.1.2"])
 async def test_probe_rejects_missing_tool(package, version):
     from types import SimpleNamespace as Obj
     from unittest.mock import AsyncMock
@@ -331,6 +331,7 @@ def test_no_manifest_without_backup_readback(package, tmp_path, monkeypatch):
         "new-files",
         "changed-sha",
         "old-format",
+        "old-proof",
         "already-restored",
         "stale-restored",
         "before-intent",
@@ -359,7 +360,7 @@ def test_recovery_boundaries(package, tmp_path, monkeypatch, kind, capsys):
     before = m.MATRIX["sources"][0]["sha"]
     after = "e" * 40
     current = before if kind in ("after-intent", "already-restored") else after
-    record = dict(
+    record: dict = dict(
         root=str(root),
         id="record",
         state=str(tmp_path / "local/state"),
@@ -367,7 +368,7 @@ def test_recovery_boundaries(package, tmp_path, monkeypatch, kind, capsys):
         before=before,
         after=after,
         branch="",
-        qualification={"sha": after},
+        qualification={"sha": after, "schema": 5, "maintenance_version": m.MATRIX["target"]},
         tag="v" + m.MATRIX["target"],
         history=m.MATRIX["sources"][0],
         schema=m.state.SCHEMA_VERSION,
@@ -381,6 +382,8 @@ def test_recovery_boundaries(package, tmp_path, monkeypatch, kind, capsys):
     monkeypatch.setattr(m.recovery, "batch", lambda *_: None)
     if kind == "wrong-root":
         record["root"] = "other"
+    if kind == "old-proof":
+        record["qualification"]["schema"] = 4
     if kind == "old-format":
         record["format"] = 0
     if kind == "changed-sha":
@@ -466,6 +469,7 @@ def test_recovery_boundaries(package, tmp_path, monkeypatch, kind, capsys):
         "stale-restored": "RESTORED_HEAD_CHANGED",
         "wrong-root": "INSTANCE_OR_REVISION_MISMATCH",
         "old-format": "USE_ORIGINAL_MAINTENANCE_TOOL",
+        "old-proof": "USE_ORIGINAL_MAINTENANCE_TOOL",
         "new-files": "BUSINESS_STATE_CHANGED",
     }
     if kind in reasons:
@@ -486,11 +490,13 @@ def test_doctor_reads_only_matching_sealed_metadata(package, tmp_path, monkeypat
     other = tmp_path / "other"
     (other / ".git").mkdir(parents=True)
     state.home().mkdir()
-    record = dict(
+    record: dict = dict(
         root=str(root),
         instance=(root / ".git").stat().st_ino,
         before="a",
         after="b",
+        tag="v" + recovery.MATRIX["target"],
+        qualification=dict(schema=5, maintenance_version=recovery.MATRIX["target"]),
         format=2,
         items={},
     )
@@ -530,11 +536,13 @@ def test_doctor_mixed_records_are_order_independent_and_read_only(
     db.write_bytes(b"business sentinel")
     home = state.home()
     home.mkdir()
-    record = dict(
+    record: dict = dict(
         root=str(root),
         instance=(root / ".git").stat().st_ino,
         before="a",
         after="b",
+        tag="v" + recovery.MATRIX["target"],
+        qualification=dict(schema=5, maintenance_version=recovery.MATRIX["target"]),
         items={},
         format=2,
     )
@@ -542,7 +550,7 @@ def test_doctor_mixed_records_are_order_independent_and_read_only(
     recovery.journal(first, "installed")
     recovery.journal(last, "restored")
     if issue == "legacy":
-        del record["format"]
+        record["qualification"] = dict(schema=4, maintenance_version="0.1.2")
     special = home / state.save([], record)
     if issue == "seal":
         (special / "seal").write_bytes(b"bad seal")
@@ -626,12 +634,12 @@ def test_isolate_only_recognized_environment(package, tmp_path):
 def test_exact_matrix(package, issue):
     m = package("maintenance_release")
     rows = m.MATRIX["sources"]
-    assert [len(m.historical(row["version"], row["sha"])["files"]) for row in rows] == [4, 5]
+    assert [len(m.historical(row["version"], row["sha"])["files"]) for row in rows] == [4, 5, 5]
     row = rows[1]
     if issue == "valid":
         return
     if issue == "missing":
-        rows.pop()
+        rows.pop(1)
     elif issue == "duplicate":
         rows.append(row.copy())
     elif issue == "swapped":
@@ -703,7 +711,8 @@ def test_anonymous_evidence(package, tmp_path, monkeypatch, issue):
     tmp_path = tmp_path / "assets"
     tmp_path.mkdir()
 
-    b = package("bootstrap")
+    monkeypatch.syspath_prepend(str(ROOT / "tests/fixtures"))
+    b = importlib.import_module("v4_bootstrap")
     sha = "a" * 40
     tag = "v0.1.2"
 
@@ -722,60 +731,11 @@ def test_anonymous_evidence(package, tmp_path, monkeypatch, issue):
     }
     sums = "\n".join(pin["sha256"] + "  " + n for n, pin in files.items())
     files[b.SUMS] = write(b.SUMS, (sums if issue != "wrong-sums" else sums[:-1]).encode())
-    proof: dict = dict(
-        artifact_id=93,
-        matrix_sha256="a" * 64,
-        schema=2 if issue == "old" else 3 if issue == "legacy" else 4,
-        repository=b.REPO,
-        tag=tag,
-        sha=sha,
-        version="0.1.2",
-        maintenance_version="0.1.2",
-        workflow_sha="b" * 40,
-        run_id=20,
-        attempt=1,
-        regression_job=42,
-        files=files,
-        main=dict(
-            branch="main",
-            workflow_id=1,
-            workflow=f"{b.REPO}/.github/workflows/pr-checks.yml@refs/pull/7/merge",
-            job_id=2,
-            run_id=10,
-            attempt=1,
-            sha=sha,
-            head_branch="dev",
-            event="pull_request",
-            candidate="c" * 40,
-            workflow_sha="c" * 40,
-            source="e" * 40,
-            baseline="d" * 40,
-            tree="f" * 40,
-            report_sha256="e" * 64,
-            integration=["b" * 64],
-            toolchain=dict(uv="0.12.9", python="3.12.14", project_env=True, managed_base=True),
-            scope="regular",
-            inputs=dict.fromkeys(
-                (
-                    "uv.lock",
-                    "pyproject.toml",
-                    ".python-version",
-                    "scripts",
-                    ".github",
-                    "src",
-                    "maintenance",
-                    "tests",
-                ),
-                "f" * 40,
-            ),
-            counts={
-                k: dict(selected=1, executed=1, passed=1, failed=0, skipped=0, discovered=1)
-                for k in ("contract", "integration")
-            },
-            members=[dict(sha="e" * 40, number=7, ref="dev")],
-            landings=[sha],
-        ),
-    )
+    from ci_simulation import historical_proof as simulated_proof
+
+    proof = simulated_proof(b.REPO, tag, sha, files, "a" * 64)
+    if issue in ("old", "legacy"):
+        proof["schema"] = 2 if issue == "old" else 3
     if issue == "missing-dev":
         proof["main"].pop("integration")
     if issue == "repeat-dev":
@@ -861,7 +821,7 @@ def test_public_transport(package, monkeypatch, status):
 
     class Client:
         def __init__(self, host, timeout):
-            assert host == "api.github.com" and timeout > 0
+            assert host == "github.com" and timeout > 0
 
         def request(self, method, path, headers):
             assert method == "GET" and set(headers) == {"User-Agent"}
@@ -881,10 +841,10 @@ def test_public_transport(package, monkeypatch, status):
     monkeypatch.setenv("GH_TOKEN", "sentinel")
     monkeypatch.setenv("GITHUB_TOKEN", "sentinel")
     if status == 200:
-        assert b.fetch(b.API) == b"public"
+        assert b.fetch(f"https://github.com/{b.REPO}/releases/download/v1.2.3/test") == b"public"
     else:
         with pytest.raises(b.EvidenceError) as err:
-            b.fetch(b.API)
+            b.fetch(f"https://github.com/{b.REPO}/releases/download/v1.2.3/test")
         assert "secret" not in str(err.value) and "hidden" not in str(err.value)
         if status == 429:
             assert "seconds=15" in str(err.value)
@@ -925,6 +885,8 @@ def test_evidence_must_cover_every_origin_and_batch(package, tmp_path, public):
     bundle.write_bytes(b"test")
     results = [
         dict(
+            **({} if public else dict(rest=0, graphql=0, offline=0)),
+            interruption=tool == "0.12.8",
             case="public" if public else "candidate",
             source=row["sha"],
             target=proof["sha"],
@@ -1016,7 +978,8 @@ def maintenance_instance(package, tmp_path, monkeypatch):
     old = revision()
     new = revision("-p", old)
     git("update-ref", "HEAD", old)
-    target = "v" + m.MATRIX["target"]
+    target = "v9.9.9"
+    monkeypatch.setitem(m.MATRIX, "target", target[1:])
     git("update-ref", "refs/tags/" + target, new)
     controls = SimpleNamespace(
         root=root,
@@ -1096,10 +1059,19 @@ def maintenance_instance(package, tmp_path, monkeypatch):
     monkeypatch.setattr(m, "preflight", lambda *_: None)
     monkeypatch.setattr(m, "dependencies", dependencies)
     monkeypatch.setattr(m, "independent", independent)
+    monkeypatch.setattr(m.source, "remote_tags", lambda *_: None)
     monkeypatch.setattr(m.source, "check_source", lambda *_: None)
     monkeypatch.setattr(m.source, "check_schema", lambda *_: None)
-    monkeypatch.setattr(m.source, "destination", lambda *_: {"sha": new})
-    monkeypatch.setattr(m.source, "verify_release", lambda *_: {"sha": new})
+    monkeypatch.setattr(
+        m.source,
+        "destination",
+        lambda *_: {"sha": new, "schema": 5, "maintenance_version": target[1:]},
+    )
+    monkeypatch.setattr(
+        m.source,
+        "verify_release",
+        lambda *_: {"sha": new, "schema": 5, "maintenance_version": target[1:]},
+    )
     monkeypatch.setattr(m.state, "home", lambda: home)
     monkeypatch.setattr(m.state, "stopped", lambda *_: None)
     monkeypatch.setattr(m.state, "layout", lambda *_: [data])
@@ -1127,7 +1099,7 @@ def test_late_git_drift_stops_before_switch(maintenance_instance, monkeypatch, c
             c.git("switch", "-c", "other")
         else:
             (c.root / ".git/shallow").write_bytes((c.new + chr(10)).encode())
-        return {"sha": c.new}
+        return {"sha": c.new, "schema": 5, "maintenance_version": c.target[1:]}
 
     monkeypatch.setattr(c.m.source, "verify_release", verify)
     assert c.run() == 1
@@ -1140,7 +1112,7 @@ def test_late_git_drift_stops_before_switch(maintenance_instance, monkeypatch, c
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("version", ["0.1.0", "0.1.1"])
+@pytest.mark.parametrize("version", ["0.1.0", "0.1.1", "0.1.2"])
 @pytest.mark.parametrize("fault", ["sync", "probe", "journal"])
 def test_resume_same_rollback(maintenance_instance, version, fault, capsys):
     c = maintenance_instance
@@ -1192,7 +1164,7 @@ def test_resume_same_rollback(maintenance_instance, version, fault, capsys):
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("version", ["0.1.0", "0.1.1"])
+@pytest.mark.parametrize("version", ["0.1.0", "0.1.1", "0.1.2"])
 @pytest.mark.parametrize("gate", ["dependencies", "independent"])
 def test_resume_unknown_environment(maintenance_instance, version, gate, monkeypatch, capsys):
     import subprocess
@@ -1325,3 +1297,54 @@ md.distributions=functools.partial(md.distributions,path=[sys.prefix])
         timeout=20,
     )
     assert output.strip() == ("FILES_OK" if contents == b"good" else "FILES_DAMAGED")
+
+
+@pytest.mark.integration
+def test_resume_partial_distribution_set(maintenance_instance, monkeypatch, capsys):
+    c = maintenance_instance
+    c.configure("0.1.2")
+    names = [f"fixture{i}-1.dist-info" for i in range(31)]
+
+    def prepare(root, record, *args):
+        record["restore_inventory"] = names
+
+    monkeypatch.setattr(c.m.recovery, "prepare", prepare)
+    assert c.run() == 0
+    (manifest,) = c.home.glob("*/manifest.json")
+    seal = manifest.read_bytes()
+    c.fault = "sync"
+    assert c.run(manifest) == 1
+    assert "ROLLBACK_FAILED restart=no step=6" in capsys.readouterr().out
+    venv = c.root / ".venv"
+    site = venv / "Lib/site-packages"
+    site.mkdir(parents=True)
+    (venv / "pyvenv.cfg").touch()
+    scripts = venv / "Scripts"
+    scripts.mkdir()
+    for exe in ("python.exe", "zhenzhen-seedance-video.exe"):
+        (scripts / exe).touch()
+    for name in names[:21]:
+        (site / name).mkdir()
+    c.fault = ""
+    with monkeypatch.context() as patch:
+
+        def denied(*_):
+            raise PermissionError
+
+        patch.setattr(c.m.recovery, "distribution_inventory", denied)
+        assert c.run(manifest) == 1
+        assert "ENVIRONMENT_UNVERIFIED" in capsys.readouterr().out
+        assert len(list(site.iterdir())) == 21
+    original = c.m.recovery.install_env
+
+    def rebuild(*args):
+        assert args[-1] is True and not venv.exists()
+        original(*args)
+        for name in names:
+            (site / name).mkdir(parents=True)
+
+    monkeypatch.setattr(c.m.recovery, "install_env", rebuild)
+    assert c.run(manifest) == 0
+    assert f"ROLLBACK_OK {c.old} {manifest.parent.name}" in capsys.readouterr().out
+    assert c.m.recovery.distribution_inventory(c.root) == sorted(names)
+    assert manifest.read_bytes() == seal and c.m.state.entries([c.data]) == c.snapshot

@@ -45,7 +45,16 @@ async def discover(session, version):
         and caps.tools is not None,
         "server",
     )
-    require(version in ("0.1.0", "0.1.1", "0.1.2"), "unsupported baseline")
+    require(
+        version
+        in (
+            "0.1.0",
+            "0.1.1",
+            "0.1.2",
+            json.loads(Path(__file__).with_name("matrix.json").read_bytes())["target"],
+        ),
+        "unsupported baseline",
+    )
     trusted = json.loads(Path(__file__).with_name("tools.json").read_bytes())
     cursor = None
     seen = set()

@@ -1,7 +1,7 @@
 {
   "platform": "win_amd64",
   "python": "3.12.14",
-  "target": "0.1.2",
+  "target": "0.1.3",
   "uv": {
     "minimum": "0.12.8",
     "maximum": "0.12.9",
@@ -11,7 +11,7 @@
     "url": "https://files.pythonhosted.org/packages/d6/f2/3564ae1d1d37b66dc64e6be52f5e5fe00cfce235b6f60d0b708c6caf7588/uv-0.12.8-py3-none-win_amd64.whl",
     "sha256": "53984d68cddd227e6433b70b510d4b47fe82e658f22f4a6ca416b4e373406393"
   },
-  "maintenance": "0.1.2",
+  "maintenance": "0.1.3",
   "inclusive": [
     true,
     true
@@ -103,6 +103,39 @@
       "version": "0.1.1",
       "sha": "bcf986a5bccbaec911de29421358c7f9abbe1086",
       "lock": "05a4c1adc0d96b8f7e67d2dc5fea441206ca28236f9d88aed73b4cb36926c51f",
+      "migration": "preserve-schema-1",
+      "restore": "restore",
+      "protocol": "tools.json"
+    },
+    {
+      "schema": 4,
+      "tag": "v0.1.2",
+      "release_run": 50054903757,
+      "files": {
+        "qualification.json": {
+          "size": 3828,
+          "sha256": "38415b602f99eebf5ff37fb1df90ea9b310d6b0166d7faf408990177f95963e1"
+        },
+        "seedance-maintenance-0.1.2-win_amd64.zip": {
+          "size": 15650053,
+          "sha256": "fe500ae09e5b051feb678881d7825bfa1a484adce3794eb67a443b1ced800e4a"
+        },
+        "SHA256SUMS.txt": {
+          "size": 329,
+          "sha256": "54b34d980c260dd882f8e02bcce4d9cf6cc1cf8f0c05e77fab8f84bb9afd5dfa"
+        },
+        "zhenzhen_seedancevideo_mcp-0.1.2-py3-none-any.whl": {
+          "size": 116657,
+          "sha256": "1b1995931d532d47f7d2152baef9334b9a8cb2da978fb465f63f443e67024a03"
+        },
+        "zhenzhen_seedancevideo_mcp-0.1.2.tar.gz": {
+          "size": 425079,
+          "sha256": "8048dac36f1d71b5ce6e59c4b8ed73ca58a691460243398f8128036990cbf157"
+        }
+      },
+      "version": "0.1.2",
+      "sha": "fdcedaf7bcb8658d5b64b8e0d1b1b4cd48ffaeeb",
+      "lock": "b24b1d94bb6f99e77294c0ca8cdcbfa21cd239451531a6c37e6cc9d7ae0bedbe",
       "migration": "preserve-schema-1",
       "restore": "restore",
       "protocol": "tools.json"

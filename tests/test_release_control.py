@@ -57,8 +57,8 @@ def test_release_assets_are_exact_and_verified(tmp_path):
         release.verify_assets(tmp_path, "0.1.0.dev1")
 
 
-def test_workflow_authority():
-    raw = (ROOT / ".github/workflows/release.yml").read_text()
+def test_legacy_workflow_authority():
+    raw = (ROOT / "tests/fixtures/legacy-release-v4.yml").read_text()
     spec = yaml.load(raw, Loader=yaml.BaseLoader)
     assert list(spec["on"]) == ["workflow_dispatch"]
     assert set(spec["on"]["workflow_dispatch"]["inputs"]) == {
@@ -93,7 +93,17 @@ def test_workflow_authority():
 def env(tmp_path):
     event = tmp_path / "dispatch"
     event.write_text(
-        json.dumps(dict(inputs=dict(main_sha=SHA, notes="reviewed", acceptance_reviewed="true")))
+        json.dumps(
+            dict(
+                inputs=dict(
+                    target_sha=SHA,
+                    tag=TAG,
+                    quality_run_id="12",
+                    notes="reviewed",
+                    acceptance_reviewed="true",
+                )
+            )
+        )
     )
     return dict(
         GITHUB_EVENT_NAME="workflow_dispatch",
@@ -105,7 +115,8 @@ def env(tmp_path):
         GITHUB_WORKFLOW_REF=f"{REPO}/.github/workflows/release.yml@refs/heads/main",
         RELEASE_ENABLED="true",
         GITHUB_RUN_ID="91",
-        GITHUB_RUN_ATTEMPT="2",
+        GITHUB_RUN_ATTEMPT="1",
+        ACCEPTANCE="d" * 64,
         RUNNER_TEMP=str(tmp_path),
         GITHUB_EVENT_PATH=str(event),
         DRAFT_ID="10",
@@ -143,7 +154,13 @@ def test_no_implicit_dispatch(key, env):
 @pytest.fixture
 def platform(tmp_path, monkeypatch, env):
     identity, _ = release.dispatch(env)
-    data = dict(identity, version=VERSION, tag=TAG, main={"run_id": 12, "attempt": 1})
+    import ci_candidate
+    from ci_simulation import simulated_proof
+
+    raw: dict = simulated_proof(REPO, TAG, SHA, {}, "0" * 64)
+    evidence = raw["main"]
+    evidence["run_id"] = 12
+    data = dict(identity, version=VERSION, tag=TAG, main=evidence)
     folder = tmp_path / "frozen"
     folder.mkdir()
     names = [
@@ -153,7 +170,9 @@ def platform(tmp_path, monkeypatch, env):
         (folder / name).write_bytes(name.encode())
     names.append(f"seedance-maintenance-{VERSION}-win_amd64.zip")
     with zipfile.ZipFile(folder / names[-1], "w") as archive:
-        archive.writestr("matrix.json", json.dumps(dict(target=VERSION)))
+        archive.writestr(
+            "matrix.json", json.dumps(dict(target=VERSION, sources=ci_candidate.SOURCES))
+        )
     (folder / release.SUMS).write_text(
         "".join(f"{release.digest(folder / n)}  {n}\n" for n in names)
     )
@@ -166,7 +185,7 @@ def platform(tmp_path, monkeypatch, env):
         tag=None,
         history=SHA,
         uploads=[],
-        attempt=2,
+        attempt=1,
         bad_lock=False,
         wrong_tag=False,
     )
@@ -178,7 +197,13 @@ def platform(tmp_path, monkeypatch, env):
         steps=[
             {"name": name, "conclusion": "success"}
             for name in (
+                "Verify acceptance",
+                "Exercise frozen maintenance candidate",
+                "Upload roundtrips",
+                "Verify and publish",
+                "Verify and draft",
                 "Validate and build",
+                "Upload regression evidence",
                 "Upload packages",
                 "Freeze qualification",
                 "Upload qualification",
@@ -187,7 +212,7 @@ def platform(tmp_path, monkeypatch, env):
     )
     state["job"] = job
     assets = [
-        dict(id=93 + i, expired=False, name=f"{name}-91-2", workflow_run={"id": 91})
+        dict(id=93 + i, expired=False, name=f"{name}-91-1", workflow_run={"id": 91})
         for i, name in enumerate(("packages", "qualification"))
     ]
     state["assets"] = assets
@@ -201,6 +226,8 @@ def platform(tmp_path, monkeypatch, env):
             ver = "1.2.4" if "uv.lock" in path and state["bad_lock"] else VERSION
             heading = "[[package]]\nsource={editable='.'}" if "uv.lock" in path else "[project]"
             raw = f"{heading}\nname='zhenzhen-seedancevideo-mcp'\nversion='{ver}'"
+            if "/maintenance/" in path:
+                raw = raw.replace("zhenzhen-seedancevideo-mcp", "zhenzhen-seedance-maintenance")
             return dict(
                 type="file", encoding="base64", content=base64.b64encode(raw.encode()).decode()
             )
@@ -209,7 +236,10 @@ def platform(tmp_path, monkeypatch, env):
                 dict(
                     user=dict(id=2),
                     state="approved",
-                    environments=[dict(name="release-" + state["approval"])],
+                    environments=[dict(name="release-" + stage)],
+                )
+                for stage in (
+                    ["draft", "publish"] if state["approval"] == "both" else [state["approval"]]
                 )
             ]
         if path.endswith("/actions/runs/91"):
@@ -220,7 +250,8 @@ def platform(tmp_path, monkeypatch, env):
                 head_sha=CONTROL,
                 event="workflow_dispatch",
                 head_branch="main",
-                status="in_progress",
+                status="completed" if state.get("completed") else "in_progress",
+                conclusion="success",
                 path=release.ci.RELEASE_WORKFLOW,
                 repository=dict(full_name=REPO),
             )
@@ -252,6 +283,7 @@ def platform(tmp_path, monkeypatch, env):
                 dict(
                     state="uploaded",
                     name=n,
+                    id=state["uploads"].index(n) + 1,
                     size=(folder / n).stat().st_size,
                     digest="sha256:" + release.digest(folder / n),
                 )
@@ -275,10 +307,13 @@ def platform(tmp_path, monkeypatch, env):
         state["uploads"].append(Path(args[-1]).name)
 
     monkeypatch.setattr(release.ci, "api", api)
-    monkeypatch.setattr(release.ci, "verified_merge", lambda *a: data["main"])
+    monkeypatch.setattr(release.quality_gate, "verify", lambda *a: data["main"])
     monkeypatch.setattr(release.ci, "pages", pages)
     monkeypatch.setattr(
         release.ci, "job_for", lambda *a: dict(job, id=124) if a[-1] == "candidate" else job
+    )
+    monkeypatch.setattr(
+        release, "downloaded", lambda repo, idx: (folder / state["uploads"][idx - 1]).read_bytes()
     )
     monkeypatch.setattr(release, "mutate", mutate)
     monkeypatch.setattr(release.subprocess, "run", upload)
@@ -287,6 +322,8 @@ def platform(tmp_path, monkeypatch, env):
     env["IDENTITY_SHA"] = release.fingerprint(data)
     release.main("freeze", env)
     env["PROOF_SHA"] = release.digest(folder / release.PROOF)
+    env["RECEIPT"] = "b" * 64
+    env["ACCEPTANCE"] = release.fingerprint([env["IDENTITY_SHA"], env["PROOF_SHA"], env["RECEIPT"]])
     return state, folder
 
 
@@ -333,7 +370,7 @@ def test_release_pipeline(platform, env, monkeypatch, case):
         def reject(*args):
             raise ValueError("Only a PR succeeded")
 
-        monkeypatch.setattr(release.ci, "verified_merge", reject)
+        monkeypatch.setattr(release.quality_gate, "verify", reject)
     if case in ("candidate_failed", "candidate_skipped"):
         lookup = release.ci.job_for
 
@@ -384,7 +421,8 @@ def test_release_pipeline(platform, env, monkeypatch, case):
     release.main("draft", env)
     assert state["writes"] == ["POST", "POST"] + ["upload"] * 5
     if case != "no_public":
-        state["approval"] = "publish"
+        state["approval"] = "both"
+    env["ASSETS"] = release.fingerprint({n: i for i, n in enumerate(state["uploads"], 1)})
     if case == "changed_notes":
         state["notes"] = "changed"
     if case == "changed_assets":
@@ -398,16 +436,19 @@ def test_release_pipeline(platform, env, monkeypatch, case):
         assert not state["public"] and "PATCH" not in state["writes"]
 
 
-def test_install_failure_never_freezes(monkeypatch, tmp_path):
-    monkeypatch.setattr(checks, "run", lambda *a: None)
+def test_install_failure_never_qualifies(monkeypatch, tmp_path, platform):
+    import ci_candidate
+
+    _, folder = platform
+    proof = json.loads((folder / release.PROOF).read_bytes())
 
     def fail(*a):
         raise subprocess.CalledProcessError(1, "install")
 
     monkeypatch.setattr(checks, "verify_install", fail)
     with pytest.raises(subprocess.CalledProcessError):
-        checks.build(tmp_path / "output", VERSION)
-    assert not (tmp_path / "output" / release.SUMS).exists()
+        ci_candidate.check_installations(folder, proof, tmp_path)
+    assert not (tmp_path / "installations.json").exists()
 
 
 @pytest.mark.parametrize("mode", ["first", "later", "failure"])
@@ -458,3 +499,150 @@ def test_invalid_distribution(tmp_path):
     (tmp_path / "wrong.whl").touch()
     with pytest.raises(ValueError):
         checks.inspect_packages(tmp_path, VERSION)
+
+
+def test_quality_workflow_and_rulesets():
+    directory = ROOT / ".github"
+    ci = yaml.safe_load((directory / "workflows/ci.yml").read_text(encoding="utf8"))
+    release_gate = yaml.safe_load((directory / "workflows/release.yml").read_text(encoding="utf8"))
+    assert set(ci[True]) == {"pull_request"}
+    assert ci[True]["pull_request"]["branches"] == ["dev", "main"]
+    assert list(ci["jobs"]) == ["gate"]
+    assert ci["jobs"]["gate"]["name"] == "quality"
+    assert set(release_gate[True]) == {"workflow_dispatch"}
+    assert set(release_gate[True]["workflow_dispatch"]["inputs"]) == {
+        "target_sha",
+        "quality_run_id",
+        "tag",
+        "notes",
+        "acceptance_reviewed",
+    }
+    jobs = release_gate["jobs"]
+    assert list(jobs) == [
+        "qualify",
+        "regression",
+        "candidate",
+        "release-quality",
+        "draft",
+        "publish",
+    ]
+    assert release_gate["permissions"] == {}
+    assert [k for k, v in jobs.items() if v["permissions"]["contents"] == "write"] == [
+        "draft",
+        "publish",
+    ]
+    for stage in ("draft", "publish"):
+        assert jobs[stage]["environment"] == "release-" + stage
+        assert "release-quality" in jobs[stage]["needs"]
+    assert "draft" in jobs["publish"]["needs"]
+    assert "Run selected PR tests" in [s.get("name") for s in ci["jobs"]["gate"]["steps"]]
+    for branch in ("dev", "main"):
+        rule = json.loads((directory / f"rulesets/{branch}.json").read_bytes())
+        assert rule["conditions"]["ref_name"] == {
+            "include": [f"refs/heads/{branch}"],
+            "exclude": [],
+        }
+        assert rule["bypass_actors"] == [] and rule["enforcement"] == "active"
+        rules = {r["type"]: r.get("parameters") for r in rule["rules"]}
+        assert {"deletion", "non_fast_forward"} <= rules.keys()
+        assert rules["required_status_checks"]["strict_required_status_checks_policy"]
+        assert rules["required_status_checks"]["required_status_checks"] == [
+            {"context": "quality", "integration_id": 15368}
+        ]
+        if branch == "main":
+            assert rules["pull_request"]["allowed_merge_methods"] == ["merge"]
+    for layer in ("dev", "main", "release"):
+        entry = (ROOT / f"scripts/ci/{layer}.ps1").read_text(encoding="utf8")
+        assert "_NOT_CONFIGURED" not in entry
+        if layer == "release":
+            assert "ci_release.py" in entry and "regression" in entry
+        else:
+            assert f"scripts/ci_check.py {layer} --junit" in entry
+
+
+def test_same_batch_public_audit(platform, env, monkeypatch, tmp_path):
+    import audit_public_release as publisher
+    import ci_candidate
+    from ci_simulation import regression_fields
+
+    state, folder = platform
+    proof = json.loads((folder / release.PROOF).read_bytes())
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    rows = [
+        dict(
+            case="candidate",
+            source=row["sha"],
+            target=SHA,
+            bundle=proof["files"][f"seedance-maintenance-{VERSION}-win_amd64.zip"]["sha256"],
+            tool=tool,
+            run=91,
+            attempt=1,
+            job=123,
+            rest=0,
+            graphql=0,
+            offline=0,
+            interruption=tool == "0.12.8",
+        )
+        for tool in ["0.12.9", "0.12.8"]
+        for row in ci_candidate.SOURCES
+    ]
+    (reports / "roundtrips.json").write_text(json.dumps(rows))
+    reg = dict(
+        tier="release",
+        scope="full",
+        exit_code=0,
+        sha=SHA,
+        tree=proof["main"]["tree"],
+        workflow_sha=CONTROL,
+        repository=REPO,
+        run_id="91",
+        attempt="1",
+        job_id=123,
+        **regression_fields(proof),
+        counts=dict.fromkeys(
+            ["contract", "unit", "component", "integration", "release_only"],
+            proof["main"]["counts"]["contract"],
+        ),
+    )
+    (reports / "regression.json").write_text(json.dumps(reg))
+    jobs = dict(zip(release.acceptance.JOBS, range(122, 128), strict=True))
+    monkeypatch.setattr(release.ci, "job_for", lambda *a: dict(state["job"], id=jobs[a[-1]]))
+    monkeypatch.setattr(
+        release, "output", lambda **kw: env.update({k.upper(): str(v) for k, v in kw.items()})
+    )
+    with pytest.raises(FileNotFoundError):
+        release.main("aggregate", env)
+    (reports / "installations.json").write_text(
+        json.dumps(
+            {n: v["sha256"] for n, v in proof["files"].items() if n.endswith((".whl", ".tar.gz"))}
+        )
+    )
+    release.main("aggregate", env)
+    assert not state["writes"]
+    saved = env["RECEIPT"]
+    env["RECEIPT"] = "0" * 64
+    with pytest.raises(ValueError, match="Missing acceptance"):
+        release.main("draft", env)
+    assert not state["writes"]
+    env["RECEIPT"] = saved
+    release.main("draft", env)
+    assert not state["public"]
+    state["approval"] = "both"
+    release.main("publish", env)
+    state["completed"] = True
+    verifier = release.acceptance.verifier
+    monkeypatch.setattr(publisher.subprocess, "check_output", lambda *a: b"bootstrap")
+    monkeypatch.setattr(
+        verifier,
+        "fetch",
+        lambda url, *a: (
+            (folder / url.split("/")[-1]).read_bytes()
+            if url.startswith("https://github.com/")
+            else b"bootstrap"
+        ),
+    )
+    writes = list(state["writes"])
+    block = publisher.audit(folder, 10, "reviewed")
+    assert block["assets"][release.PROOF]["sha256"] == env["PROOF_SHA"]
+    assert state["writes"] == writes
