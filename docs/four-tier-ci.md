@@ -39,6 +39,8 @@ uv run --frozen python scripts/ci_check.py main
 
 第三层在原有测试中核对选择和执行身份，两类均须非空且全部通过。随同一次尝试上传 `candidate-checks-运行ID-尝试`，内含 `evidence.json`，计划保留 30 天。报告记录实际范围、原因、计数、PR 双方、工作流和输入对象。报告丢失或过期时必须走新 PR。#61 不补造记录。合入后只读核对，禁止额外 push 检查。
 
+普通 PR 合入后若 Actions 的实时 PR 列表为空，须用实际合入记录、源提交关联和受测时间窗重建唯一归属。源提交只关联生成它的 dev PR 时，另验该 PR 的双亲与合入时间、目标合入记录及历史 dev → main 列表。两侧仓库 ID、分支、SHA、附件、检查身份、时间、双亲和树均须一致。队列、非空冲突、缺证或多解仍拒绝，运行标题不能单独授权。
+
 ## 正式发布操作
 
 发布功能按 Schema 5 规划，正式验收待确认。保持开关关闭直到单独授权。核对受保护 main、最新基线、可信 Actions 来源、两个独立审批环境和新版本号，确认两个包、锁、手册和目标标签匹配。通过 `release.yml` 手动输入 `tag`、`target_sha`、`quality_run_id`、`notes`、`acceptance_reviewed`。首发同样适用。
