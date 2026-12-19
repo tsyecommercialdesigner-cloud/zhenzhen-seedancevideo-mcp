@@ -11,16 +11,38 @@ from pathlib import Path
 
 from ci_platform import require
 
+AFD = {1018: "connect", 1021: "connectex", 1007: "sendto", 1013: "sendmsg"}
 
-def destination(raw):
-    data = bytes.fromhex(raw)
+
+def destination(raw, context):
+    require(isinstance(raw, str) and len(raw) in (32, 56), f"Unknown socket address {context}")
+    try:
+        data = bytes.fromhex(raw)
+    except ValueError:
+        raise ValueError(f"Unknown socket address {context}") from None
     family = int.from_bytes(data[:2], "little")
-    require((family, len(data)) in ((2, 16), (23, 28)), "Unknown socket address")
+    require((family, len(data)) in ((2, 16), (23, 28)), f"Unknown socket address {context}")
     address = ipaddress.ip_address(data[4:8] if family == 2 else data[8:24])
+    af = f"ipv{address.version}"
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
         address = address.ipv4_mapped
-    require(address.is_loopback, "Native direct egress")
-    return int.from_bytes(data[2:4], "big")
+        af = "mapped-v4"
+    port = int.from_bytes(data[2:4], "big")
+    if not address.is_loopback:
+        scope = next(
+            (
+                name
+                for name in ("unspecified", "multicast", "link_local", "private", "global")
+                if getattr(address, "is_" + name)
+            ),
+            "other",
+        )
+        service = {0: "zero", 53: "dns", 80: "http", 443: "https"}.get(port, "other")
+        raise ValueError(
+            "Native direct egress blocked (non-loopback event, outcome unverified) "
+            f"{context} family={af} scope={scope} port={service}"
+        )
+    return port
 
 
 ROOT_IMAGES = {
@@ -37,6 +59,7 @@ def verify_tree(events, roots, port):
     require({role for _, role in roots} == set(ROOT_IMAGES), "Missing launch telemetry")
     images: list[set[str]] = [set() for _ in roots]
     live: dict[int, int] = {}
+    names: dict[int, str] = {}
     next_root = 0
     active_root = None
     proxy_seen = False
@@ -58,15 +81,40 @@ def verify_tree(events, roots, port):
                 launch = live[value]
                 live[pid] = launch
                 images[launch].add(detail.lower())
+            if pid in live:
+                image = detail.lower()
+                names[pid] = (
+                    image
+                    if image in (*ROOT_IMAGES.values(), "git.exe", "git-remote-https.exe")
+                    else "other"
+                )
         elif kind == "end":
+            names.pop(pid, None)
             if active_root == pid:
                 active_root = None
             live.pop(pid, None)
         elif pid in live:
-            require(kind == "socket", "Unknown native event")
-            if destination(detail) == port:
-                role = roots[live[pid]][1]
-                require(role != "rollback", "Offline egress")
+            require(
+                kind == "socket" and type(value) is int and value in AFD, "Unknown native event"
+            )
+            launch = live[pid]
+            role = roots[launch][1]
+            phase = status = "unknown"
+            if isinstance(detail, dict):
+                phase, status = detail.get("phase"), detail.get("status")
+                require(
+                    phase in ("0", "1", "unknown")
+                    and status in ("zero", "pending", "nonzero", "unknown"),
+                    "Invalid socket metadata",
+                )
+                detail = detail.get("address")
+            context = (
+                f"launch={launch + 1} role={role} process={names[pid]} "
+                f"node={'root' if pid == active_root else 'child'} "
+                f"event={value}/{AFD[value]} enter_exit={phase} status={status}"
+            )
+            if destination(detail, context) == port:
+                require(role != "rollback", f"Offline egress {context}")
                 if role == "setup":
                     proxy_seen = True
     require(not live and next_root == len(roots) and proxy_seen, "Incomplete native trace")

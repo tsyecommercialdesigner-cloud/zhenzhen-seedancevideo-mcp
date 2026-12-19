@@ -291,16 +291,25 @@ def verify_requests(home, roots, tag, bundle):
 
 def exercise(source, folder, home, uv, row, *, public=False, python=None):
     if public:
-        return _exercise(source, folder, home, uv, row, public, python, None)
-    from ci_native_audit import capture
-    from ci_network import observe
+        result = _exercise(source, folder, home, uv, row, public, python, None)
+    else:
+        from ci_native_audit import capture
+        from ci_network import observe
 
-    launches = []
-    with observe(home, launches) as proxy:
-        with capture(home, int(proxy.rsplit(":", 1)[1])) as roots:
-            result = _exercise(source, folder, home, uv, row, public, python, proxy, roots)
-        launches.extend(roots)
-        return result
+        launches = []
+        with observe(home, launches) as proxy:
+            with capture(home, int(proxy.rsplit(":", 1)[1])) as roots:
+                result = _exercise(source, folder, home, uv, row, public, python, proxy, roots)
+            launches.extend(roots)
+    print(
+        result["case"].upper() + "_ROUNDTRIP_OK",
+        result["source"],
+        result["target"],
+        result["bundle"],
+        result["tool"],
+        flush=True,
+    )
+    return result
 
 
 def _exercise(source, folder, home, uv, row, public, python, proxy, roots=None):
@@ -332,6 +341,10 @@ def _exercise(source, folder, home, uv, row, public, python, proxy, roots=None):
 
     python = python or getattr(sys, "_base_executable", sys.executable)
     old = row["sha"]
+    case = "public" if public else "candidate"
+    tool = subprocess.check_output([uv, "--version"], text=True).split()[1]
+    require(tool in ("0.12.8", "0.12.9") and row in SOURCES, "Unexpected matrix row")
+    print(case.upper() + "_ROUNDTRIP_START", row["tag"], tool, flush=True)
     proof = json.loads((folder / PROOF).read_bytes())
     sha = proof["sha"]
     require(
@@ -574,9 +587,6 @@ def _exercise(source, folder, home, uv, row, public, python, proxy, roots=None):
     require("reason=ALREADY_RESTORED " in repeated and "ROLLBACK_OK" not in repeated, "duplicate")
     require(before == list(map(digest, files)), "rollback changed data")
     stats = {} if public else verify_requests(home, roots, proof["tag"], bundle.name)
-    case = "public" if public else "candidate"
-    tool = subprocess.check_output([uv, "--version"], text=True).split()[1]
-    print(case.upper() + "_ROUNDTRIP_OK", old, sha, digest(bundle), tool, flush=True)
     return dict(
         **stats,
         interruption=tool == "0.12.8",
