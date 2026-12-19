@@ -1,6 +1,6 @@
 # 成员安装与维护手册
 
-**v0.1.3 待发布，发行提交与验收结果待确认。** 请等待[正式回填手册](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/blob/main/MANUAL.md)提供固定值后再操作。
+**[v0.1.3 正式版](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.3) 已发布。** 安装和升级请使用[最新版手册](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/blob/main/MANUAL.md)中的固定值。升级前请向维护者索取公开核验块及独立提供的摘要。
 
 ## 1. 环境准备与适用范围
 
@@ -19,7 +19,7 @@
 ```powershell
 $ErrorActionPreference = 'Stop'
 $ProjectDir = 'D:\MCP\zhenzhen-seedancevideo-mcp'
-$ExpectedCommit = '待确认'
+$ExpectedCommit = 'fe4815c3bebcdc9b28a65788905b97d49b9bada1'
 if ($ExpectedCommit -notmatch '^[0-9a-fA-F]{40}$') { throw '需要完整的 40 位提交 SHA。' }
 if (Test-Path -LiteralPath $ProjectDir) { throw '目标已存在，请按升级步骤处理。' }
 New-Item -ItemType Directory -Path 'D:\MCP' -Force | Out-Null
@@ -233,13 +233,13 @@ if ($LASTEXITCODE -or !$Python) { throw '请使用备用环境' }
 **首次获取和资格核验**　仅使用发布后回填的固定值。先核对引导文件，再由它核对正式发布、工作流资格和维护附件。不要执行来源不明的脚本。保留整个工具目录以便离线恢复。
 
 ```powershell
-$ExpectedCommit = '待确认'
-$BootstrapHash = '待确认'
-$BootstrapSize = 0
-$ProofHash = '待确认'
-$ProofSize = 0
-$Digest = '待确认'
-$BundleSize = 0
+$ExpectedCommit = 'fe4815c3bebcdc9b28a65788905b97d49b9bada1'
+$BootstrapHash = 'fdcf2c762aeb788bf4d2dd2ec48482175c216f1e5768d4dde7099f61781ace0f'
+$BootstrapSize = 14804
+$ProofHash = '1e86e8515593b38c453a85ac2d39bb6776f38303653c8f1a21f8a2cfcafa7280'
+$ProofSize = 3544
+$Digest = '0d67ce8d482bae7cf637a89e4ee33993f7874767786655851f62e66f535a6b76'
+$BundleSize = 15641781
 if ($ExpectedCommit -notmatch '^[a-f0-9]{40}$' -or !$BootstrapSize -or !$ProofSize -or !$BundleSize) { throw '等待正式手册' }
 $Entry = Join-Path $Base 'bootstrap.py'
 $Bundle = "$Base\v0.1.3\$Digest\seedance-maintenance-0.1.3-win_amd64.zip"
@@ -393,10 +393,22 @@ v0.1.1 旧工具仍需已认证的 gh，见[当时手册](https://github.com/tsy
 
 ## 验收记录
 
-### v0.1.3 待发布
+### v0.1.3 正式版
 
-正式发布、完整提交、公开下载、升级与回滚结果待确认。实际 Host 未复验，Windows ETW 出站审计待验证。
+[正式发行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.3) 于 2026-12-19 16:22（UTC+8）公开，发行编号 488905513，完整提交为 `fe4815c3bebcdc9b28a65788905b97d49b9bada1`。标签内的手册早于本次回填。
 
+第三层运行 50461004929 通过 419 项。第四层运行 50461657167 的 1,483 项测试、源码包与 wheel 干净安装均通过。用冻结维护包分别在 0.12.9 和 0.12.8 两套工具链上，从 v0.1.0、v0.1.1、v0.1.2 直升和回滚，六组均通过。独立断网实测在 Windows Sandbox 中完成，覆盖三个来源的正常回滚与中断恢复，协议及数据保留检查通过。
+
+发布后核对两次审批、五件附件及引导文件，公开下载的内容与冻结附件和发行提交一致。首次直接下载遇到网络错误，发布者显式使用已有代理后核验通过。成员工具不会自动采用该代理。本次未重新验证实际 Host、视频供应商或公开下载后的成员端升级。历史 ETW 事件归因未定，应用层记录不代表整机网络审计。
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| SHA256SUMS.txt | 329 | 584b4a319b8dc7ab5ca72e54879998f22514b27207c8c966699cb748cabe620e |
+| qualification.json | 3544 | 1e86e8515593b38c453a85ac2d39bb6776f38303653c8f1a21f8a2cfcafa7280 |
+| seedance-maintenance-0.1.3-win_amd64.zip | 15641781 | 0d67ce8d482bae7cf637a89e4ee33993f7874767786655851f62e66f535a6b76 |
+| zhenzhen_seedancevideo_mcp-0.1.3-py3-none-any.whl | 116657 | 2d8f3aa6b61e7675904eb94d91beea2f590f462619ec780a327600568cf54cf5 |
+| zhenzhen_seedancevideo_mcp-0.1.3.tar.gz | 449686 | aa09b116c4cdf2b2943ea16e2cce18ad0ec79c534276bebf8ebc05a837fe5185 |
+| bootstrap.py | 14804 | fdcf2c762aeb788bf4d2dd2ec48482175c216f1e5768d4dde7099f61781ace0f |
 
 ### v0.1.2 正式版
 
