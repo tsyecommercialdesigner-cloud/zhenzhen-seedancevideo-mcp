@@ -515,10 +515,17 @@ def test_forbidden_tunnel_fails_batch(tmp_path, network_guard):
             assert b"403" in channel.recv(512)
 
 
+def socket_event(pid, event, address, ticks=100):
+    return ("socket", pid, event, dict(address=address, ticks=ticks, phase="1", status="zero"))
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "fault",
-    "ok missing isolated wrong_parent native_ipv4 native_ipv6 offline no_proxy live".split(),
+    (
+        "ok missing isolated wrong_parent native_ipv4 native_ipv6 offline "
+        "no_proxy no_transport udp_only rollback_transport live"
+    ).split(),
 )
 def test_native_children(fault):
     import os
@@ -533,22 +540,33 @@ def test_native_children(fault):
             ("start", pid, os.getpid(), {1: "uv.exe", 2: "python.exe"}.get(pid, "uvx.exe"))
         )
         if role == "setup" and fault != "no_proxy":
-            events.append(("socket", pid, 1018, local))
+            events.append(socket_event(pid, 1018, local))
+            if fault != "no_transport":
+                events.append(
+                    (
+                        "transport",
+                        pid,
+                        42 if fault == "udp_only" else 12,
+                        dict(address=local, ticks=99),
+                    )
+                )
+        if role == "rollback" and fault == "rollback_transport":
+            events.append(("transport", pid, 12, dict(address=local, ticks=99)))
         if role in ("doctor", "upgrade", "rollback"):
             for child, name in enumerate(("python.exe", "git.exe", "uv.exe"), 10):
                 if fault == "missing" and child == 11:
                     continue
                 events.append(("start", child, 999 if fault == "wrong_parent" else pid, name))
                 if fault == "isolated" and child == 10:
-                    events.append(("socket", child, 1018, "020001bbcb007101" + "00" * 8))
+                    events.append(socket_event(child, 1018, "020001bbcb007101" + "00" * 8))
                 if fault == "native_ipv4" and child == 12:
-                    events.append(("socket", child, 1021, "020001bbcb007101" + "00" * 8))
+                    events.append(socket_event(child, 1021, "020001bbcb007101" + "00" * 8))
                 if fault == "native_ipv6" and child == 11:
                     events.append(
-                        ("socket", child, 1007, "170001bb" + "00" * 4 + "20010db8" + "00" * 16)
+                        socket_event(child, 1007, "170001bb" + "00" * 4 + "20010db8" + "00" * 16)
                     )
                 if fault == "offline" and role == "rollback":
-                    events.append(("socket", child, 1018, local))
+                    events.append(socket_event(child, 1018, local))
                 events.append(("end", child, 0, ""))
         if fault != "live":
             events.append(("end", pid, 0, ""))
@@ -613,7 +631,7 @@ function Get-WinEvent {
 <Data Name="ImageName">C:\private\git.exe</Data></EventData></Event>'
     }
     $event
-    $afd=[pscustomobject]@{ProviderName="Microsoft-Windows-Winsock-AFD";Id=1018;ProcessId=22
+    $afd=[pscustomobject]@{ProviderName="Microsoft-Windows-Winsock-AFD";Id=1018;ProcessId=22;TimeCreated=[datetime]::new(100,[DateTimeKind]::Utc)
     Properties=@([pscustomobject]@{Value=1},[pscustomobject]@{Value=259},
     [pscustomobject]@{Value=16},
     [pscustomobject]@{Value=[byte[]](2,0,31,144,127,0,0,1,0,0,0,0,0,0,0,0)},
@@ -626,6 +644,19 @@ function Get-WinEvent {
     $afd
     $afd.Properties[2].Value=15
     $afd
+    $net=[pscustomobject]@{ProviderName="Microsoft-Windows-Kernel-Network";Id=12;Version=0;ProcessId=999;TimeCreated=$afd.TimeCreated;Properties=@(
+        [pscustomobject]@{Value=[uint16]0x901f},
+        [pscustomobject]@{Value=[uint32]0x0100007f},
+        [pscustomobject]@{Value=[uint32]22},
+        [pscustomobject]@{Value=[uint32]777})}
+    $net | Add-Member ScriptMethod ToXml {
+        '<Event><EventData><Data Name="dport"/><Data Name="daddr"/>
+<Data Name="PID"/><Data Name="saddr"/></EventData></Event>'
+    }
+    $net
+    $net.Id=58
+    $net.Properties[1].Value=[Net.IPAddress]::IPv6Loopback.GetAddressBytes()
+    $net
     $event.Id=2
     $event
 }
@@ -644,9 +675,13 @@ function Get-WinEvent {
             "socket",
             22,
             1018,
-            dict(address="02001F907F0000010000000000000000", phase="1", status="pending"),
+            dict(
+                address="02001F907F0000010000000000000000", ticks=100, phase="1", status="pending"
+            ),
         ],
-        ["socket", 22, 1018, dict(address="", phase="1", status="pending")],
+        ["socket", 22, 1018, dict(address="", ticks=100, phase="1", status="pending")],
+        ["transport", 22, 12, dict(address="02001F907F0000010000000000000000", ticks=100)],
+        ["transport", 22, 58, dict(address="17001F90" + "00" * 19 + "01" + "00" * 4, ticks=100)],
         ["end", 22, 0, ""],
     ]
 
@@ -670,6 +705,7 @@ def test_trace_teardown_without_live_session(tmp_path, monkeypatch, fault):
         if args[1] == "create":
             trace.touch()
             assert "-pf" in args
+            assert "Microsoft-Windows-Kernel-Network" in (tmp_path / "providers.txt").read_text()
 
     def finish(name):
         calls.append(["finish", name])
@@ -740,13 +776,14 @@ def test_per_launch_native_trace(fault):
             image = "other.exe"
         events.append(("start", pid, parent, image))
         if role == "setup":
-            events.append(("socket", pid, 1018, local))
+            events.append(socket_event(pid, 1018, local))
+            events.append(("transport", pid, 12, dict(address=local, ticks=99)))
         elif role != "bootstrap":
             for j, name in enumerate(("python.exe", "git.exe", "uv.exe")):
                 child = parent + 20 + j
                 if index == 6 and fault in ("empty_middle", "orphan"):
                     if fault == "orphan":
-                        events.append(("socket", child, 1018, external))
+                        events.append(socket_event(child, 1018, external))
                     continue
                 if fault == "split" and role == "rollback" and j != (4, 6, 7).index(index):
                     continue
@@ -768,14 +805,14 @@ def test_per_launch_native_trace(fault):
             events.append(("start", delayed, pid, "helper.exe"))
         if index == 5 and fault in ("late_child", "late_proxy"):
             if fault == "late_proxy":
-                events.append(("socket", delayed, 1018, local))
+                events.append(socket_event(delayed, 1018, local))
             events.append(("end", delayed, 0, ""))
         events.append(("end", pid, 0, ""))
         if fault == "noise":
             events.extend(
                 [
                     ("start", pid, parent + 200, "background.exe"),
-                    ("socket", pid, 1018, external),
+                    socket_event(pid, 1018, external),
                     ("end", pid, 0, ""),
                 ]
             )
@@ -911,7 +948,7 @@ def test_etw_redaction_and_failed_attempts(event, status):
     events = [
         ("start", 1, os.getpid(), "uv.exe"),
         ("start", 83871, 1, "private-token.exe"),
-        ("socket", 83871, event, dict(address=raw, phase="1", status=status)),
+        ("socket", 83871, event, dict(address=raw, ticks=100, phase="1", status=status)),
     ]
     with pytest.raises(ValueError, match="Native direct egress") as error:
         verify_tree(events, roots, 8080)
@@ -969,3 +1006,102 @@ def test_roundtrip_result_waits_for_audits(monkeypatch, capsys, tmp_path, failur
         with pytest.raises(ValueError, match=failure + " rejected"):
             ci_candidate.exercise(*args)
         assert "ROUNDTRIP_OK" not in capsys.readouterr().out
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(
+    "case,expected",
+    [
+        ("before", "udp_send"),
+        ("after", "udp_send"),
+        ("edge", "udp_send"),
+        ("tcp", "tcp_connect"),
+        ("mixed", "ambiguous"),
+        ("reuse", "unmatched"),
+        ("sibling", "unmatched"),
+        ("late", "unmatched"),
+        ("port", "unmatched"),
+        ("ip", "unmatched"),
+        ("v6", "udp_send"),
+        ("mapped", "udp_send"),
+        ("absent", "unmatched"),
+        ("only", "transport_only"),
+    ],
+)
+def test_transport_correlation(case, expected):
+    import os
+
+    from ci_native_audit import ROOT_IMAGES, WINDOW_TICKS, verify_tree
+
+    roots = list(enumerate(ROOT_IMAGES, 1))
+    events = []
+    for pid, role in roots[:4]:
+        events.append(("start", pid, os.getpid(), ROOT_IMAGES[role]))
+        if pid != 4:
+            events.append(("end", pid, 0, ""))
+    child = 83871
+    start = ("start", child, 4, "uv.exe")
+    events.append(start)
+    raw = "0200c35008080808" + "00" * 8
+    if case == "v6":
+        raw = "1700c350" + "00" * 4 + "20010db8" + "00" * 16
+    afd = "1700c350" + "00" * 14 + "ffff08080808" + "00" * 4 if case == "mapped" else raw
+    event = socket_event(child, 1013, afd)
+    if case not in ("before", "only"):
+        events.append(event)
+    if case == "reuse":
+        events.extend([("end", child, 0, ""), start])
+    if case == "sibling":
+        child += 1
+        events.append(("start", child, 4, "git.exe"))
+    dest = (
+        raw.replace("c350", "c351")
+        if case == "port"
+        else raw.replace("08080808", "08080404")
+        if case == "ip"
+        else raw
+    )
+    delta = {"edge": WINDOW_TICKS, "late": WINDOW_TICKS + 1, "before": -1}.get(case, 1)
+    if case != "absent":
+        kind = {"tcp": 12, "v6": 58}.get(case, 42)
+        events.append(("transport", child, kind, dict(address=dest, ticks=100 + delta)))
+    if case == "mixed":
+        events.append(("transport", child, 12, dict(address=raw, ticks=105)))
+    if case == "before":
+        events.append(event)
+    with pytest.raises(ValueError, match="Native direct egress") as exc:
+        verify_tree(events, roots, 8080)
+    message = str(exc.value)
+    assert f"transport={expected}" in message and "launch=4 role=upgrade process=uv.exe" in message
+    assert ("event=42/udp_send" if case == "only" else "event=1013/sendmsg") in message
+    for secret in (raw, afd, "83871", "50000", "8.8.8.8", "2001:db8"):
+        assert secret not in message
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "event,ticks,address",
+    [
+        (12, None, "02001f907f000001" + "00" * 8),
+        (42, False, "02001f907f000001" + "00" * 8),
+        (58, 1, "02001f907f000001" + "00" * 8),
+        (28, 1, "invalid-private"),
+        (43, 1, "invalid-private"),
+    ],
+)
+def test_invalid_transport(event, ticks, address):
+    import os
+
+    from ci_native_audit import ROOT_IMAGES, verify_tree
+
+    roots = list(enumerate(ROOT_IMAGES, 1))
+    with pytest.raises(ValueError, match="timestamp|family|address|Unknown native event") as exc:
+        verify_tree(
+            [
+                ("start", 1, os.getpid(), "uv.exe"),
+                ("transport", 1, event, dict(address=address, ticks=ticks)),
+            ],
+            roots,
+            8080,
+        )
+    assert address not in str(exc.value)
