@@ -12,9 +12,11 @@ from pathlib import Path
 from ci_platform import require
 
 AFD = {1018: "connect", 1021: "connectex", 1007: "sendto", 1013: "sendmsg"}
+TRANSPORT = {12: "tcp_connect", 28: "tcp_connect", 42: "udp_send", 58: "udp_send"}
+WINDOW_TICKS = 10_000_000  # one second in DateTime ticks
 
 
-def destination(raw, context):
+def endpoint(raw, context):
     require(isinstance(raw, str) and len(raw) in (32, 56), f"Unknown socket address {context}")
     try:
         data = bytes.fromhex(raw)
@@ -28,6 +30,11 @@ def destination(raw, context):
         address = address.ipv4_mapped
         af = "mapped-v4"
     port = int.from_bytes(data[2:4], "big")
+    return address, port, af
+
+
+def destination(raw, context, suffix=""):
+    address, port, af = endpoint(raw, context)
     if not address.is_loopback:
         scope = next(
             (
@@ -40,7 +47,7 @@ def destination(raw, context):
         service = {0: "zero", 53: "dns", 80: "http", 443: "https"}.get(port, "other")
         raise ValueError(
             "Native direct egress blocked (non-loopback event, outcome unverified) "
-            f"{context} family={af} scope={scope} port={service}"
+            f"{context} family={af} scope={scope} port={service}{suffix}"
         )
     return port
 
@@ -54,6 +61,40 @@ ROOT_IMAGES = {
 }
 
 
+def cross_check(observations, port):
+    # Only the in-memory index sees endpoints and timestamps. Inspect both
+    # directions because the transport event may precede the AFD exit event.
+    transport = {}
+    for key, event, ticks, *_ in observations:
+        if event in TRANSPORT:
+            transport.setdefault(key, []).append((event, ticks))
+    proxy_seen = False
+    isolated = None
+    for key, event, ticks, raw, context, role in observations:
+        _, address, target = key
+        if event in TRANSPORT:
+            if isolated is None and (
+                not address.is_loopback or (role == "rollback" and target == port)
+            ):
+                isolated = raw, context
+            continue
+        matches = [
+            TRANSPORT[other]
+            for other, time in transport.get(key, ())
+            if abs(time - ticks) <= WINDOW_TICKS
+        ]
+        label = "unmatched" if not matches else matches[0] if len(matches) == 1 else "ambiguous"
+        if destination(raw, context, f" transport={label}") == port:
+            require(role != "rollback", f"Offline egress {context}")
+            if role == "setup" and event in (1018, 1021) and "tcp_connect" in matches:
+                proxy_seen = True
+    if isolated:
+        raw, context = isolated
+        destination(raw, context, " transport=transport_only")
+        raise ValueError(f"Offline egress {context}")
+    require(proxy_seen, "Missing setup TCP proxy correlation")
+
+
 def verify_tree(events, roots, port):
     """Bind evidence to a launch ordinal, never to a reusable PID or role."""
     require({role for _, role in roots} == set(ROOT_IMAGES), "Missing launch telemetry")
@@ -62,8 +103,9 @@ def verify_tree(events, roots, port):
     names: dict[int, str] = {}
     next_root = 0
     active_root = None
-    proxy_seen = False
-    for kind, pid, value, detail in events:
+    observations = []
+    lifetime = {}
+    for ordinal, (kind, pid, value, detail) in enumerate(events):
         if kind == "start":
             require(pid not in live, "Ambiguous PID")
             if value == os.getpid() and next_root < len(roots) and pid == roots[next_root][0]:
@@ -82,6 +124,7 @@ def verify_tree(events, roots, port):
                 live[pid] = launch
                 images[launch].add(detail.lower())
             if pid in live:
+                lifetime[pid] = ordinal
                 image = detail.lower()
                 names[pid] = (
                     image
@@ -94,30 +137,38 @@ def verify_tree(events, roots, port):
                 active_root = None
             live.pop(pid, None)
         elif pid in live:
+            table = AFD if kind == "socket" else TRANSPORT
             require(
-                kind == "socket" and type(value) is int and value in AFD, "Unknown native event"
+                kind in ("socket", "transport") and type(value) is int and value in table,
+                "Unknown native event",
             )
             launch = live[pid]
             role = roots[launch][1]
-            phase = status = "unknown"
-            if isinstance(detail, dict):
+            context = (
+                f"launch={launch + 1} role={role} process={names[pid]} "
+                f"node={'root' if pid == active_root else 'child'} "
+                f"event={value}/{table[value]}"
+            )
+            require(isinstance(detail, dict), "Missing socket metadata")
+            ticks = detail.get("ticks")
+            require(type(ticks) is int and ticks > 0, "Invalid socket timestamp")
+            if kind == "socket":
                 phase, status = detail.get("phase"), detail.get("status")
                 require(
                     phase in ("0", "1", "unknown")
                     and status in ("zero", "pending", "nonzero", "unknown"),
                     "Invalid socket metadata",
                 )
-                detail = detail.get("address")
-            context = (
-                f"launch={launch + 1} role={role} process={names[pid]} "
-                f"node={'root' if pid == active_root else 'child'} "
-                f"event={value}/{AFD[value]} enter_exit={phase} status={status}"
+                context += f" enter_exit={phase} status={status}"
+            raw = detail.get("address")
+            address, target, af = endpoint(raw, context)
+            if kind == "transport":
+                require((value in (12, 42)) == (af == "ipv4"), "Invalid transport family")
+            observations.append(
+                ((lifetime[pid], address, target), value, ticks, raw, context, role)
             )
-            if destination(detail, context) == port:
-                require(role != "rollback", f"Offline egress {context}")
-                if role == "setup":
-                    proxy_seen = True
-    require(not live and next_root == len(roots) and proxy_seen, "Incomplete native trace")
+    cross_check(observations, port)
+    require(not live and next_root == len(roots), "Incomplete native trace")
     for i, (_, role) in enumerate(roots):
         if role in ("doctor", "upgrade", "rollback"):
             # Even a rejected rollback inspects the tools and reads the Git HEAD.
@@ -158,6 +209,7 @@ def capture(home, port):
     try:
         providers.write_text(
             "Microsoft-Windows-Kernel-Process 0x10 5\n"
+            "Microsoft-Windows-Kernel-Network 0xffffffffffffffff 5\n"
             "Microsoft-Windows-Winsock-AFD 0xffffffffffffffff 5\n",
             encoding="ascii",
         )
@@ -197,6 +249,7 @@ def capture(home, port):
                 Path(__file__).with_name("ci_native_events.ps1"),
                 path,
             ],
+            stderr=subprocess.DEVNULL,
             timeout=180,
             encoding="utf-8",
         )

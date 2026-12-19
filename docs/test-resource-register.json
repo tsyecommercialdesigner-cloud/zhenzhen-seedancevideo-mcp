@@ -1668,5 +1668,27 @@
     "status": "removed",
     "release_condition": "After recording isolated checks",
     "cleanup": "Removed 321 pytest links and dedicated directory. Verified absent. Original release worktree retained for local changes."
+  },
+  {
+    "path": ".cache/ship013/.cache/afd013",
+    "purpose": "AFD 1013 loopback controls, frozen bundle, temporary mirror and process socket sampling",
+    "version": "v0.1.3",
+    "task": "50417337564 investigation",
+    "owner": "Agent",
+    "created": "2026-12-19",
+    "status": "removed",
+    "release_condition": "After documenting isolated observations",
+    "cleanup": "Removed 28 pytest links and task directory including frozen downloads, mirror, isolated installs, observer and logs. Verified absent; release worktree retained."
+  },
+  {
+    "path": ".cache/ship013/.cache/transport013",
+    "purpose": "Synthetic Kernel-Network and AFD projection and regression checks",
+    "version": "v0.1.3",
+    "task": "Transport correlation",
+    "owner": "Agent",
+    "created": "2026-12-19",
+    "status": "removed",
+    "release_condition": "After local regression checks",
+    "cleanup": "Removed 321 pytest links and dedicated test and Ruff directory. Verified absent."
   }
 ]
