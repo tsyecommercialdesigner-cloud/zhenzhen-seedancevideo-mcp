@@ -613,8 +613,19 @@ function Get-WinEvent {
 <Data Name="ImageName">C:\private\git.exe</Data></EventData></Event>'
     }
     $event
-    [pscustomobject]@{ProviderName="Microsoft-Windows-Winsock-AFD";Id=1018;ProcessId=22
-    Properties=@([pscustomobject]@{Value=[byte[]](2,0,31,144,127,0,0,1,0,0,0,0,0,0,0,0)})}
+    $afd=[pscustomobject]@{ProviderName="Microsoft-Windows-Winsock-AFD";Id=1018;ProcessId=22
+    Properties=@([pscustomobject]@{Value=1},[pscustomobject]@{Value=259},
+    [pscustomobject]@{Value=16},
+    [pscustomobject]@{Value=[byte[]](2,0,31,144,127,0,0,1,0,0,0,0,0,0,0,0)},
+    [pscustomobject]@{Value=[byte[]](2,0,1,187,203,0,113,1,0,0,0,0,0,0,0,0)})}
+    $afd | Add-Member ScriptMethod ToXml {
+        '<Event><EventData><Data Name="EnterExit">1</Data><Data Name="Status">259</Data>
+<Data Name="AddressLen">16</Data><Data Name="Address">...</Data>
+<Data Name="Extra">private</Data></EventData></Event>'
+    }
+    $afd
+    $afd.Properties[2].Value=15
+    $afd
     $event.Id=2
     $event
 }
@@ -629,7 +640,13 @@ function Get-WinEvent {
     )
     assert [json.loads(line) for line in result.splitlines()] == [
         ["start", 22, 11, "git.exe"],
-        ["socket", 22, 1018, "02001F907F0000010000000000000000"],
+        [
+            "socket",
+            22,
+            1018,
+            dict(address="02001F907F0000010000000000000000", phase="1", status="pending"),
+        ],
+        ["socket", 22, 1018, dict(address="", phase="1", status="pending")],
         ["end", 22, 0, ""],
     ]
 
@@ -864,3 +881,91 @@ def test_adapter_forwards_launch_to_descendants(tmp_path):
     from ci_network import verify_children
 
     verify_children(tmp_path, [(1, "doctor"), (1, "rollback")])
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("ip", ["127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1"])
+def test_etw_loopback_sockaddr(ip):
+    import ipaddress
+    import struct
+
+    from ci_native_audit import destination
+
+    addr = ipaddress.ip_address(ip)
+    v4 = addr.version == 4
+    raw = struct.pack("<H", 2 if v4 else 23) + struct.pack(">H", 8080)
+    raw += addr.packed + bytes(8) if v4 else bytes(4) + addr.packed + bytes(4)
+    assert destination(raw.hex(), "fixture") == 8080
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("event", [1018, 1021, 1007, 1013])
+@pytest.mark.parametrize("status", ["nonzero", "pending", "zero"])
+def test_etw_redaction_and_failed_attempts(event, status):
+    import os
+
+    from ci_native_audit import verify_tree
+
+    roots = list(enumerate(("setup", "bootstrap", "doctor", "upgrade", "rollback"), 1))
+    raw = "020001bbcb007101" + "00" * 8
+    events = [
+        ("start", 1, os.getpid(), "uv.exe"),
+        ("start", 83871, 1, "private-token.exe"),
+        ("socket", 83871, event, dict(address=raw, phase="1", status=status)),
+    ]
+    with pytest.raises(ValueError, match="Native direct egress") as error:
+        verify_tree(events, roots, 8080)
+    message = str(error.value)
+    for allowed in (
+        "outcome unverified",
+        "launch=1 role=setup process=other node=child",
+        f"event={event}/",
+        f"enter_exit=1 status={status} family=ipv4",
+        "port=https",
+    ):
+        assert allowed in message
+    for private in (raw, "203.0.113.1", "private-token", "83871"):
+        assert private not in message
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("raw", ["", "not-a-secret" * 4, "00" * 16, "ff" * 16])
+def test_etw_malformed_address_is_not_direct_evidence(raw):
+    from ci_native_audit import destination
+
+    with pytest.raises(ValueError, match="^Unknown socket address launch=2$"):
+        destination(raw, "launch=2")
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("failure", ["native", "proxy", "none"])
+def test_roundtrip_result_waits_for_audits(monkeypatch, capsys, tmp_path, failure):
+    from contextlib import contextmanager
+
+    import ci_native_audit
+    import ci_network
+
+    @contextmanager
+    def observe(*args):
+        yield "http://127.0.0.1:8080"
+        if failure == "proxy":
+            raise ValueError("proxy rejected")
+
+    @contextmanager
+    def capture(*args):
+        yield [(1, "setup")]
+        if failure == "native":
+            raise ValueError("native rejected")
+
+    result = dict(case="candidate", source=A, target=B, bundle=C, tool="0.12.9")
+    monkeypatch.setattr(ci_network, "observe", observe)
+    monkeypatch.setattr(ci_native_audit, "capture", capture)
+    monkeypatch.setattr(ci_candidate, "_exercise", lambda *args: result)
+    args = (tmp_path, tmp_path, tmp_path, "uv", {})
+    if failure == "none":
+        assert ci_candidate.exercise(*args) == result
+        assert capsys.readouterr().out.count("CANDIDATE_ROUNDTRIP_OK") == 1
+    else:
+        with pytest.raises(ValueError, match=failure + " rejected"):
+            ci_candidate.exercise(*args)
+        assert "ROUNDTRIP_OK" not in capsys.readouterr().out
