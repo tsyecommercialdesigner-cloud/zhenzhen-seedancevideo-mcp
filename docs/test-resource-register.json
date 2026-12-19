@@ -1657,5 +1657,16 @@
     "status": "removed",
     "release_condition": "After recording isolated checks",
     "cleanup": "Unlinked pytest symlinks and removed isolated test files and replay logs. Rescan absent, original worktree only."
+  },
+  {
+    "path": ".cache/ship013/.cache/etw013",
+    "purpose": "Synthetic Windows ETW projection and audit tests",
+    "version": "v0.1.3",
+    "task": "50274373868 investigation",
+    "owner": "Agent",
+    "created": "2026-12-19",
+    "status": "removed",
+    "release_condition": "After recording isolated checks",
+    "cleanup": "Removed 321 pytest links and dedicated directory. Verified absent. Original release worktree retained for local changes."
   }
 ]
