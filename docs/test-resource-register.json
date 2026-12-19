@@ -1712,5 +1712,16 @@
     "status": "removed",
     "release_condition": "Local review complete",
     "cleanup": "Removed 283 pytest symlinks then dedicated tree. Rescan absent."
+  },
+  {
+    "path": ".cache/ship013/.cache/round013",
+    "purpose": "PR 72 legacy fixture import and maintenance tests",
+    "version": "v0.1.3",
+    "task": "adopt-risk-based-network-acceptance",
+    "owner": "Agent",
+    "created": "2026-12-19",
+    "status": "removed",
+    "release_condition": "After test",
+    "cleanup": "Removed isolated fixture and temp directory, verified absent."
   }
 ]
