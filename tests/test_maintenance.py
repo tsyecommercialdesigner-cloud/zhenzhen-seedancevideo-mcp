@@ -107,6 +107,8 @@ def test_pinned_powershell_roundtrip(tmp_path, monkeypatch):
         "release_control.py",
         "quality_gate.py",
         "ci_acceptance.py",
+        "ci_network_evidence.py",
+        "ci_operations.py",
     ):
         shutil.copyfile(ROOT / "scripts" / name, scripts / name)
     bootstrap = Path("maintenance/src/seedance_maintenance/bootstrap.py")
