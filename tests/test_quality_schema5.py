@@ -329,7 +329,12 @@ def test_batch(frozen, tmp_path, monkeypatch):
         for t in ("0.12.9", "0.12.8")
         for s in ci_candidate.SOURCES
     ]
-    assert len(audit.aggregate(tmp_path, frozen, reg, rows)) == 64
+    import ci_review
+    from scoped_platform import functional, reviewed
+
+    report = functional(frozen, rows)
+    monkeypatch.setattr(ci_review, "accepted", reviewed)
+    assert len(audit.aggregate(tmp_path, frozen, reg, report, candidate_job=55)) == 64
     for patch in [
         dict(workflow="other"),
         dict(event="push"),
@@ -344,10 +349,10 @@ def test_batch(frozen, tmp_path, monkeypatch):
         dict(service=dict(reg["service"], version="other")),
     ]:
         with pytest.raises(ValueError):
-            audit.aggregate(tmp_path, frozen, dict(reg, **patch), rows)
+            audit.aggregate(tmp_path, frozen, dict(reg, **patch), report, candidate_job=55)
     for bad in (rows[:-1], [dict(rows[0], rest=1), *rows[1:]], rows[::-1]):
         with pytest.raises(ValueError):
-            audit.aggregate(tmp_path, frozen, reg, bad)
+            audit.aggregate(tmp_path, frozen, reg, dict(report, rows=bad), candidate_job=55)
 
 
 @pytest.mark.unit
@@ -478,25 +483,29 @@ def test_capture_actual_candidate(tmp_path, monkeypatch, frozen):
 
 @pytest.mark.component
 @pytest.mark.parametrize("path", ["repos/demo", "graphql"])
-def test_child_api_control(tmp_path, path):
+@pytest.mark.parametrize("fault", ["unavailable", "rate_limited"])
+def test_child_api_control(tmp_path, path, fault):
     import os
     import subprocess
 
     ci_candidate.adapters(tmp_path, tmp_path, A, tmp_path, dict(tag=TAG), {})
     code = (
         "import http.client; c=http.client.HTTPSConnection('api.github.com'); "
-        f"c.request('GET','/{path}',headers={{'User-Agent':'control'}});c.getresponse()"
+        f"c.request('GET','/{path}',headers={{'User-Agent':'control'}});print(c.getresponse().status)"
     )
     # -S suppresses site startup. Explicitly load the recorder before making the attempt.
     code = "import sitecustomize as s; assert s.http.client.HTTPSConnection is s.Fixture; " + code
     result = subprocess.run(
         [sys.executable, "-S", "-B", "-c", code],
         cwd=tmp_path,
-        env=dict(os.environ, PYTHONPATH=str(tmp_path)),
+        env=dict(os.environ, PYTHONPATH=str(tmp_path), SEEDANCE_API_FAULT=fault),
         capture_output=True,
         timeout=15,
     )
-    assert result.returncode != 0
+    if fault == "unavailable":
+        assert result.returncode != 0 and b"API unavailable" in result.stderr
+    else:
+        assert result.returncode == 0 and result.stdout.strip() == b"429"
     counts = ci_candidate.network_counts((tmp_path / "requests").read_text().splitlines())
     assert counts == dict(rest=int(path != "graphql"), graphql=int(path == "graphql"), offline=0)
 

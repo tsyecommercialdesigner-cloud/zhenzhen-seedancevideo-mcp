@@ -169,6 +169,14 @@ jobs:
           MAIN_SHA: ${{ inputs.target_sha }}
         run: uv run --locked python scripts/ci_candidate.py "$env:RUNNER_TEMP/frozen"
 
+      - name: Preserve blocked functional diagnosis
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: blocked-functional-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/roundtrips.json
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Upload roundtrips
         id: cases
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -197,9 +205,7 @@ jobs:
           ref: ${{ github.workflow_sha }}
           path: control
           persist-credentials: false
-          sparse-checkout: |
-            scripts
-            maintenance/src/seedance_maintenance
+          # The controller compares maintenance code, lockfiles and the reviewed offline record.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}

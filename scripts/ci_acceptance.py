@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 
+import ci_network_evidence as network
 import ci_platform as ci
 from ci_platform import require
 
@@ -82,7 +83,7 @@ def lock_digest(proof, path):
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
 
-def aggregate(folder, proof, reg, rows):
+def aggregate(folder, proof, reg, rows, *, candidate_job=None):
     verifier.validate_proof(proof, proof["tag"], proof["sha"])
     require(
         reg.get("schema") == 2
@@ -141,7 +142,16 @@ def aggregate(folder, proof, reg, rows):
     with zipfile.ZipFile(bundle) as z:
         raw = z.read("matrix.json")
         require(verifier.digest(raw) == proof["matrix_sha256"], "Matrix drift")
-        sources = verifier.strict(raw)["sources"]
+        matrix = verifier.strict(raw)
+        sources = matrix["sources"]
+        trusted = verifier.strict(
+            (
+                Path(__file__).resolve().parents[1]
+                / "maintenance/src/seedance_maintenance/matrix.json"
+            ).read_bytes()
+        )
+        for field in ("sources", "uv", "python", "portable"):
+            network.equal(matrix[field], trusted[field], "Wrong maintenance matrix")
     require([s["tag"] for s in sources] == ["v0.1.0", "v0.1.1", "v0.1.2"], "Missing source")
     expected = [
         dict(
@@ -161,10 +171,19 @@ def aggregate(folder, proof, reg, rows):
         for t in ("0.12.9", "0.12.8")
         for s in sources
     ]
+    import ci_review
+
     require(
-        json.dumps(rows, sort_keys=True) == json.dumps(expected, sort_keys=True),
-        "Incomplete roundtrips",
+        type(candidate_job) is int
+        and candidate_job > 0
+        and candidate_job != proof["regression_job"],
+        "Missing candidate job",
     )
+    network.validate(rows, proof, expected)
+    decision = ci_review.accepted(proof, matrix, rows, verifier.strict)
     return hashlib.sha256(
-        json.dumps([proof, reg, rows, pin(folder / verifier.PROOF)], sort_keys=True).encode()
+        json.dumps(
+            [proof, reg, rows, candidate_job, decision, pin(folder / verifier.PROOF)],
+            sort_keys=True,
+        ).encode()
     ).hexdigest()
