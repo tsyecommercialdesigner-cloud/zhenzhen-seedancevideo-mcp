@@ -52,7 +52,7 @@ uv run --frozen python scripts/ci_check.py main
 
 ### 第四层维护网络验收（首次切换待实测）
 
-**本地实现尚未取得首次断网实测记录。** 即使六组全绿，缺少受信记录也会在聚合时停止。参见[验证记录](verification-adopt-risk-based-network-acceptance.md)。发布控制方访问平台核对资格和附件，单独计入控制面。成员固定版本维护全程无需账号、gh 或 Token，对 GitHub REST、GraphQL 的请求均须为零，含失败尝试。
+**v0.1.3 首次断网实测已通过维护者审阅。** 参见[六组实测摘要](offline-sandbox-v0.1.3.json)和[受审记录](../scripts/offline-review.json)。完整记录见 [OpenSpec 归档](../openspec/changes/archive/) 中 2026-12-19 维护网络验收目录的 verification.md。汇总时仍须核对适用输入和有效期，缺证时停止。发布控制方访问平台核对资格和附件，单独计入控制面。成员固定版本维护全程无需账号、gh 或 Token，对 GitHub REST、GraphQL 的请求均须为零，含失败尝试。
 
 #### 每批必验
 
