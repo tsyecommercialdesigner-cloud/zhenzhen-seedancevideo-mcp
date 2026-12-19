@@ -1,6 +1,6 @@
 # Tasks
 
-依据[提案](proposal.md)、[成员维护](specs/standalone-maintenance-cli/spec.md)、[发布验收](specs/ci-release-evidence/spec.md)及[设计](design.md)。依据维护者裁定，5.3 按当前验收范围完成，现为 29/29 项。8.3、8.4 已完成[独立断网实测与汇总](../../../../docs/verification-adopt-risk-based-network-acceptance.md#windows-sandbox-真实断网验收结果)，待维护者审阅，未切换门禁。见[本轮验证](../../../../docs/verification-adopt-risk-based-network-acceptance.md#轻量化本地实施与隔离验证)。以下迁移表记录调整时的起点，当时仅保留[已有本地证据](../../../../docs/verification-adopt-risk-based-network-acceptance.md#第二次归档前复核)支持且判据未变的部分。本轮已按 8.1、8.2 重新验证，任何改动使旧证据失效时重新打开对应任务。
+依据[提案](proposal.md)、[成员维护](specs/standalone-maintenance-cli/spec.md)、[发布验收](specs/ci-release-evidence/spec.md)及[设计](design.md)。依据维护者裁定，5.3 按当前验收范围完成，现为 29/29 项。8.3、8.4 已完成[独立断网实测与汇总](verification.md#windows-sandbox-真实断网验收结果)，维护者已审阅，正式发布以当批结果为准。见[本轮验证](verification.md#轻量化本地实施与隔离验证)。以下迁移表记录调整时的起点，当时仅保留[已有本地证据](verification.md#第二次归档前复核)支持且判据未变的部分。本轮已按 8.1、8.2 重新验证，任何改动使旧证据失效时重新打开对应任务。
 
 ## 任务迁移与完成口径
 
@@ -65,7 +65,7 @@
 ## 8. 验证与收尾
 
 - [x] 8.1 本地运行 `uv run --frozen pytest -q tests/test_quality_schema5.py tests/test_ci_gates.py tests/test_release_control.py tests/test_standalone_maintenance.py tests/test_network_acceptance.py` 及新增测试。覆盖六组非 ETW 正例、首次历史复核、三类复核反例和变更后的缺证阻断。
-- [x] 8.2 运行 `uv run --frozen ruff check .`、`uv run --frozen ruff format --check .`、`uv run --frozen pyright` 和 `openspec validate adopt-risk-based-network-acceptance --type change --strict`。核对指南、报告字段和工作流引用。
+- [x] 8.2 运行 `uv run --frozen ruff check .`、`uv run --frozen ruff format --check .`、`uv run --frozen pyright` 和 `openspec validate "$changeName" --type change --strict`。核对指南、报告字段和工作流引用。
 - [x] 8.3 首次切换另获授权后，在独立可销毁 Windows 环境用真实维护包覆盖三个来源。联网准备并确认对照可达，每次恢复前实际断开外部网络并排除替代出口，维持至原版协议及数据复验。记录正常回滚和中断恢复的实际覆盖、输入、局限、摘要及清理结果。不得以功能模拟代替，不要求 WFP。
 - [x] 8.4 汇总本地及独立实测证据，保留旧运行失败和未验证项，复扫资源清单。核对首次实测与候选相关输入，缺证保持待验。完成后再申请复核及归档。
 
