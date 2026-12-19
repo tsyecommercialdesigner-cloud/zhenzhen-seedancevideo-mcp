@@ -241,3 +241,33 @@ uv run --frozen pytest -p no:cacheprovider --basetemp=.cache/aq5pidreview/tests 
 
 - 本地 Windows 隔离执行 uv run --frozen pytest -q tests/test_quality_schema5.py tests/test_ci_gates.py tests/test_release_control.py --tb=short --basetemp=.cache/etw013/final -p no:cacheprovider，280 项通过，退出 0。包含合成 PowerShell 投影、非回环与回环、脱敏、PID 复用及审计失败不提前打印成功。
 - 全仓 Ruff 检查、格式检查（307 文件）及 Pyright 均退出 0。无系统跟踪、真实供应商、远端写入或正式发布。历史协议探针偶发失败仍保留。本轮未复跑全仓测试或第四层。后续须单独授权，以新托管运行确认原始事件类型及进程归属，六行均有完整证据才可晋级。
+
+## 2026-12-19 v0.1.3 第四层 1013/sendmsg 复核
+
+**结论：保持阻断，误判未证实。** [运行 50417337564](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50417337564/job/155565716481) 的 16889333e82618591c1f0bbda1d5e1a44fcfa6db 首行（v0.1.0、uv 0.12.9）业务往返后在审计退出时失败，无该行 ROUNDTRIP_OK。仅此批次有下列分类，不能反推 50274373868 的原因。
+
+```text
+launch=4 role=upgrade process=uv.exe node=child event=1013/sendmsg enter_exit=1 status=zero family=ipv4 scope=global port=other
+```
+
+### 地址字段与判定
+
+- 本机 Windows 只读 Get-WinEvent -ListProvider Microsoft-Windows-Winsock-AFD，1013 v0（AfdSendMessageWithAddress）含 AddressLen 和 Address（Binary / SocketAddress）。Process、Endpoint 为指针。scripts/ci_native_events.ps1 使用事件头 ProcessId，按字段名与属性索引取原始地址并核长度。EnterExit 是 UInt32，Status 为 NTStatus，模板未给出足以证明送达的映射。
+- [微软 WSAMSG](https://learn.microsoft.com/en-us/windows/win32/api/ws2def/ns-ws2def-wsamsg) 将 name 定义为未连接套接字的远端地址。[WSASendMsg](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasendmsg) 的调用语义不能证明每个 AFD 事件的调用来源或传输结果。隔离对照用两个不同端口的未连接 UDP 套接字，分别在 IPv4、IPv6 回环发送 1 字节并核对 recvfrom。把同一输入 sockaddr 交给 destination，16/28 字节均识别为回环且端口等于接收端、区别于源端。仅验证 API 输入布局，不是托管 ETL 重放。
+- 合成第 4 次启动的 uv.exe 子进程，向 verify_tree 输入 1013、phase=1、全局 IPv4、其他端口，zero 复现同一诊断，pending、nonzero 同样阻断。未发网络包。global 是地址分类，other 仅排除 0、53、80、443。原运行无可重放的 ETL，无法推断站点、协议、实际发包或成功直连。
+
+### 同批冻结包隔离复验
+
+- 只读下载该运行产物 17280629020、17280873057，核对归属、大小、摘要、证明和四个文件。Windows 私有目录用本地 Git 镜像和发行响应夹具运行 ci_candidate._exercise，真实 uv 0.12.9、独立缓存、ci_network.observe 回环代理，未启动开发机系统 ETW。v0.1.0 → 候选 → 原版本通过（退出 0），含新增产物保护、损坏依赖重建、重复恢复拒绝及数据摘要。夹具 REST、GraphQL、离线请求计数均 0。
+- recovery.prepare 为原版与目标各预演一次，分别在线同步锁定依赖，再删除环境离线重建。uvx 的 --offline 只约束该次工具启动。代理按启动阶段统计 CONNECT，安装阶段 31 次，升级阶段 pypi.org 2 次、files.pythonhosted.org 60 次，三次回滚均 0，无拒绝。计数不代表唯一包数。
+- psutil 7.2.2 按启动根枚举后代，每轮间隔至少 15 ms。升级阶段带 sync 且无 --offline 的 uv.exe 共 525 个进程采样，累计 3499 条 TCP 对端观察全部指向回环代理（含重复观察），未采到非回环 TCP 对端或 UDP 绑定。快照可能遗漏短时套接字，不能还原 UDP 目的地。代理只能看到经过它的请求。本地没有发现直接外连，无法排除托管机上另有非回环发送。
+- uv run --frozen pytest -q tests/test_quality_schema5.py -k 'native or etw or roundtrip' --basetemp=.cache/afd013/pytest -p no:cacheprovider，49 通过、77 未选，退出 0。未重跑全仓、第四层或发布，未调用业务供应商。
+- 后续若另获授权，建议仅在一次性 Windows runner 内把 AFD 事件与同一进程生命周期、时间窗和地址端口对应的传输层 TCP 连接或 UDP 发送事件交叉核对，并区分 uv 子命令。只输出脱敏匹配类别，缺证仍阻断，不按进程名或事件号放行。
+
+## 2026-12-19 v0.1.3 传输层交叉核验（本地，基于 16889333）
+
+- 现场只读 Get-WinEvent -ListProvider Microsoft-Windows-Kernel-Network 确认 v0 TCP Connect 12/28、UDP Send 42/58。按载荷 PID、daddr、dport 投影，IPv4 从原始 UInt32 恢复字节，IPv6 使用 16 字节，端口按网络序读取。AFD 仍使用事件头 PID。原始投影仅在本机子进程管道传递，不打印 PowerShell 错误正文。
+- 按进程创建序号隔离 PID 生命周期，同一规范化地址、目的端口及前后 1 秒匹配。transport=tcp_connect / udp_send 表示有一条相近传输事件，ambiguous 表示有多条，unmatched 表示只有 AFD 侧命中，transport_only 表示传输侧独立发现违规。时间窗为本地诊断选择，不证明同一套接字、送达或具体站点。多次访问同一端点可能无法区分。
+- 保留两层非回环拒绝、离线代理拒绝、丢事件阻断。setup 还须在同一进程生命周期看到回环代理 AFD connect/connectex 与 TCP Connect 配对，UDP 不补 TCP 缺证。此正对照只确认可观测性，不能证明每个数据报都能观测到。
+- 合成 PowerShell 投影验证载荷 PID 与头部不同、字段重排、IPv4/IPv6、字节序。进程树测试覆盖前后顺序、窗口内外、地址/端口、IPv4 映射、PID 复用、兄弟进程、仅一侧、歧义、脱敏、损坏元数据和跟踪清理。首轮 12 项旧诊断字段连续性断言失败，改为末尾追加分类后定向 71 项通过。整理测试行长与导入顺序后，uv run --frozen pytest -q tests/test_quality_schema5.py tests/test_ci_gates.py tests/test_release_control.py --tb=short --basetemp=.cache/transport013/suite -p no:cacheprovider 共 302 项通过，退出 0。全仓 Ruff check、format --check（307 文件）和 Pyright 均退出 0。
+- 未启动本机 ETW，未重跑全仓测试、第四层或发布。50417337564 的 1013 仍无法追溯，未认定误判。真实 Windows 托管机的事件覆盖、模板、回环正对照及六行矩阵仍待后续授权验证。原始日志、地址、PID、端口及时间戳不进入核验记录。
