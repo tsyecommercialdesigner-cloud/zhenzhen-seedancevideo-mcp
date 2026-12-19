@@ -9,6 +9,7 @@ from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+from ci_operations import Launches
 from ci_platform import require
 
 
@@ -38,6 +39,11 @@ def observe(home, roots=None):
     events: list[str] = []
 
     class Proxy(BaseHTTPRequestHandler):
+        def setup(self):
+            self.owner = roots.active if isinstance(roots, Launches) else None
+            super().setup()
+            self.connection.settimeout(60)
+
         def log_message(self, format, *args):
             pass
 
@@ -49,11 +55,23 @@ def observe(home, roots=None):
                 events.append("blocked")
                 self.send_error(403)
                 return
+            launches = roots if isinstance(roots, Launches) else None
+            if launches is not None:
+                if (
+                    launches.boundary is not None
+                    and launches.boundary.allow_forward(self.owner, self.path) is not True
+                ) or not launches.open_tunnel(self.owner):
+                    self.send_error(403)
+                    return
             try:
                 self.relay()
             except (ConnectionError, TimeoutError):
                 # Closed keep-alive connections are routine. uv verifies received bytes.
                 return
+
+            finally:
+                if launches is not None:
+                    launches.close_tunnel()
 
         def relay(self):
             events.append("dependency")
@@ -75,7 +93,13 @@ def observe(home, roots=None):
             events.append("blocked")
             super().send_error(code, message, explain)
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), Proxy) as server:
+    class ScopedServer(ThreadingHTTPServer):
+        daemon_threads = False
+
+        def handle_error(self, request, client_address):
+            events.append("blocked")
+
+    with ScopedServer(("127.0.0.1", 0), Proxy) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:

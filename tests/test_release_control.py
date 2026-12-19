@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import ci_release as checks  # noqa: E402
 import release_control as release  # noqa: E402
 
+LOCAL_RUN = subprocess.run
 SHA = "a" * 40
 CONTROL = "b" * 40
 VERSION = "1.2.3"
@@ -171,7 +172,12 @@ def platform(tmp_path, monkeypatch, env):
     names.append(f"seedance-maintenance-{VERSION}-win_amd64.zip")
     with zipfile.ZipFile(folder / names[-1], "w") as archive:
         archive.writestr(
-            "matrix.json", json.dumps(dict(target=VERSION, sources=ci_candidate.SOURCES))
+            "matrix.json",
+            json.dumps(
+                dict(
+                    json.loads((ci_candidate.PACKAGE / "matrix.json").read_bytes()), target=VERSION
+                )
+            ),
         )
     (folder / release.SUMS).write_text(
         "".join(f"{release.digest(folder / n)}  {n}\n" for n in names)
@@ -560,7 +566,8 @@ def test_quality_workflow_and_rulesets():
             assert f"scripts/ci_check.py {layer} --junit" in entry
 
 
-def test_same_batch_public_audit(platform, env, monkeypatch, tmp_path):
+@pytest.mark.parametrize("qualified", [False, True])
+def test_same_batch_public_audit(platform, env, monkeypatch, tmp_path, qualified, network_guard):
     import audit_public_release as publisher
     import ci_candidate
     from ci_simulation import regression_fields
@@ -618,6 +625,68 @@ def test_same_batch_public_audit(platform, env, monkeypatch, tmp_path):
             {n: v["sha256"] for n, v in proof["files"].items() if n.endswith((".whl", ".tar.gz"))}
         )
     )
+    import ci_review
+    from scoped_platform import Platform
+
+    path = reports / "roundtrips.json"
+    if not qualified:
+        with pytest.raises(ValueError):
+            release.main("aggregate", env)
+        assert not state["writes"]
+        return
+    with monkeypatch.context() as isolated:
+        isolated.setattr(subprocess, "run", LOCAL_RUN)
+        Platform(isolated, proof, network_guard)
+        from scoped_platform import Member
+
+        spawn = Member.spawn_member
+
+        def wrong_mode(self, args, **kwargs):
+            kwargs["env"]["SEEDANCE_API_FAULT"] = "rate_limited"
+            return spawn(self, args, **kwargs)
+
+        with monkeypatch.context() as fault:
+            fault.setattr(Member, "spawn_member", wrong_mode)
+            with pytest.raises(ValueError, match="Candidate network acceptance failed"):
+                ci_candidate.run_matrix(tmp_path, folder, tmp_path)
+            blocked = json.loads((tmp_path / "roundtrips.json").read_bytes())
+            net = ci_candidate.network
+            assert blocked["batch"] == net.digest(net.binding(proof))
+            assert blocked["failure"]["stage"] == "launch"
+            assert blocked["failure"]["operation"] == 0
+            path.write_text(json.dumps(blocked))
+            with pytest.raises(ValueError):
+                release.main("aggregate", env)
+            assert not state["writes"]
+        ci_candidate.run_matrix(tmp_path, folder, tmp_path)
+        report = json.loads((tmp_path / "roundtrips.json").read_bytes())
+        assert report["rows"] == rows
+    path.write_text(json.dumps(report))
+    with monkeypatch.context() as absent:
+        original = ci_review.accepted
+        absent.setattr(ci_review, "accepted", lambda *a: original(*a, root=tmp_path))
+        with pytest.raises(ValueError, match="Missing approved"):
+            release.main("aggregate", env)
+        assert not state["writes"]
+    from scoped_platform import reviewed
+
+    monkeypatch.setattr(ci_review, "accepted", reviewed)
+    drift = json.loads(json.dumps(report))
+    drift["groups"][3]["intervals"][1] = drift["groups"][3]["intervals"][0]
+    wrong = json.loads(json.dumps(report))
+    wrong["groups"][4]["fault"]["rest"] = "unavailable"
+    for bad in (
+        rows,
+        dict(report, history={}),
+        dict(report, groups=report["groups"][:-1]),
+        drift,
+        wrong,
+    ):
+        path.write_text(json.dumps(bad))
+        with pytest.raises(ValueError):
+            release.main("aggregate", env)
+        assert not state["writes"]
+    path.write_text(json.dumps(report))
     release.main("aggregate", env)
     assert not state["writes"]
     saved = env["RECEIPT"]

@@ -1,0 +1,159 @@
+{
+  "target": "v0.1.3",
+  "base": "c840399a37f0550bab205df3375b038e4e0d8cb2",
+  "code_pin": "7fab1f95e69851d3481f58fa1ec7c7bca49c2545ca90cfadbec6c97f72fbf6bf",
+  "inputs": {
+    "environment": "aff0c986a82a4b7bc72c013862ac7b4703d4d4d10af78e50411dc0c93d23107e",
+    "certificates": "4a0578c96fefb68b8d92fe5af9ddb2413ab25e47fec5a7b951f2de84f7d4df6d",
+    "proxy": "0314ddac7f943e3e8a60f06a75915892ee292c3d21f4ad7a4afd5a891adeeab8",
+    "tools": "f6c1d24c62cc8143d9ae0e977e6100fba5f9ce30c01b52aafca9bac1a0c1388a",
+    "download": "7af2fce710f47b13fe614e2adbffbc170c7d7cfbb5e67f0ee4620aa855066ef6",
+    "upgrade": "327461182111e54be8964a09a12bffdc4f65bb51825b12f3adda2cb050017731",
+    "recovery": "dcd738af5688b0f728aeb807c438c91d5f95fe31c5ad04e10cd948380cb0a9ed",
+    "commands": "8f1772942ea722535e4329d434adfbfcb7c8a071e7040aef7c83934806ba550f",
+    "dependencies": "c7e31974ade191976f2f4eb9d44314cf0d5cbdebbd8e33e84765c3eef109e4c7",
+    "method": "fd05b3908eb1d7e310f3674c52073a98df743bab104759ff6bccba01f3be3bc5"
+  },
+  "conditions": {
+    "environment": "aff0c986a82a4b7bc72c013862ac7b4703d4d4d10af78e50411dc0c93d23107e",
+    "certificates": "4a0578c96fefb68b8d92fe5af9ddb2413ab25e47fec5a7b951f2de84f7d4df6d",
+    "proxy": "0314ddac7f943e3e8a60f06a75915892ee292c3d21f4ad7a4afd5a891adeeab8",
+    "tools": "6287695e3c195a8b65bd84c839fd99680de1d09d49711e2a718e1359fe0f0bd6"
+  },
+  "profile": {
+    "environment": "Windows Sandbox 0.8.114.0 build 26100 x64",
+    "certificates": "Windows Sandbox default trust, no TLS override",
+    "proxy": "local scoped dependency proxy, no upstream; offline adapters disabled",
+    "tools": {
+      "uv": "0.12.8",
+      "python": "3.12.14",
+      "git": "2.50.0.windows.1",
+      "pwsh": "7.7.0",
+      "uv_sha256": "69a60e42e824019a3e97577670e58f76652ed98f0b16f75ec46981012459929e",
+      "uvx_sha256": "2df0e1aa18a20290aecdd09d1c25d44ee07518116bb8d169011bcab8dad9bf2a"
+    }
+  },
+  "method": "external-network-disconnected",
+  "online": 1797663690,
+  "network": "One guest, per-case before and after: same boot, zero active external adapters and default routes, no system or environment proxy, previously reachable TCP control unavailable",
+  "coverage": "Real local maintenance ZIP. Synthetic Git transport, release facts and local data. Application request fixture only, no system-wide tracing. No release approval.",
+  "bundle_sha256": "85757ea44be44669a3ba172bcb43889c4a5e10e17ad2fd9433334f1d41bdaabd",
+  "disconnected": 1797663693,
+  "final_check": 1797663971,
+  "harness_sha256": {
+    "test.py": "513286d01d6637be9d2526edfee1012d58954e8f8f63d2a9f805f57ea9db0c67",
+    "warm.py": "7dc2204d7c97a618cd84845608eebfd20d5fd81c51390612b4fddfe749bbcad6",
+    "restore.ps1": "de1abc52d35a10bed2b3cfcb9cc703d1f6d7576b86c1c01d38ff027b04d65e47",
+    "measure.ps1": "0dc4c94187f89fa6baf2d0ddfb01660c21e9cf5dff46ada97320146ab22b7f72"
+  },
+  "cases": [
+    {
+      "preparation": "unseeded private rehearsal",
+      "entry": "0.1.0",
+      "lock": "336d6d955a8c16451420bcb47f93ff3e923a6f6f031b18ff3d40dc8a498c2e2d",
+      "source": "v0.1.0",
+      "original": "7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16",
+      "route": "interrupted",
+      "manifest_sha256": "44092a7f8a7b821bc7c0a6b34437c5c53b615881358935067af240fced5e947c",
+      "pre": 1797663703,
+      "post": 1797663729,
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      }
+    },
+    {
+      "preparation": "private copied dependency seed",
+      "entry": "0.1.0",
+      "lock": "336d6d955a8c16451420bcb47f93ff3e923a6f6f031b18ff3d40dc8a498c2e2d",
+      "source": "v0.1.0",
+      "original": "7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16",
+      "route": "normal",
+      "manifest_sha256": "98c200c5d7eb807848abc92b6c72dcc93bfe07f2786456f4b7a87da1ea5db0dc",
+      "pre": 1797663748,
+      "post": 1797663790,
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      }
+    },
+    {
+      "preparation": "private copied dependency seed",
+      "entry": "0.1.1",
+      "lock": "05a4c1adc0d96b8f7e67d2dc5fea441206ca28236f9d88aed73b4cb36926c51f",
+      "source": "v0.1.1",
+      "original": "bcf986a5bccbaec911de29421358c7f9abbe1086",
+      "route": "interrupted",
+      "manifest_sha256": "f3539378076fd8e714db627daea57a7ff1fce761ebb127beb3ee2453618e8f68",
+      "pre": 1797663797,
+      "post": 1797663829,
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      }
+    },
+    {
+      "preparation": "private copied dependency seed",
+      "entry": "0.1.1",
+      "lock": "05a4c1adc0d96b8f7e67d2dc5fea441206ca28236f9d88aed73b4cb36926c51f",
+      "source": "v0.1.1",
+      "original": "bcf986a5bccbaec911de29421358c7f9abbe1086",
+      "route": "normal",
+      "manifest_sha256": "a8dc0601a45c9e45f3146921e08fe8b6cdf131ab2befe75cb71b848f5e0c4e27",
+      "pre": 1797663836,
+      "post": 1797663877,
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      }
+    },
+    {
+      "preparation": "private copied dependency seed",
+      "entry": "0.1.2",
+      "lock": "b24b1d94bb6f99e77294c0ca8cdcbfa21cd239451531a6c37e6cc9d7ae0bedbe",
+      "source": "v0.1.2",
+      "original": "fdcedaf7bcb8658d5b64b8e0d1b1b4cd48ffaeeb",
+      "route": "interrupted",
+      "manifest_sha256": "2e466e55d1558c7e7170e9ec10051b9e311cc701daa60cc421b961de929c92dd",
+      "pre": 1797663884,
+      "post": 1797663916,
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      }
+    },
+    {
+      "preparation": "unseeded private rehearsal",
+      "entry": "0.1.2",
+      "lock": "b24b1d94bb6f99e77294c0ca8cdcbfa21cd239451531a6c37e6cc9d7ae0bedbe",
+      "source": "v0.1.2",
+      "original": "fdcedaf7bcb8658d5b64b8e0d1b1b4cd48ffaeeb",
+      "route": "normal",
+      "manifest_sha256": "66771638bbdfe923d31796b6a3607a98b3ad9c489c68144362e32d2360ae77a2",
+      "pre": 1797663922,
+      "post": 1797663957,
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      }
+    }
+  ]
+}

@@ -427,7 +427,9 @@ def main(stage, env):
     if stage == "aggregate":
         verify_frozen(data, folder, env)
         acceptance.complete(data, "qualify", None)
-        acceptance.complete(data, "candidate", "Exercise frozen maintenance candidate")
+        candidate_job = acceptance.complete(
+            data, "candidate", "Exercise frozen maintenance candidate"
+        )
         acceptance.complete(data, "candidate", "Upload roundtrips")
         reports = folder.parent / "reports"
 
@@ -445,6 +447,7 @@ def main(stage, env):
             quality_gate.parse((folder / PROOF).read_bytes()),
             read("regression.json"),
             read("roundtrips.json"),
+            candidate_job=candidate_job,
         )
         output(
             acceptance=fingerprint([fingerprint(data), env["PROOF_SHA"], receipt]), receipt=receipt
