@@ -30,6 +30,8 @@ uv run --frozen python scripts/ci_check.py main
 
 ## 发布事实回填评审清单
 
+先按[手册切换判定](../openspec/specs/manual-writing/guide.md#本地实施手册切换条件)核实发行和同版证据。以下清单仅用于必要的公开回填。同版两项均通过后的日常本地记录不进入 PR 或 CI，不冻结 dev。
+
 1. 暂缓新功能合入 dev。依次核对回填分支相对 dev、dev 相对 main 的完整差异，两次均须只有 MANUAL.md 的发布事实与验收状态。夹带代码或其他文档时停止单手册流程，另行评审。
 2. 分支 CI 只使用标签和 Git 拓扑验证来源关系。标签必须属于 main 历史。若合并提交本身不可达，还须从可信的已合并 PR 核实对应 dev 来源与第二父提交一致并可达。证据不足走常规范围。非发布文档无需已有标签。
 3. Agent 另核对公开版本、标签、完整来源 SHA、主分支 CI 与发布运行、发布时间及时区、资产名、大小、摘要及安装、升级、回滚记录。维护者复核实际结果，标明未验证范围。分支检查无需 Release API，自动通过不代表已审查发布事实。
@@ -43,16 +45,16 @@ uv run --frozen python scripts/ci_check.py main
 
 ## 正式发布操作
 
-发布功能按 Schema 5 规划，正式验收待确认。保持开关关闭直到单独授权。核对受保护 main、最新基线、可信 Actions 来源、两个独立审批环境和新版本号，确认两个包、锁、手册和目标标签匹配。通过 `release.yml` 手动输入 `tag`、`target_sha`、`quality_run_id`、`notes`、`acceptance_reviewed`。首发同样适用。
+v0.1.3 已按 Schema 5 正式发布，见[发行验收记录](../MANUAL.md#验收记录)。后续版本逐批核验，不沿用其发布资格。保持开关关闭直到单独授权。核对受保护 main、最新基线、可信 Actions 来源、两个独立审批环境和新版本号，确认两个包、锁、手册和目标标签匹配。通过 `release.yml` 手动输入 `tag`、`target_sha`、`quality_run_id`、`notes`、`acceptance_reviewed`。首发同样适用。
 
-1. qualify 交叉核对官方 dev → main PR、合入前最后成功的 quality、实际测试步骤、报告及双亲和树。拒绝缺证、混批、同名作业冒用和输入差异。第二层由 dev 保护和合入核对负责。
+1. qualify 按[候选与历史归属](../openspec/specs/git-collaboration/pr-review-guide.md#候选与历史归属)交叉核对官方 dev → main PR、合入前最后成功的 quality、实际测试步骤、报告及双亲和树。拒绝缺证、混批、同名作业冒用和输入差异。第二层由 dev 保护和合入核对负责。
 2. regression 独立静态检查、全量回归、依赖审计并构建一次。SHA256SUMS.txt 仅列三包。qualification.json 绑定三包、清单、矩阵摘要及两层证据，不自证摘要或预填审批。candidate 按附件 ID 下载后，分别干净安装源码包和 wheel 并验证协议，再用同批维护 ZIP 在两套 uv 上逐行直升并完成离线功能回归，另核对独立断网证据。release-quality 核对实际结果和批次。
 3. 分别核准 release-draft 与 release-publish。第一次允许创建标签、草稿并上传五件。核对草稿 ID、目标、运行、尝试和五件内容后再单独批准公开。写入中断保留现场。重跑须重新授权并使用全新运行，不复用批准，不覆盖已有标签或资产。
-4. 完整运行结束后，发布者在目标受信检出运行 `python scripts/audit_public_release.py <冻结目录> <Release数字ID> <原始说明文件> <新核验块路径>`。原始说明须逐字匹配。该只读审计使用发布者的平台访问权限。对照运行、审批、五件实际下载、引导地址及打印的核验块 SHA-256。经可认证发布者且独立于下载件的渠道分发，手册单独回填。缺证则暂停，按 PR 回退代码，已公开版本只发说明或新版本。
+4. 完整运行结束后，发布者在目标受信检出运行 `python scripts/audit_public_release.py <冻结目录> <Release数字ID> <原始说明文件> <新核验块路径>`。原始说明须逐字匹配。该只读审计使用发布者的平台访问权限。核对非草稿、非预发布状态、正式标签和完整提交、同批运行与审批。逐件核对源码包、wheel、维护 ZIP、SHA256SUMS.txt、qualification.json 的公开下载地址、名称、长度与 SHA-256，另验引导地址和打印的核验块 SHA-256。经可认证发布者且独立于下载件的渠道分发，按[回填评审清单](#发布事实回填评审清单)选择去向。缺证则暂停，按 PR 回退代码，已公开版本只发说明或新版本。
 
-### 第四层维护网络验收（首次切换待实测）
+### 第四层维护网络验收
 
-**v0.1.3 首次断网实测已通过维护者审阅。** 参见[六组实测摘要](offline-sandbox-v0.1.3.json)和[受审记录](../scripts/offline-review.json)。完整记录见 [OpenSpec 归档](../openspec/changes/archive/) 中 2026-12-19 维护网络验收目录的 verification.md。汇总时仍须核对适用输入和有效期，缺证时停止。发布控制方访问平台核对资格和附件，单独计入控制面。成员固定版本维护全程无需账号、gh 或 Token，对 GitHub REST、GraphQL 的请求均须为零，含失败尝试。
+**v0.1.3 首次断网实测已通过维护者审阅。** 参见[六组实测摘要](offline-sandbox-v0.1.3.json)和[受审记录](../scripts/offline-review.json)。完整记录见 [OpenSpec 归档](../openspec/changes/archive/) 中 2026-12-19 维护网络验收目录的 verification.md。汇总时仍须核对适用输入和有效期，缺证时停止。发布控制方访问平台核对资格和附件，单独计入控制面。成员固定版本维护全程（含引导、来源核验及子进程）无需账号、gh 或 Token，对 GitHub REST、GraphQL 的请求均须为零，含失败尝试。
 
 #### 每批必验
 

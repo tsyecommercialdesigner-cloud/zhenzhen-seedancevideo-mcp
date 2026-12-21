@@ -58,3 +58,9 @@
 将 TypeScript 作为锁定开发依赖，实际 package.json 配置 typecheck 脚本，常见单项目入口为 `tsc --noEmit`；project references 等布局采用经验证的等效命令。CI执行 `pnpm run typecheck` 并检查退出码，仅转译或打包成功不能代替类型检查。外部JSON和工具参数仍需运行时校验；不以 any、无依据断言或忽略注释绕过错误。
 
 参考：[pnpm 安装](https://pnpm.io/cli/install)、[TypeScript strict](https://www.typescriptlang.org/tsconfig/strict.html)。
+
+## 交付条件与维护风险
+
+当前 Python 服务不因同步本指南增加 Node.js、pnpm 或额外 CI 作业，对应验收标记不适用。未来有 Node.js 构建或交付组件时，在对应层精确锁定 Node.js、包管理器及依赖锁，验证 Windows 实际入口、来源、冻结安装和适用的类型检查。
+
+若该组件参与安装、核验、升级或恢复，成员端先核验运行兼容范围与能力，只在授权内准备隔离环境，不隐式更换全局版本。共享实例沿用[维护 L3](../engineering-practices/guide.md#本项目的维护等级与同步边界)。含子进程的固定版本维护不得尝试 GitHub REST 或 GraphQL API。按影响验收拒绝、中断和本实例原版离线恢复。
