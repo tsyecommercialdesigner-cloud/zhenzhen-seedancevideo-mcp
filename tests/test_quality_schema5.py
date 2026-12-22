@@ -275,6 +275,9 @@ def test_local_audit(tmp_path, frozen, fault, monkeypatch):
     if fault == "ok":
         assert v.audit(TAG, A, trusted, frozen["files"][ZIP]) == frozen
         assert len(calls) == 2
+        from ci_operations import classify
+
+        assert [classify(url, R) for url in calls] == ["asset", "asset"]
     else:
         with pytest.raises(ValueError):
             v.audit(TAG, A, trusted, frozen["files"][ZIP])

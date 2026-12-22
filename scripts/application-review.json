@@ -1,0 +1,14 @@
+{
+  "owner": "tsyecommercialdesigner-cloud (maintenance by repository owner, execution by Agent)",
+  "runtime_basis": "member-only-python.org",
+  "official": {
+    "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip",
+    "size": 12663205,
+    "sha256": "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964",
+    "version": "3.14.11",
+    "abi": "cp314",
+    "platform": "win_amd64"
+  },
+  "dependencies_basis": "scripts/embedded/{service,tool}.lock.json wheel notices and docs/verification-introduce-complete-application-distribution.md; preserve licenses in wheels and payloads",
+  "reviewed_inputs": "dd2d82dc2c52445380b23114b859be7d2d26175f38225b24b0e0ff242b660fee"
+}

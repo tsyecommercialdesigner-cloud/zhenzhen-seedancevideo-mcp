@@ -23,6 +23,8 @@ def isolated_environment(monkeypatch, tmp_path):
     for name in tuple(os.environ):
         if name.startswith("ZHENZHEN_SEEDANCE_") or name.upper() in {
             "API_KEY",
+            # Nested uv sync must not prune the caller’s active environment.
+            "UV_PROJECT_ENVIRONMENT",
             "HTTP_PROXY",
             "HTTPS_PROXY",
             "ALL_PROXY",

@@ -87,7 +87,7 @@ def stopped(stack, root, state):
     require(not any(Path(p).is_relative_to(root) for p in processes.splitlines()), "process active")
 
 
-def database(path):
+def database(path, *, check_artifacts=False):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as c:
         require(
             c.execute("pragma integrity_check").fetchall() == [("ok",)]
@@ -97,6 +97,7 @@ def database(path):
         require(
             not c.execute(
                 "SELECT 1 FROM tasks WHERE stage!='settled' OR generation_slot_held"
+                " OR remote_state IN ('unknown','queued','running')"
                 " OR cleanup_state IN ('pending','running') LIMIT 1"
             ).fetchone(),
             "unsettled task",
@@ -107,8 +108,16 @@ def database(path):
             "pending work",
         )
         outputs = {absolute(row[0]) for row in c.execute("SELECT DISTINCT output_dir FROM tasks")}
-        for (file,) in c.execute("SELECT target_path FROM artifacts"):
-            require(absolute(file).parent in outputs, "unexpected artifact")
+        for file, status, size, sha in c.execute(
+            "SELECT target_path,state,size_bytes,sha256 FROM artifacts"
+        ):
+            target = absolute(file)
+            require(target.parent in outputs, "unexpected artifact")
+            if check_artifacts and status == "ready":
+                require(
+                    target.is_file() and target.stat().st_size == size and digest(target) == sha,
+                    "artifact unavailable",
+                )
         return outputs
 
 

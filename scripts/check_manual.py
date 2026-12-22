@@ -1,12 +1,19 @@
 """Validate the Windows member manual without running any embedded command."""
 
 import argparse
+import hashlib
+import io
 import json
+import os
 import re
+import stat
 import subprocess
 import sys
+import tarfile
 import tomllib
+import zipfile
 from pathlib import Path, PureWindowsPath
+from urllib.parse import unquote, urlsplit
 
 import yaml
 from ci_backfill import SECRET
@@ -15,7 +22,12 @@ from markdown_it import MarkdownIt
 
 SERVICE = "zhenzhen-seedancevideo-mcp"
 CLI = "zhenzhen-seedance-video"
-SECTIONS = ("环境", "安装", "可用性", "客户端", "排障", "文件", "资源", "功能", "注意", "FAQ")
+SECTIONS = ("下载", "安装", "配置", "升级", "维护", "使用")
+REPO = "tsyecommercialdesigner-cloud/" + SERVICE
+BOOT = "maintenance/src/seedance_maintenance/bootstrap.py"
+LOCAL = Path(".local/manuals")
+RECORD = "<!-- local-" + "deployment-record -->"
+
 PARSER = r"""
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.Encoding]::UTF8
@@ -54,14 +66,24 @@ def config_example(language, body):
         if not {"localhost", "127.0.0.1", "::1"} <= bypass or "[::1]" in bypass:
             raise ValueError
     args = config["args"]
-    if not isinstance(args, list) or len(args) != 6 or config["command"] != "uv":
+    if config["command"] != "uv":
+        exe = PureWindowsPath(config["command"])
+        require(
+            exe.is_absolute()
+            and ".." not in exe.parts
+            and exe.parts[-2:] == ("app", "python.exe")
+            and args == ["-I", "-B", "-m", "zhenzhen_seedance_video", "stdio"],
+            "private stdio",
+        )
+        return "package", exe.parent.parent
+    if not isinstance(args, list) or len(args) != 6:
         raise ValueError
     directory = PureWindowsPath(args[1])
     if not directory.is_absolute() or ".." in directory.parts:
         raise ValueError
     if args != ["--directory", args[1], "run", "--no-sync", CLI, "stdio"]:
         raise ValueError
-    return directory
+    return "git", directory
 
 
 def powershell_errors(blocks):
@@ -79,18 +101,465 @@ def powershell_errors(blocks):
     return [int(n) for n in result.stdout.splitlines()]
 
 
-def validate(root: Path):
-    manual = root / "MANUAL.md"
+def anchors(text):
+    return {
+        re.sub(r"[^\w\u4e00-\u9fff -]", "", x.lower()).replace(" ", "-")
+        for x in re.findall(r"^#+ (.+)$", text, re.M)
+    }
+
+
+class ManualError(ValueError):
+    """Safe, fixed rule messages."""
+
+
+def require(ok, reason):
+    if not ok:
+        raise ManualError(reason)
+
+
+def git(root, *args):
+    return subprocess.check_output(
+        ["git", "-C", root, *args], stderr=subprocess.DEVNULL, timeout=20
+    )
+
+
+def clean_path(root, path, *, directory=False):
+    require(path.is_relative_to(root) and ".." not in path.parts, "outside project")
+    for node in [
+        root,
+        *(root / part for part in reversed(path.relative_to(root).parents) if part != Path(".")),
+        path,
+    ]:
+        info = node.lstat()
+        require(
+            not stat.S_ISLNK(info.st_mode)
+            and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT,
+            "redirected path",
+        )
+        if node == path and not directory:
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "aliased or nonregular file")
+        else:
+            require(stat.S_ISDIR(info.st_mode), "invalid directory")
+    require(path.resolve(strict=True) == path, "unexpected destination")
+
+
+def linked(text, load, commit=None):
+    def replace(m):
+        ref = m[1]
+        url = urlsplit(ref)
+        if url.scheme:
+            require(url.scheme == "https", "unsupported reference")
+            return m[0]
+        name = unquote(url.path)
+        require(
+            not url.netloc
+            and not url.query
+            and (
+                not name
+                or re.fullmatch(r"[\w./-]+", name)
+                and Path(name).as_posix() == name
+                and ".." not in name
+                and not name.startswith("/")
+            ),
+            "unsafe local reference",
+        )
+        source = load(name).decode() if name else text
+        require(not url.fragment or unquote(url.fragment) in anchors(source), "missing anchor")
+        return f"](https://github.com/{REPO}/blob/{commit}/{ref})" if commit and name else m[0]
+
+    return re.sub(r"\]\(([^)]+)\)", replace, text)
+
+
+def public_file(name, raw):
+    path = "/" + name.lower().replace("\\", "/")
+    require(
+        "/.local/manuals/" not in path
+        and not path.endswith("/owner.json")
+        and RECORD.encode() not in raw,
+        "local deployment data in public files",
+    )
+
+
+def asset_names(version):
+    return {
+        f"seedance-maintenance-{version}-win_amd64.zip",
+        f"zhenzhen_seedancevideo_mcp-{version}-py3-none-any.whl",
+        f"zhenzhen_seedancevideo_mcp-{version}.tar.gz",
+        "qualification.json",
+        "SHA256SUMS.txt",
+    }
+
+
+def check_delivery(folder, version):
+    """Inspect the proposed five public files without extraction."""
+    names = asset_names(version)
+    require({f.name for f in folder.iterdir()} == names, "missing or unexpected assets")
+
+    def inspect_zip(raw, nested=False):
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            require(archive.namelist(), "empty archive")
+            for item in archive.infolist():
+                data = archive.read(item)
+                public_file(item.filename, data)
+                if not nested and item.filename.endswith(".whl"):
+                    inspect_zip(data, True)
+
+    for name in names:
+        file = folder / name
+        clean_path(folder, file)
+        raw = file.read_bytes()
+        require(raw, "empty asset")
+        public_file(name, raw)
+        if name.endswith((".zip", ".whl")):
+            inspect_zip(raw)
+        elif name.endswith(".tar.gz"):
+            with tarfile.open(file, "r:gz") as archive:
+                require(archive.getmembers(), "empty source archive")
+                for member in archive:
+                    require(member.isfile() or member.isdir(), "unexpected archive link")
+                    stream = archive.extractfile(member) if member.isfile() else None
+                    public_file(member.name, stream.read() if stream else b"")
+
+
+def check_index(root):
+    paths = git(root, "ls-files", "-z").lower().split(b"\0")
+    require(not any(p.startswith(b".local/manuals/") for p in paths), "private manual tracked")
+    hit = subprocess.run(
+        ["git", "-C", root, "grep", "--cached", "-q", "-F", "-e", RECORD, "--"],
+        stderr=subprocess.DEVNULL,
+        timeout=30,
+    )
+    require(hit.returncode == 1, "private marker in index or unreadable index")
+
+
+def release_record(load, tag, commit, notice, trusted):
+    """Rebuild only public fields from the pinned local notice. Never execute tagged code."""
+    import ci_acceptance as ca
+
+    raw = notice.read_bytes()
+    verifier = ca.verifier
+    require(verifier.digest(raw) == trusted, "independent notice digest mismatch")
+    n = verifier.strict(raw)
+    require(
+        isinstance(n, dict)
+        and all(verifier.positive(n[k]) for k in ("release_id", "run_id", "attempt"))
+        and verifier.hexid(n["workflow_sha"])
+        and n["workflow_sha"] != "0" * 40,
+        "invalid release identity",
+    )
+    assets = n["assets"]
+    require(
+        isinstance(assets, dict)
+        and set(assets) == asset_names(tag[1:])
+        and all(
+            isinstance(pin, dict) and verifier.pin_ok(pin) and pin["sha256"] != "0" * 64
+            for pin in assets.values()
+        ),
+        "invalid release assets",
+    )
+    boot = load(BOOT)
+    proof = dict(
+        repository=REPO,
+        tag=tag,
+        sha=commit,
+        workflow_sha=n["workflow_sha"],
+        run_id=n["run_id"],
+        attempt=n["attempt"],
+        files={k: v for k, v in assets.items() if k != verifier.PROOF},
+    )
+    expected = ca.notice(proof, assets[verifier.PROOF], n["release_id"], verifier.digest(boot))
+    scope = expected["scope"]
+    require(
+        n == expected and source_tags(load, tag) == scope["sources"], "release or scope mismatch"
+    )
+    rows = [
+        "### 正式发行核验",
+        f"- Release {n['release_id']} https://github.com/{REPO}/releases/tag/{tag}",
+        f"- 安装及升级来源 {commit}",
+        f"- 发布运行 {n['run_id']} 第 {n['attempt']} 次，"
+        f"工作流 {n['workflow_sha']}，草稿及公开审批通过",
+        f"- 核验块 SHA-256 {trusted}",
+        f"- 引导文件 {len(boot)} 字节 SHA-256 {n['bootstrap_sha256']}",
+        *(
+            f"- {name} {pin['size']} 字节 SHA-256 {pin['sha256']}"
+            for name, pin in sorted(assets.items())
+        ),
+        "- 发行声明范围 " + json.dumps(scope, sort_keys=True),
+        "- 本记录仅核对发行声明，实际下载、Host、供应商及正式 A、B 另验，未据此判通过。",
+    ]
+    return "\n".join(rows) + "\n"
+
+
+def check_copy(
+    root,
+    file,
+    tag,
+    commit,
+    prepare=False,
+    authorized=False,
+    *,
+    notice=None,
+    trusted=None,
+    backfill=False,
+):
+    require(
+        (notice is None) == (trusted is None)
+        and not (prepare and notice is not None)
+        and (not backfill or notice is not None),
+        "prepare separately; backfill requires notice and independent digest",
+    )
+    require(
+        authorized
+        and re.fullmatch(r"v\d+\.\d+\.\d+", tag, re.ASCII)
+        and re.fullmatch("[a-f0-9]{40}", commit),
+        "authorization and verified tag/SHA required",
+    )
+    dest = root / LOCAL / tag
+    require(file == dest / "MANUAL.md" and file.name == "MANUAL.md", "wrong destination")
+    clean_path(root, root, directory=True)
+    require(
+        Path(git(root, "rev-parse", "--show-toplevel").decode().strip()) == root,
+        "wrong project root",
+    )
+    check_index(root)
+
+    def identity():
+        require(
+            git(root, "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip()
+            == commit,
+            "tag drift",
+        )
+
+    identity()
+
+    def load(name):
+        require(
+            git(root, "ls-tree", commit, "--", name).startswith((b"100644 blob ", b"100755 blob ")),
+            "missing or redirected Git file",
+        )
+        return git(root, "cat-file", "blob", f"{commit}:{name}")
+
+    raw = load("MANUAL.md")
+    owner = dest / "owner.json"
+    metadata = json.dumps(
+        dict(marker=RECORD, tag=tag, commit=commit, source_sha256=hashlib.sha256(raw).hexdigest()),
+        sort_keys=True,
+    ).encode()
+    body = linked(raw.decode(), load, commit).rstrip() + "\n\n" + RECORD + "\n"
+    for folder in (root / ".local", root / LOCAL, dest):
+        if prepare and not os.path.lexists(folder):
+            clean_path(root, folder.parent, directory=True)
+            identity()
+            folder.mkdir()
+            if folder == dest:
+                for path, data in ((owner, metadata), (file, body.encode())):
+                    clean_path(root, dest, directory=True)
+                    if path == file:
+                        clean_path(root, owner)
+                        require(owner.read_bytes() == metadata, "owner changed")
+                    with path.open("xb") as stream:
+                        stream.write(data)
+        clean_path(root, folder, directory=True)
+
+    def snapshot():
+        identity()
+        for path in (owner, file):
+            clean_path(root, path)
+        require(owner.read_bytes() == metadata, "owner changed")
+        return file.read_bytes()
+
+    before = snapshot()
+    text = before.decode()
+    require(text.startswith(body), "changed instructions or reference")
+    record = release_record(load, tag, commit, notice, trusted) if notice is not None else ""
+    tail = text[len(body) :]
+    append = False
+    if record:
+        if tail.startswith(record) or "\n" + record in tail:
+            tail = tail.replace(record, "", 1)
+        else:
+            require(backfill and text.endswith("\n"), "missing or changed release record")
+            append = True
+    for line in tail.splitlines():
+        require(
+            re.fullmatch(
+                r"- (安装|升级|协议|回滚|交付隔离|发布核对) (通过|失败|未验证) \d{4}-\d\d-\d\d",
+                line,
+            ),
+            "use sanitized result rows only",
+        )
+    errors = validate(root, file, load, tag)
+    require(before == snapshot(), "concurrent change")
+    if append and not errors:
+        with file.open("a+b") as stream:
+            require(
+                os.path.samestat(os.fstat(stream.fileno()), file.lstat()) and snapshot() == before,
+                "concurrent change",
+            )
+            stream.write(record.encode())
+        after = before + record.encode()
+        require(snapshot() == after, "concurrent change")
+        errors = validate(root, file, load, tag)
+        require(snapshot() == after, "concurrent change")
+    return errors
+
+
+def source_tags(data, tag):
+    matrix = json.loads(data("maintenance/src/seedance_maintenance/matrix.json"))
+    sources = [row["tag"] for row in matrix["sources"]]
+    require(
+        matrix["target"] == tag[1:]
+        and sources
+        and len(set(sources)) == len(sources)
+        and tag not in sources
+        and all(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", item) for item in sources),
+        "invalid matrix",
+    )
+    return sources
+
+
+def check_package_examples(text, blocks, report):
+    cli = "& $ToolExe -I -B -m seedance_maintenance.cli "
+    resume = " --project-dir $RootDir --manifest $Manifest --hosts-stopped"
+    expected = [
+        cli + "install @TargetArgs",
+        cli + "package-doctor @TargetArgs",
+        cli + "package-upgrade @TargetArgs --hosts-stopped",
+        cli + "package-resume" + resume,
+        cli + "package-rollback" + resume,
+    ]
+    lines = [line.strip() for block in blocks for line in block["text"].splitlines()]
+    actual = [
+        line
+        for line in lines
+        if "seedance_maintenance.cli" in line or line.startswith("& $ToolExe")
+    ]
+    if actual != expected or any(
+        sum(line in block["text"].splitlines() for line in expected) > 1 for block in blocks
+    ):
+        report("restore separate package maintenance commands and arguments")
+    command = (
+        "& $TrustedEntry -Materials $Materials -TrustedSha256 $NoticeHash "
+        "-Tag $PackageTag -Commit $PackageCommit -Kit $Kit"
+    )
+    modes = [command + suffix for suffix in (" -Prepare", " -VerifyOnly", " -Tool $ToolDir")]
+    entries = [b["text"] for b in blocks if "$TrustedEntry" in b["text"]]
+    if (
+        len(entries) != 2
+        or modes[0] not in entries[0]
+        or modes[1] not in entries[1]
+        or [line for line in lines if line.startswith("& $TrustedEntry")] != modes
+        or modes[0] not in text.partition("## 2. 安装")[0]
+        or modes[2] not in text.partition("## 2. 安装")[2].partition("## 3. 配置")[0]
+        or any(
+            not all(
+                guard in b
+                for guard in (
+                    "$bytes = [IO.File]::ReadAllBytes($EntryPath)",
+                    "$sha.ComputeHash($bytes)",
+                    "if ($EntryHash -cne $actual) { throw 'ENTRY_DIGEST' }",
+                    "$TrustedEntry = [scriptblock]::Create("
+                    "[Text.UTF8Encoding]::new($false,$true).GetString($bytes))",
+                )
+            )
+            or not b.index("$bytes =")
+            < b.index("$sha.ComputeHash")
+            < b.index("if ($EntryHash")
+            < b.index("$TrustedEntry =")
+            < b.index("& $TrustedEntry")
+            for b in entries
+        )
+        or re.search(
+            r"bootstrap[.]txt|ExtractToDirectory\(\$Kit|向发布者索取.*ZIP|自用包可(以)?(转发|分发|上传)",
+            text,
+        )
+    ):
+        report("verify external entry independently before online assembly and offline reuse")
+    required = [
+        modes[0],
+        "if ($KitHash -notmatch '^[0-9a-f]{64}$' -or "
+        "(Get-FileHash -LiteralPath $Kit -Algorithm SHA256).Hash -ne $KitHash) "
+        "{ throw '自用包摘要不符' }",
+        *modes[1:],
+        "$ToolExe = Join-Path $ToolDir 'python.exe'",
+        r"$AppExe = Join-Path $RootDir 'app\python.exe'",
+        "$TargetArgs = @('--project-dir',$RootDir,"
+        "'--materials',$Materials,'--tag',$PackageTag,'--expected-commit',$PackageCommit,"
+        "'--trusted-sha256',$NoticeHash)",
+        expected[0],
+        "& $AppExe -I -B -m zhenzhen_seedance_video --version",
+        "& $AppExe -I -B -m zhenzhen_seedance_video.protocol_probe",
+        r"[IO.File]::Copy((Join-Path $RootDir 'app\.env.example'), $Config, $false)",
+        expected[1],
+        expected[2],
+        r'$Manifest = Join-Path $env:LOCALAPPDATA "ZhenzhenMaintenance\$BackupId\manifest.json"',
+        expected[3],
+        expected[4],
+    ]
+    if (
+        any(lines.count(item) != 1 for item in required)
+        or sorted(required, key=lines.index) != required
+    ):
+        report("restore package verification, installation and recovery sequence")
+    # No production package pair is approved in the Git-only v0.1.3 release.
+    rows = [
+        "| Git v0.1.0、v0.1.1、v0.1.2 | 原目录升至 Git v0.1.3，见下方 Git 表 | 原 Git 标签 |",
+        "| Git v0.1.3 | 迁入完整包仅候选演练，正式待确认 | Git v0.1.3 原提交 |",
+        "| 已安装完整包 | 包间升级仅合成演练，正式待确认 | 原包版本与原提交 |",
+        "| 其他或不明来源 | 不支持，停止 | 保留原实例 |",
+    ]
+    matrix = text.partition("### 完整包路径选择\n")[2].partition("\n### ")[0]
+    if [line for line in matrix.splitlines() if line.startswith("|")][2:] != rows:
+        report("restore package source and original rollback mapping")
+    if any(
+        x not in text
+        for x in (
+            "TOOL_VERIFIED",
+            "INSTALL_OK",
+            "完整包仅供隔离演练",
+            "公开维护 ZIP 不能单独离线安装",
+            "仅限本人使用，不得转发或上传",
+            "从 Python 官网取得",
+            "换版重新准备",
+            "无需重组或联网",
+            "完整包正式首次安装、Git 迁入、包间升级及各自原版恢复均待确认",
+            "完整包公开下载、实际 Host 和供应商未验证",
+        )
+    ) or re.search(r"完整包.{0,15}(已正式支持|正式通过|正式版已验证|正式可用)", text):
+        report("keep package rehearsal distinct from formal acceptance")
+
+
+def validate(root: Path, manual=None, loader=None, expected=None):
+    manual = manual or root / "MANUAL.md"
+    clean_path(root, manual)
     text = manual.read_text(encoding="utf8")
-    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf8"))["project"]
+
+    def data(name):
+        if loader:
+            return loader(name)
+        clean_path(root, root / name)
+        return (root / name).read_bytes()
+
+    project = tomllib.loads(data("pyproject.toml").decode())["project"]
     tag = "v" + project["version"]
+    require(not expected or tag == expected, "version mismatch")
     errors = []
 
     def report(rule, line=1):
         errors.append(f"MANUAL.md:{line}: {rule}")
 
     try:
-        check_document(root, "MANUAL.md")
+        check_document(root, manual.relative_to(root))
+        linked(text, data)
+        if not loader and ((root / "README.md").is_file() or (root / "AGENTS.md").exists()):
+            check_document(root, "README.md")
+            nav = (root / "README.md").read_text("utf8")
+            linked(nav, data)
+            require(
+                tag in nav
+                and all(f"(MANUAL.md#{i}-{h})" in nav for i, h in enumerate(SECTIONS, 1)),
+                "navigation",
+            )
     except (ValueError, OSError):
         report("repair Markdown fences or local links")
     for number, line in enumerate(text.splitlines(), 1):
@@ -100,6 +569,8 @@ def validate(root: Path):
         ):
             report("remove embedded credentials or signed URLs", number)
     heads = list(re.finditer(r"^## (.+)$", text, re.M))
+    if [h[1] for h in heads] != [f"{i}. {h}" for i, h in enumerate(SECTIONS, 1)] + ["验收记录"]:
+        report("restore ordered six sections and appendix")
     for i, name in enumerate(SECTIONS, 1):
         matches = [
             (j, h) for j, h in enumerate(heads) if h[1].startswith(f"{i}. ") and name in h[1]
@@ -111,8 +582,8 @@ def validate(root: Path):
         end = heads[j + 1].start() if j + 1 < len(heads) else len(text)
         if not text[h.end() : end].strip():
             report(f"fill section {i}", text.count("\n", 0, h.start()) + 1)
-    seen = set()
-    directories = set()
+    seen = []
+    directories = {"package": set(), "git": set()}
     blocks = []
     for token in MarkdownIt("commonmark").parse(text):
         if token.type != "fence":
@@ -126,16 +597,28 @@ def validate(root: Path):
         elif language in {"toml", "json", "yaml", "yml"}:
             language = "yaml" if language == "yml" else language
             try:
-                directories.add(config_example(language, token.content))
-                seen.add(language)
+                channel, directory = config_example(language, token.content)
+                directories[channel].add(directory)
+                seen.append((channel, language))
             except (ValueError, TypeError, KeyError, IndexError, AttributeError, yaml.YAMLError):
                 report(f"repair {language} stdio configuration", line)
         elif language not in {"text", "plaintext"}:
             report("use a supported example language", line)
-    if seen != {"toml", "json", "yaml"} or len(directories) != 1:
+    try:
+        package_enabled = b"package-upgrade" in data("maintenance/src/seedance_maintenance/cli.py")
+    except (OSError, ValueError):
+        package_enabled = False
+        report("missing maintenance CLI")
+    channels = ("git", "package") if package_enabled else ("git",)
+    expected_examples = [
+        (channel, lang) for channel in channels for lang in ("toml", "json", "yaml")
+    ]
+    if sorted(seen) != sorted(expected_examples) or any(len(directories[c]) != 1 for c in channels):
         report("provide matching Codex, Claude and DSH installation paths")
     for number in powershell_errors(blocks):
         report("repair PowerShell syntax", number)
+    if package_enabled:
+        check_package_examples(text, blocks, report)
     commands = "\n".join(block["text"] for block in blocks)
     tags = re.findall(r"(?m)^\s*git clone .*?--branch\s+['\"]?([\w.-]+)", commands)
     if tags != [tag] or f"/releases/tag/{tag}" not in text and "待发布" not in text:
@@ -157,8 +640,9 @@ def validate(root: Path):
         "src/seedance_maintenance/cli.py",
         "src/seedance_maintenance/matrix.json",
     ):
-        file = root / "maintenance" / tool
-        if not file.is_file() or file.is_symlink() or not file.stat().st_size:
+        try:
+            require(data("maintenance/" + tool), "empty")
+        except (OSError, ValueError):
             report(f"missing required maintenance entry maintenance/{tool}")
     if f"seedance-maintenance-{tag[1:]}-win_amd64.zip" not in commands or not all(
         item in commands
@@ -209,6 +693,8 @@ def validate(root: Path):
         + tag
         + " $ExpectedCommit $ProofSize $ProofHash $BundleSize $Digest",
     )
+    if ordered_block("$Entry = Join-Path", "$Bundle =") < 0:
+        report("restore portable bootstrap entry and bundle paths")
     if "CI 固定 uv 0.12.9" not in text or min(portable, qualification) < 0:
         report("restore CI pin, portable bootstrap and Release verification before use")
     if re.search(
@@ -219,18 +705,17 @@ def validate(root: Path):
         for key in ("--notice", "--trusted-sha256", "独立渠道", "GraphQL", "离线回滚", "v0.1.2"):
             if key not in text:
                 report("missing offline verification guidance " + key)
-    for version in ("v0.1.0", "v0.1.1"):
-        if not re.search(
-            r"(?m)^\| "
-            + re.escape(version)
-            + r" \| [^|]*"
-            + re.escape(tag)
-            + r"[^|]*\| "
-            + re.escape(version)
-            + r" \|",
-            text,
+    try:
+        sources = source_tags(data, tag)
+        rows = re.findall(r"(?m)^\| *(v[0-9.]+) *\|([^|\n]*)\|([^|\n]*)\|[ \t]*$", text)
+        if sorted(row[0] for row in rows) != sorted(sources) or any(
+            not re.match(r"\s*直接升级至\s+" + re.escape(tag) + r"(?:，|\s*$)", action)
+            or rollback.strip() != source
+            for source, action, rollback in rows
         ):
-            report("restore upgrade and rollback mapping for " + version)
+            report("restore one upgrade and original rollback per matrix source")
+    except (ValueError, OSError, TypeError, KeyError, subprocess.SubprocessError):
+        report("missing or inconsistent upgrade matrix")
     if not all(
         word in text
         for word in (
@@ -251,47 +736,84 @@ def validate(root: Path):
         for opt in ("--proof-sha256", "--proof-size", "--no-registry", "--no-bin", "--no-config")
     ):
         report("restore independent portable bootstrap and qualification pins")
-    if "待发布" in text:
-        placeholders = (
-            "$ExpectedCommit = '待确认'",
-            "$BootstrapHash = '待确认'",
-            "$ProofHash = '待确认'",
-            "$Digest = '待确认'",
-            "$BootstrapSize = 0",
-            "$ProofSize = 0",
-            "$BundleSize = 0",
+    raw = data(BOOT)
+    if not loader:
+        if (root / ".git").exists():
+            blob = git(root, "hash-object", "--path", BOOT, BOOT).strip().decode()
+            if git(root, "ls-files", "-s", BOOT).split()[1:2] == [blob.encode()]:
+                raw = git(root, "cat-file", "blob", blob)
+            else:
+                raw = raw.replace(b"\r\n", b"\n")
+        else:
+            raw = raw.replace(b"\r\n", b"\n")
+    # Git instructions for the published tag fetch its frozen bootstrap, not this candidate.
+    size = 14804 if tag == "v0.1.3" and package_enabled else len(raw)
+    if ordered_block(
+        f"$BootstrapSize = {size}\n",
+        "$TrustedHash",
+        "hashlib.sha256(raw)",
+        "object_pairs_hook=unique",
+        REPO,
+        f'"{tag}"',
+        "release-publish",
+        "$BundleSize,$Digest = $Values",
+    ) != (1 if package_enabled else 0):
+        report("restore portable bootstrap size and preparation; reject historical placeholders")
+    if (
+        "Schema 5" not in text
+        or ordered_block(
+            "git clone", "rev-parse HEAD", "$ActualCommit -ne $ExpectedCommit", "sync --frozen"
         )
-        if not all(line in commands.splitlines() for line in placeholders):
-            report("restore portable bootstrap and pending release pins")
-    else:
-        pins = dict(
-            re.findall(
-                r"(?m)^\$(ExpectedCommit|BootstrapHash|BootstrapSize|ProofHash|"
-                r"ProofSize|Digest|BundleSize) = '?([0-9a-f]+)'?$",
-                commands,
-            )
-        )
-        for name, field in (
-            ("bootstrap.py", "Bootstrap"),
-            ("qualification.json", "Proof"),
-            (f"seedance-maintenance-{tag[1:]}-win_amd64.zip", "Bundle"),
-        ):
-            size = pins.get(field + "Size", "")
-            sha = pins.get("Digest" if field == "Bundle" else field + "Hash", "")
-            if (
-                not size.isdecimal()
-                or not int(size)
-                or len(sha) != 64
-                or f"| {name} | {size} | {sha} |" not in text
-            ):
-                report("align release appendix and command pins")
-        if (
-            len(pins.get("ExpectedCommit", "")) != 40
-            or len(set(re.findall(r"(?m)^\$ExpectedCommit = (.*)$", commands))) != 1
-        ):
-            report("align installation and maintenance SHA")
+        < 0
+    ):
+        report("verify installation before sync")
+    try:
+        for folder in ("", "maintenance/"):
+            meta = tomllib.loads(data(folder + "pyproject.toml").decode())["project"]
+            packages = tomllib.loads(data(folder + "uv.lock").decode())["package"]
+            if meta["version"] != tag[1:] or [
+                x["version"] for x in packages if x["name"] == meta["name"]
+            ] != [tag[1:]]:
+                report("lock version mismatch")
+        require(data("src/zhenzhen_seedance_video/protocol_probe.py"), "missing probe")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        report("missing or invalid lock, metadata or probe")
+    target = f"--tag {tag} --expected-commit $ExpectedCommit"
+    pins = "--notice $Notice --trusted-sha256 $TrustedHash"
+    args = {
+        "doctor": f"@Common {target}",
+        "upgrade": f"@Common @Flags {target} --proof-size $ProofSize"
+        f" --proof-sha256 $ProofHash {pins} --hosts-stopped",
+        "rollback": "@Common @Flags --manifest $Manifest --hosts-stopped",
+    }
+    bindings = {
+        "git clone": f"--branch {tag} --single-branch https://github.com/{REPO}.git $ProjectDir",
+        "& $Python -I -B $Entry": f"{tag} $ExpectedCommit $ProofSize $ProofHash"
+        f" $BundleSize $Digest $Base {pins}",
+        "$Values": "= @($Check | & $Python -I -B - $Notice $TrustedHash)",
+        "$ExpectedCommit,$BootstrapHash,$ProofSize,$ProofHash,$BundleSize,$Digest": "= $Values",
+        "$Launch": r"""= @('--no-config','--offline','--no-python-downloads'"""
+        r""",'--python',$Python,'--no-index','--find-links',"$Work\wheels",'--from',"""
+        rf""""$Work\wheels\zhenzhen_seedance_maintenance-{tag[1:]}-py3-none-any.whl")""",
+        "$Common": "= @('--project-dir',$ProjectDir,'--uvx',$Uvx"
+        ",'--target-uv',$Uv,'--restore-uv',$Uv)",
+        "$Flags": "= @('--state-dir',$StateDir,'--output-dir',$OutputDir"
+        ",'--bundle',$Bundle,'--bundle-sha256',$Digest)",
+        "$Url": f'= "https://raw.githubusercontent.com/{REPO}/$ExpectedCommit/{BOOT}"',
+    }
+    lines = [line.strip() for line in commands.splitlines()]
+    for prefix, value in bindings.items():
+        if [line for line in lines if line.startswith(prefix + " ")] != [prefix + " " + value]:
+            report("restore verified command parameters for " + prefix)
+    if (
+        "need(hashlib.sha256(raw).hexdigest() == sys.argv[2])" not in lines
+        or commands.count("AllowAutoRedirect=$false") != 1
+    ):
+        report("restore independent digest comparison and redirect policy")
+    if re.search(r"待确认|待发布", commands):
+        report("do not execute provisional values")
     used = set()
-    for mode in ("doctor", "upgrade", "rollback"):
+    for mode, required in args.items():
         found = [
             (i, line)
             for i, block in enumerate(blocks)
@@ -305,26 +827,83 @@ def validate(root: Path):
         if i <= max(used, default=qualification):
             report("verify the release before doctor, upgrade and explicit rollback")
         used.add(i)
-        if mode != "doctor" and "@Flags" not in line:
-            report("supply state and bundle")
-        if mode == "rollback":
-            if "--manifest " not in line:
-                report("provide recovery manifest")
-        elif f"--tag {tag} " not in line or "--expected-commit " not in line:
-            report(f"align {mode} target with {tag}")
+        if line.strip() != f"& $Uvx @Launch seedance-maintenance {mode} {required}":
+            report(f"restore verified parameters for {mode}")
     return errors
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manual", type=Path)
-    file = parser.parse_args().manual
-    if file.name != "MANUAL.md" or file.is_symlink():
-        parser.error("expected MANUAL.md")
+    parser.add_argument("--assets", type=Path)
+    parser.add_argument("--tag")
+    parser.add_argument("--commit")
+    parser.add_argument("--prepare", action="store_true")
+    parser.add_argument("--authorized", action="store_true")
+    parser.add_argument("--notice", type=Path)
+    parser.add_argument("--trusted-sha256")
+    parser.add_argument("--backfill", action="store_true")
+    args = parser.parse_args()
+    root = Path.cwd()
+    file = root / args.manual
+    copy = bool(
+        args.tag
+        or args.commit
+        or args.prepare
+        or args.authorized
+        or args.backfill
+        or args.notice
+        or args.trusted_sha256 is not None
+    )
+    label = "root"
+    if copy:
+        label = "local copy with notice" if args.notice else "local copy (release facts pending)"
+    version = (
+        args.tag if args.tag and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag) else "unknown"
+    )
     try:
-        errors = validate(file.resolve().parent)
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-        errors = ["MANUAL.md:1: check project metadata, files and PowerShell parser availability"]
+        if copy:
+            require(not args.assets, "assets require root mode")
+            errors = check_copy(
+                root,
+                file,
+                args.tag or "",
+                args.commit or "",
+                args.prepare,
+                args.authorized,
+                notice=args.notice,
+                trusted=args.trusted_sha256,
+                backfill=args.backfill,
+            )
+        else:
+            require(file == root / "MANUAL.md", "expected root manual")
+            if (root / ".git").exists():
+                check_index(root)
+            version = (
+                "v"
+                + tomllib.loads((root / "pyproject.toml").read_text("utf8"))["project"]["version"]
+            )
+            errors = validate(root)
+            if args.assets:
+                check_delivery(args.assets.resolve(strict=True), version[1:])
+    except ManualError as exc:
+        errors = [f"MANUAL.md:1: {exc}"]
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+        tarfile.TarError,
+        zipfile.BadZipFile,
+    ):
+        errors = ["MANUAL.md:1: verify paths, ownership, release source and metadata"]
+    print(
+        label,
+        version,
+        "unverified" if errors else "static checks passed",
+        "; execution and release acceptance not verified",
+    )
     for error in errors[:25]:
         print(error, file=sys.stderr)
     return int(bool(errors))

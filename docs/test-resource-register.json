@@ -1723,5 +1723,203 @@
     "status": "removed",
     "release_condition": "After test",
     "cleanup": "Removed isolated fixture and temp directory, verified absent."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/pack",
+    "purpose": "Windows x64 single transfer ZIP, isolated Git and application migration, rollback, Sandbox and test caches",
+    "version": "0.1.3 and synthetic 9.9.9",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-21",
+    "status": "removed",
+    "release_condition": "After local checks and evidence capture",
+    "cleanup": "Closed disposable guests, checked processes and internal symlinks, removed dedicated downloads, runtimes, test installations, backups and caches. Verified absent. Development worktree retained."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/check2",
+    "purpose": "Isolated uv environment, component builds, synthetic transfer, legacy Git, SQLite and recovery tests",
+    "version": "0.1.3 and synthetic 9.9.9",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After local test results recorded",
+    "cleanup": "Checked processes and link targets, removed dedicated environment, temporary clones, artifacts and cache, removed empty test-runs sibling. Verified absent. No guests left."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/restore3",
+    "purpose": "2.3/6.4/7.3 isolated uv, legacy Git clone, layout samples, private images, sealed state, recovery and builds",
+    "version": "0.1.3 and synthetic 9.9.8/9.9.9",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "Local recovery results recorded and processes exited",
+    "cleanup": "Verified process exit and link scope. Removed internal pytest links and private test tree. Rescan found no remaining task files."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/manual4",
+    "purpose": "4.4 and 8.1-8.3 private uv environment, pinned runtime and wheels, offline kit, Sandbox 7901c9d9-f3d3-42a5-b0c4-00e70d076e92, guest results, documentation and regression fixtures",
+    "version": "0.1.3 local synthetic proof, not released",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "Record local evidence and stop dedicated guest before removing shares",
+    "cleanup": "Stopped guest, checked process and link scope, removed internal pytest symlinks and private tree, confirmed path absent and Sandbox inventory empty."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/tier9",
+    "purpose": "9.1–9.7 and 10.1 isolated uv environment, pinned inputs, shallow Git fixture, builds, transfer kit, Windows Sandbox sessions and pytest state",
+    "version": "0.1.3 Git to synthetic 9.9.9; not released",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "Record offline results and stop each dedicated guest before removing shares",
+    "cleanup": "Confirmed no remaining Sandbox or active test executable, removed verified internal links, temporary clone, runtime, builds, test data and cache. Rescan of private worktree cache empty."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/tier9",
+    "purpose": "9.3–9.5 follow-up after empty rescan. Dedicated builds, pinned runtime, Git source fixture, test shares, regression cache and disposable guests for 11 offline matrix cases.",
+    "version": "0.1.3 Git to synthetic 9.9.9; not released",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "Record offline results and stop each dedicated guest before removing shares",
+    "cleanup": "Stopped guests including setup trials, verified empty Sandbox list and no active private executable. Removed scoped internal links, private runtime, clones, test shares, transfer package and caches. Worktree cache empty."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/tier9",
+    "purpose": "9.1 local license inventory and release rejection checks. Offline uv export metadata and pytest91 only.",
+    "version": "CPython 3.12.14, current application locks, no release",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After local checks and recording conclusions",
+    "cleanup": "Checked dedicated directory and internal pytest links, removed pytest91 and private uv metadata. Worktree cache empty. Existing interpreter and shared wheel cache read only."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/embed91",
+    "purpose": "9.1 official Windows embedded Python single-file feasibility probes, temporary wheels, four Windows Sandbox sessions",
+    "version": "3.12.10 / 3.13.17 / 3.14.11 with local 0.1.3 components",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After recording version, license and offline startup limits and stopping each guest",
+    "cleanup": "Stopped four guests. Verified Sandbox list empty and private directory scope, removed builds, packages, runtime ZIPs, wheels, logs and private cache. Worktree cache empty."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/v2run",
+    "purpose": "Private development environment, official Python archive, role wheels, synthetic v2 batch, personal kit and Sandbox",
+    "version": "3.14.11 / local 0.1.3",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After v2 tests and recording results",
+    "cleanup": "All five Sandbox guests stopped. Verified no active private process and only internal test links. Removed links, v2run, private uv environment/cache, downloads, temporary kits and results. Worktree cache empty."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/v2run",
+    "purpose": "Groups 1-4 v2 compatibility, member trust and offline recheck, synthetic public fixtures, isolated wheels and guest",
+    "version": "3.14.11 / local 0.1.3",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After v2 tests and recording results",
+    "cleanup": "Both Sandbox guests stopped. Verified no active private process and checked test links. Removed v2run, private uv environment/cache, downloads, temporary kits and results. Worktree cache empty."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/v2run",
+    "purpose": "3.5 and groups 5–7 isolated v2 upgrade/rollback, private tools, guest fixtures",
+    "version": "v0.1.3 + synthetic packages / Python 3.14.11",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After v2 tests and recording results",
+    "cleanup": "Stopped five disposable Sandbox guests. Checked private processes, resolved scope and internal links. Removed test links, local Git clone, private environments, input downloads, kits, guest shares and results. Cache empty."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/v2run",
+    "purpose": "Groups 8–9 v2 manual and local candidate guest checks",
+    "version": "Git v0.1.3 / synthetic v2",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After v2 tests and recording results",
+    "cleanup": "Stopped 12 disposable Sandbox guests. Checked private processes and internal links. Removed v2run, private tools and dependencies, Git fixture, frozen inputs, downloads, kits and results. Cache empty."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/v2run",
+    "purpose": "10.1–10.2 local cross-channel integrated replay",
+    "version": "0.1.3 / synthetic 9.9.9",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After v2 tests and recording results",
+    "cleanup": "Verified private scope and stopped processes, removed internal links then private test tree. Rechecked all 16 task records and empty worktree cache. No Sandbox remaining."
+  },
+  {
+    "path": ".cache/i10",
+    "purpose": "10.1 short Windows path for source-install DLL load comparison",
+    "version": "0.1.3 / synthetic 9.9.9",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After v2 tests and recording results",
+    "cleanup": "Verified private scope and stopped processes, removed internal links then private test tree. Rechecked all 16 task records and empty worktree cache. No Sandbox remaining."
+  },
+  {
+    "path": ".cache/x10",
+    "purpose": "10.1 combined short-path run on installed uv 0.14.0",
+    "version": "0.1.3 / 9.9.9",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After v2 tests and recording results",
+    "cleanup": "Verified private scope and stopped processes, removed internal links then private test tree. Rechecked all 16 task records and empty worktree cache. No Sandbox remaining."
+  },
+  {
+    "path": ".cache/y10",
+    "purpose": "10.1 same selection on private project-pinned uv 0.12.9",
+    "version": "0.1.3 / 9.9.9",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After v2 tests and recording results",
+    "cleanup": "Verified private scope and stopped processes, removed internal links then private test tree. Rechecked all 16 task records and empty worktree cache. No Sandbox remaining."
+  },
+  {
+    "path": ".cache/v2run",
+    "purpose": "3.7 isolated PowerShell preparation and offline recheck fixtures, pytest and Ruff cache",
+    "version": "0.1.3 / 9.9.9",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After local regression and recording results",
+    "cleanup": "Checked private scope and 65 internal pytest symlinks. Removed links then test tree. Worktree cache rescanned empty."
+  },
+  {
+    "path": ".cache/v2run",
+    "purpose": "3.7 archive review, 67 component tests and rendered manual command in fresh sessions",
+    "version": "0.1.3 / 9.9.9",
+    "task": "introduce-complete-application-distribution",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After review evidence recorded",
+    "cleanup": "Verified private scope and 27 internal pytest links. Removed links and private fixtures. Cache rescanned empty."
   }
 ]
