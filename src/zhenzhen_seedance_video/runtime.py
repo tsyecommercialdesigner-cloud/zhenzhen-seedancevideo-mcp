@@ -76,11 +76,22 @@ def identity(record):
 def launch_hidden(runtime_directory):
     """Called with startup lock held. No shell, inherited handles or key argv."""
     executable = str(Path(sys.executable).resolve())
-    command = subprocess.list2cmdline([executable, "-m", "zhenzhen_seedance_video", "backend"])
+    private = ["-I", "-B"] if (Path(sys.prefix) / "application.id").exists() else []
+    command = subprocess.list2cmdline(
+        [executable, *private, "-m", "zhenzhen_seedance_video", "backend"]
+    )
     flags = win32con.CREATE_SUSPENDED | win32con.CREATE_NO_WINDOW
     # The Windows API accepts a null job to query membership in any job.
     in_job = cast(Callable[[int, int | None], bool], win32job.IsProcessInJob)
-    if in_job(win32api.GetCurrentProcess(), None):
+    # The local-only probe replica lives and dies with the SDK's job.
+    replica = runtime_directory.parent.parent / "installation"
+    probe = (
+        private
+        and Path(sys.prefix) == replica / "app"
+        and (replica / ".probe-local").is_file()
+        and load_configuration().execution_mode == "local"
+    )
+    if not probe and in_job(win32api.GetCurrentProcess(), None):
         flags |= win32process.CREATE_BREAKAWAY_FROM_JOB
     startup = win32process.STARTUPINFO()
     startup.dwFlags |= win32con.STARTF_USESHOWWINDOW
@@ -244,6 +255,8 @@ async def connect_or_start(*, startup_timeout=30):
                 raise
             await asyncio.sleep(0.05)
     try:
+        if (runtime_directory / "package.pending").exists():
+            raise RuntimeErrorCode("MAINTENANCE_INCOMPLETE")
         record = read_record(runtime_directory / "discovery.json")
         if record is not None:
             try:
@@ -302,6 +315,8 @@ async def run_backend(
     lifecycle = None
     background = None
     try:
+        if (directory / "package.pending").exists():
+            raise RuntimeErrorCode("MAINTENANCE_INCOMPLETE")
         network = network_factory(configuration)
         database = await asyncio.to_thread(Database, configuration.state_dir)
 

@@ -84,6 +84,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ inputs.target_sha }}
+          fetch-depth: 0
           path: source
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
@@ -140,7 +141,7 @@ jobs:
       report_id: ${{ steps.cases.outputs.artifact-id }}
     needs: [qualify, regression]
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 120
     permissions:
       pull-requests: read
       actions: read
@@ -169,6 +170,13 @@ jobs:
           MAIN_SHA: ${{ inputs.target_sha }}
         run: uv run --locked python scripts/ci_candidate.py "$env:RUNNER_TEMP/frozen"
 
+      # Online member assembly and offline guests share a job. Only the report leaves it.
+      - name: Exercise frozen application
+        timeout-minutes: 90
+        env:
+          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
+          MAIN_SHA: ${{ inputs.target_sha }}
+        run: uv run --locked python scripts/ci_application.py "$env:RUNNER_TEMP/frozen"
       - name: Preserve blocked functional diagnosis
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -185,6 +193,7 @@ jobs:
           path: |
             ${{ runner.temp }}/roundtrips.json
             ${{ runner.temp }}/installations.json
+            ${{ runner.temp }}/applications.json
           if-no-files-found: error
 
   release-quality:

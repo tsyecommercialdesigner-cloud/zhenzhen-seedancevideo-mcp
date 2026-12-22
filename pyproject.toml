@@ -67,7 +67,7 @@ dev = [
 
 [tool.pyright]
 include = ["src", "scripts", "tests", "maintenance/src"]
-extraPaths = ["scripts", "src"]
+extraPaths = ["scripts", "src", "maintenance/src"]
 pythonVersion = "3.12"
 pythonPlatform = "Windows"
 venvPath = "."

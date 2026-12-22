@@ -25,6 +25,22 @@ def parser():
     p = Parser(prog="seedance-maintenance", allow_abbrev=False)
     p.add_argument("--version", action="version", version=MATRIX["target"])
     commands = p.add_subparsers(dest="mode", required=True)
+    local = commands.add_parser("install", allow_abbrev=False)
+    local.add_argument("--project-dir", type=Path, required=True)
+    local.add_argument("--materials", type=Path, required=True)
+    for name in ("tag", "expected-commit", "trusted-sha256"):
+        local.add_argument("--" + name, required=True)
+    for mode in ("package-doctor", "package-upgrade", "package-resume", "package-rollback"):
+        cmd_parser = commands.add_parser(mode, allow_abbrev=False)
+        cmd_parser.add_argument("--project-dir", type=Path, required=True)
+        if mode in ("package-resume", "package-rollback"):
+            cmd_parser.add_argument("--manifest", type=Path, required=True)
+        else:
+            cmd_parser.add_argument("--materials", type=Path, required=True)
+            for name in ("tag", "expected-commit", "trusted-sha256"):
+                cmd_parser.add_argument("--" + name, required=True)
+        if mode != "package-doctor":
+            cmd_parser.add_argument("--hosts-stopped", action="store_true", required=True)
     for cmd in ("doctor", "upgrade", "rollback"):
         c = commands.add_parser(cmd, allow_abbrev=False)
         c.add_argument("--project-dir", type=Path, required=True)
@@ -114,10 +130,58 @@ def main():
         require(
             sys.platform == "win32"
             and platform.machine().upper() == "AMD64"
-            and sys.version_info[:3] == (3, 12, 14),
+            and (
+                sys.version_info[:3] == (3, 12, 14)
+                or (
+                    (args.mode == "install" or args.mode.startswith("package-"))
+                    and sys.version_info[:3] == (3, 14, 11)
+                )
+            ),
             "unsupported interpreter",
         )
         root = args.project_dir
+        if args.mode.startswith("package-"):
+            from . import package_install, package_transfer
+            from .bootstrap import EvidenceError
+
+            try:
+                if args.mode in ("package-resume", "package-rollback"):
+                    record = package_transfer.execute(
+                        root, manifest=args.manifest, rollback=args.mode == "package-rollback"
+                    )
+                else:
+                    require(
+                        args.tag == "v" + MATRIX["target"] and sha(args.expected_commit), "target"
+                    )
+                    require(not package_install.state.overlap(root, args.materials), "materials")
+                    verified = package_install.official(
+                        args.materials, args.tag, args.expected_commit, args.trusted_sha256
+                    )
+                    if args.mode == "package-doctor":
+                        record = package_transfer.doctor(root, verified[2])
+                        print(json.dumps(record))
+                        return 1 if record["blockers"] else 0
+                    record = package_transfer.execute(root, verified=verified)
+                print(json.dumps(record))
+                return 0
+            except EvidenceError as error:
+                print(str(error), "action=verify-original-materials-or-manifest", file=sys.stderr)
+                return 1
+        if args.mode == "install":
+            from . import package_install
+
+            require(args.tag == "v" + MATRIX["target"] and sha(args.expected_commit), "target")
+            require(not package_install.state.overlap(root, args.materials), "materials")
+            try:
+                verified = package_install.official(
+                    args.materials, args.tag, args.expected_commit, args.trusted_sha256
+                )
+            except Exception:
+                print("MATERIALS_INVALID action=reacquire-verified-kit", file=sys.stderr)
+                return 1
+            record = package_install.install(*verified[:3], root, *verified[3:])
+            print(json.dumps({"result": "INSTALL_OK", **record}))
+            return 0
         require(root.is_absolute() and (root / ".git").is_dir(), "installation")
         if args.mode != "rollback":
             require(args.tag == "v" + MATRIX["target"] and sha(args.expected_commit), "target")
@@ -175,3 +239,7 @@ def main():
             file=sys.stderr,
         )
         return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

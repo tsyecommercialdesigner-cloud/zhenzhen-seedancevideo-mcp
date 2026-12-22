@@ -41,18 +41,33 @@ def main():
     manual = ROOT / "MANUAL.md"
     for path in targets(event.get("tool_name"), args):
         target = cwd / path
-        if target == manual or target.resolve() == manual.resolve():
-            print(
-                json.dumps(
-                    {
-                        "hookSpecificOutput": {
-                            "hookEventName": phase,
-                            "additionalContext": MESSAGES[phase],
-                        }
-                    }
-                )
+        if not target.is_relative_to(ROOT):
+            continue
+        name = target.relative_to(ROOT).as_posix()
+        if target == manual:
+            label = "根手册"
+        elif re.fullmatch(r"\.local/manuals/v[0-9]+\.[0-9]+\.[0-9]+/MANUAL\.md", name):
+            label = (
+                "授权副本 "
+                + target.parent.name
+                + "，须传实际路径、--authorized、--tag 和可信 --commit"
             )
-            return
+        else:
+            continue
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": phase,
+                        "additionalContext": label
+                        + "。"
+                        + MESSAGES[phase]
+                        + " 提醒不授予权限，须复核最终文件。",
+                    }
+                }
+            )
+        )
+        return
 
 
 if __name__ == "__main__":

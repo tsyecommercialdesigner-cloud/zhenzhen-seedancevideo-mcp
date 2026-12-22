@@ -21,7 +21,7 @@ def describe(data):
     return {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
-def bundle(wheels, dest, version):
+def bundle(wheels, dest, version, *, application=None):
     lock = tomllib.loads((PACKAGE / "uv.lock").read_text())
     packages = {p["name"]: p for p in lock["package"]}
     # Use Windows marker evaluation for the active lock rather than including foreign wheels.
@@ -112,17 +112,45 @@ def bundle(wheels, dest, version):
         files["wheels/" + file.name] = data
     require(not required, "missing dependency")
     files["LICENSES.txt"] = "\n\n".join(licenses).encode()
+    if application is not None:
+        from build_application import payloads
+
+        (tool,) = wheels.glob("zhenzhen_seedance_maintenance-*.whl")
+        if application.get("runtime") is not None:
+            from embedded_build import exclude_runtime
+
+            for wheel in wheels.glob("*.whl"):
+                with zipfile.ZipFile(wheel) as archive:
+                    exclude_runtime(archive)
+        files.update(payloads(tool=tool, version=version, **application))
     files["manifest.json"] = json.dumps(
         {k: describe(v) for k, v in files.items()}, sort_keys=True
     ).encode()
+    if application is not None:
+        require(
+            len(files) < 200 and sum(map(len, files.values())) <= 150_000_000,
+            "application layout budget",
+        )
     with zipfile.ZipFile(dest, "x", zipfile.ZIP_DEFLATED) as z:
         for path, content in files.items():
             z.writestr(path, content)
+    if application is not None:
+        require(dest.stat().st_size <= 100_000_000, "application download budget")
     with zipfile.ZipFile(dest) as z:
+        require(
+            dest.stat().st_size <= 100_000_000
+            and len(z.filelist) < 200
+            and sum(i.file_size for i in z.filelist) <= 150_000_000,
+            "ZIP budget",
+        )
         require(all(z.read(k) == v for k, v in files.items()), "corrupt ZIP")
+        if application is not None:
+            from build_application import verify_build
+
+            verify_build(z, application["service"], version, application["commit"], Path.cwd())
 
 
-def build(folder, version):
+def build(folder, version, *, service=None, commit=None):
     with tempfile.TemporaryDirectory() as tmp:
         temp = Path(tmp)
         wheels = temp / "wheels"
@@ -162,5 +190,10 @@ def build(folder, version):
         subprocess.run(["uv", "build", "--wheel", "maintenance", "--out-dir", wheels], check=True)
         dest = folder / f"seedance-maintenance-{version}-win_amd64.zip"
         (wheels / ".gitignore").unlink(missing_ok=True)
-        bundle(wheels, dest, version)
+        application = None
+        if service is not None:
+            from build_application import release_inputs
+
+            application = release_inputs(temp / "inputs", service, commit)
+        bundle(wheels, dest, version, application=application)
         return dest

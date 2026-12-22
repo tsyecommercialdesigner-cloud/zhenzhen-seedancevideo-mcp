@@ -449,6 +449,20 @@ def main(stage, env):
             read("roundtrips.json"),
             candidate_job=candidate_job,
         )
+        import ci_package_gate as gate
+
+        require(
+            acceptance.complete(data, "candidate", "Exercise frozen application") == candidate_job,
+            "Different application job",
+        )
+        proof = quality_gate.parse((folder / PROOF).read_bytes())
+        application = gate.validate(
+            proof,
+            gate.metadata(folder, proof),
+            gate.snapshot(folder, proof),
+            read("applications.json"),
+        )
+        receipt = fingerprint([receipt, application])
         output(
             acceptance=fingerprint([fingerprint(data), env["PROOF_SHA"], receipt]), receipt=receipt
         )

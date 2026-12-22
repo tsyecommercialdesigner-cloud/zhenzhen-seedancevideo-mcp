@@ -171,6 +171,9 @@ def platform(tmp_path, monkeypatch, env):
         (folder / name).write_bytes(name.encode())
     names.append(f"seedance-maintenance-{VERSION}-win_amd64.zip")
     with zipfile.ZipFile(folder / names[-1], "w") as archive:
+        from test_ci_package_gate import metadata
+
+        archive.writestr("application.json", json.dumps(metadata(VERSION, SHA)))
         archive.writestr(
             "matrix.json",
             json.dumps(
@@ -205,6 +208,7 @@ def platform(tmp_path, monkeypatch, env):
             for name in (
                 "Verify acceptance",
                 "Exercise frozen maintenance candidate",
+                "Exercise frozen application",
                 "Upload roundtrips",
                 "Verify and publish",
                 "Verify and draft",
@@ -576,6 +580,20 @@ def test_same_batch_public_audit(platform, env, monkeypatch, tmp_path, qualified
     proof = json.loads((folder / release.PROOF).read_bytes())
     reports = tmp_path / "reports"
     reports.mkdir()
+    import ci_package_gate as gate
+    from test_ci_package_gate import metadata, sample
+
+    # Platform fixture uses filename bytes instead of built wheels and tarballs.
+    # Retain real batch checks. Binary layout is covered by the embedded package tests.
+    def platform_metadata(folder, proof):
+        gate.snapshot(folder, proof)
+        return metadata(proof["version"], proof["sha"])
+
+    monkeypatch.setattr(gate, "metadata", platform_metadata)
+
+    (reports / "applications.json").write_text(
+        json.dumps(sample(proof, gate.snapshot(folder, proof)))
+    )
     rows = [
         dict(
             case="candidate",
