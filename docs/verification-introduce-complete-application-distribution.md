@@ -401,3 +401,7 @@ Windows 10.0.26100 来宾，依次为原版、package-doctor、package-upgrade�
 ### 合入前链接复查
 
 移动归档时九件文件摘要一致。随后对全部变更文档执行本地链接检查，发现归档目录增加一层后 design.md 和 tasks.md 中指向本记录的相对路径失效。已为这两处链接补一级父目录，未修改设计决策、任务内容、完成状态或五份规范。
+
+### 第三层 Windows PowerShell 测试进程超时
+
+#80 的第二层 1,245 项通过。#81 在候选 dc22ef7a 上的 [第三层运行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50980935258) 两次分别为 449 通过、2 超时和 447 通过、4 超时。均为 test_package_system_bootstrap 的独立 powershell.exe 进程超过 25 秒，涉及 ok、duplicate，第二次还包括 case、overflow。未证实耗时发生在哪个内部阶段。原样本机 13 项通过（12.91 秒）。只将该合成契约测试的进程等待上限改为 90 秒，仍需逐项核对成功和拒绝行为，无跳过或自动重试，不改变实际入口、业务超时或生产策略。修改后本地 13 项通过（12.25 秒），全仓 Ruff 两项通过。须以新候选独立验收，不能沿用旧运行。
