@@ -418,7 +418,7 @@ def source_tags(data, tag):
     return sources
 
 
-def check_package_examples(text, blocks, report):
+def check_package_examples(text, blocks, report, tag):
     cli = "& $ToolExe -I -B -m seedance_maintenance.cli "
     resume = " --project-dir $RootDir --manifest $Manifest --hosts-stopped"
     expected = [
@@ -503,7 +503,7 @@ def check_package_examples(text, blocks, report):
         report("restore package verification, installation and recovery sequence")
     # No production package pair is approved in the Git-only v0.1.3 release.
     rows = [
-        "| Git v0.1.0、v0.1.1、v0.1.2 | 原目录升至 Git v0.1.3，见下方 Git 表 | 原 Git 标签 |",
+        f"| Git v0.1.0、v0.1.1、v0.1.2 | 原目录升至 Git {tag}，见下方 Git 表 | 原 Git 标签 |",
         "| Git v0.1.3 | 迁入完整包仅候选演练，正式待确认 | Git v0.1.3 原提交 |",
         "| 已安装完整包 | 包间升级仅合成演练，正式待确认 | 原包版本与原提交 |",
         "| 其他或不明来源 | 不支持，停止 | 保留原实例 |",
@@ -618,7 +618,7 @@ def validate(root: Path, manual=None, loader=None, expected=None):
     for number in powershell_errors(blocks):
         report("repair PowerShell syntax", number)
     if package_enabled:
-        check_package_examples(text, blocks, report)
+        check_package_examples(text, blocks, report, tag)
     commands = "\n".join(block["text"] for block in blocks)
     tags = re.findall(r"(?m)^\s*git clone .*?--branch\s+['\"]?([\w.-]+)", commands)
     if tags != [tag] or f"/releases/tag/{tag}" not in text and "待发布" not in text:

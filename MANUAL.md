@@ -2,9 +2,9 @@
 
 ## 1. 下载
 
-**正式版 v0.1.3 请走 Git，完整包仅供隔离演练。** 首次安装先准备参数，再到[安装](#2-安装)。已有目录先看[升级](#4-升级)的版本表。切换中断直接看[维护](#5-维护)，不要重新提交任务或升级。
+**v0.1.4 待发布。正式发行前请勿执行本版命令，现用 v0.1.3 请参照该版手册。** 首次安装先准备参数，再到[安装](#2-安装)。已有目录先看[升级](#4-升级)的版本表。切换中断直接看[维护](#5-维护)，不要重新提交任务或升级。
 
-包版本为 `0.1.3`，对应标签 `v0.1.3`。完整产物集合和部分模型仍待核实。协议探针历史偶发失败的根因尚未定位，Job 生命周期限制仍存在。
+包版本为 `0.1.4`，对应标签 `v0.1.4`。完整产物集合和部分模型仍待核实。协议探针历史偶发失败的根因尚未定位，Job 生命周期限制仍存在。
 
 Git 渠道仅支持 Windows，需要 Git、PowerShell 7、uv、可获得的 Python 3.12.14 和 GitHub/包源访问权限。锁定 MCP SDK 2.3.0；传输为本地 stdio，协议版本由客户端与 SDK 协商，具体版本以检查输出为准。uv 安装时按锁文件取得依赖；代理／包源问题应在安装阶段处理。MCP 的网络代理配置不会自动配置 uv。Codex Desktop、Claude Desktop和DeepSeek Harness Desktop已有工具发现/共享查询证据，Codex与DSH已有跨Host主视频交付证据；具体版本和范围见[验证记录](docs/verification-add-local-video-generation-service.md)，不代表任意Host兼容保证。
 
@@ -12,7 +12,7 @@ Git 渠道仅支持 Windows，需要 Git、PowerShell 7、uv、可获得的 Pyth
 
 ### 完整包材料（仅限隔离演练）
 
-**v0.1.3 正式版只提供 Git 渠道。** 下列完整包步骤用于候选验证，正式支持待确认。普通成员请跳到 [Git 参数准备](#共用参数准备)。完整包各节在同一窗口依次执行，跳过各节的 Git 命令。
+**v0.1.4 的 Git 与完整包路径分别验收。** 完整包仅供隔离演练，正式支持待确认。普通成员请跳到 [Git 参数准备](#共用参数准备)。完整包各节在同一窗口依次执行，跳过各节的 Git 命令。
 
 **联网准备，每个目标版只做一次。** 在 Windows x64 使用系统内置 64 位 Windows PowerShell 5.1。首次安装无需 Git、Python、uv、gh、GitHub 账号或 Token。使用本地可写磁盘的绝对路径，避开链接、同步盘和共享状态目录。自用包至少预留 125 MB，安装和自检建议另留 1 GB，维护还需容纳原环境、数据和备份。
 
@@ -50,14 +50,14 @@ $Materials = Read-Host '含 notice.json 的准备目录'
 
 ### 共用参数准备
 
-请向[正式发行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.3)的发布者索取 v0.1.3 核验块 JSON 原件，另通过可确认发布者身份的独立渠道取得该文件 SHA-256。不要自行计算后当作可信值。将原件与独立记录分开保留在安装目录外，直到恢复期结束。无需登录 GitHub、安装 gh、抄写附件参数或访问维护者电脑。旧标签内的待确认值不可执行，请用这份已核实版本的说明。
+请向[正式发行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.4)的发布者索取 v0.1.4 核验块 JSON 原件，另通过可确认发布者身份的独立渠道取得该文件 SHA-256。不要自行计算后当作可信值。将原件与独立记录分开保留在安装目录外，直到恢复期结束。无需登录 GitHub、安装 gh、抄写附件参数或访问维护者电脑。公开后核实本版发行信息再执行，旧版参数不能混用。
 
 用 PowerShell 7 和 uv，在专用窗口执行下段。需要本机 Python 3.12.14，首次缺少时可先运行 `uv python install 3.12.14 --no-bin --no-registry`，或按升级的备用环境准备好私有 Python 后用其完整路径替换查找命令。成功显示目标标签和完整提交。任何报错请关闭该窗口，保留原件和原安装，向发布者核实后重新开始，禁止从分支或下载件补值。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $ExpectedCommit = $BootstrapHash = $ProofSize = $ProofHash = $BundleSize = $Digest = $Bundle = $null
-$BootstrapSize = 14804
+$BootstrapSize = 17942
 $Python = uv --no-config python find --system --offline --no-python-downloads 3.12.14
 if ($LASTEXITCODE -or !$Python) { throw '需要本地 Python 3.12.14' }
 $Notice = Read-Host '公开核验块 JSON 绝对路径'
@@ -80,7 +80,7 @@ p = json.loads(raw.decode("utf8"), object_pairs_hook=unique)
 need(set(p) == set("publisher repository tag sha run_id attempt workflow_sha release_id jobs approvals bootstrap bootstrap_sha256 assets status scope".split()))
 repo = "tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp"
 need(p["publisher"] == repo.split("/")[0] and p["repository"] == repo)
-need(p["tag"] == "v0.1.3" and p["status"] == "published")
+need(p["tag"] == "v0.1.4" and p["status"] == "published")
 need(all(positive(p[k]) for k in ("run_id","attempt","release_id")))
 need(hexd(p["sha"],40) and hexd(p["workflow_sha"],40) and hexd(p["bootstrap_sha256"]))
 need(p["bootstrap"] == f"https://raw.githubusercontent.com/{repo}/{p['sha']}/maintenance/src/seedance_maintenance/bootstrap.py")
@@ -88,8 +88,8 @@ need(p["approvals"] == ["release-draft","release-publish"])
 need(p["jobs"] == dict.fromkeys("qualify regression candidate release-quality draft publish".split(),"success"))
 need(p["scope"] == dict(regression="full", installs=["sdist","wheel"], sources=["v0.1.0","v0.1.1","v0.1.2"], uv=["0.12.9","0.12.8"], rollback="offline", github_api="zero"))
 assets = p["assets"]
-bundle = "seedance-maintenance-0.1.3-win_amd64.zip"
-need(set(assets) == {bundle, "qualification.json", "SHA256SUMS.txt", "zhenzhen_seedancevideo_mcp-0.1.3.tar.gz", "zhenzhen_seedancevideo_mcp-0.1.3-py3-none-any.whl"})
+bundle = "seedance-maintenance-0.1.4-win_amd64.zip"
+need(set(assets) == {bundle, "qualification.json", "SHA256SUMS.txt", "zhenzhen_seedancevideo_mcp-0.1.4.tar.gz", "zhenzhen_seedancevideo_mcp-0.1.4-py3-none-any.whl"})
 for pin in assets.values():
     need(set(pin) == {"size","sha256"} and positive(pin["size"]) and hexd(pin["sha256"]))
 print(p["sha"], p["bootstrap_sha256"], sep=chr(10))
@@ -99,7 +99,7 @@ for name in ("qualification.json",bundle):
 $Values = @($Check | & $Python -I -B - $Notice $TrustedHash)
 if ($LASTEXITCODE -or $Values.Count -ne 6) { throw '核验块不符，停止' }
 $ExpectedCommit,$BootstrapHash,$ProofSize,$ProofHash,$BundleSize,$Digest = $Values
-"v0.1.3 $ExpectedCommit"
+"v0.1.4 $ExpectedCommit"
 ```
 
 ## 2. 安装
@@ -170,7 +170,7 @@ $ProjectDir = 'D:\MCP\zhenzhen-seedancevideo-mcp'
 if (!$ExpectedCommit -or $ExpectedCommit -notmatch '^[0-9a-fA-F]{40}$') { throw '需要完整的 40 位提交 SHA。' }
 if (Test-Path -LiteralPath $ProjectDir) { throw '目标已存在，请按升级步骤处理。' }
 New-Item -ItemType Directory -Path (Split-Path -Parent $ProjectDir) -Force | Out-Null
-git clone --branch v0.1.3 --single-branch https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp.git $ProjectDir
+git clone --branch v0.1.4 --single-branch https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp.git $ProjectDir
 if ($LASTEXITCODE -ne 0) { throw 'clone 失败，请检查仓库权限和网络。' }
 $ActualCommit = (git -C $ProjectDir rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $ActualCommit -ne $ExpectedCommit) { throw '标签提交不匹配。' }
@@ -183,7 +183,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $ProjectDir '.env'))) {
 }
 ```
 
-版本预期输出 `0.1.3`；标签 checkout 为 detached HEAD 是正常的。安装后用本地编辑器填写安装目录 `.env`。文件是明文，应限制 NTFS ACL，仅授权实际运行账户和必要管理账户读取。安装不依赖维护者 `.venv`、测试文件或用户 HOME 中的 `.env`。
+版本预期输出 `0.1.4`；标签 checkout 为 detached HEAD 是正常的。安装后用本地编辑器填写安装目录 `.env`。文件是明文，应限制 NTFS ACL，仅授权实际运行账户和必要管理账户读取。安装不依赖维护者 `.venv`、测试文件或用户 HOME 中的 `.env`。
 
 ## 3. 配置
 
@@ -378,7 +378,7 @@ API Key 用于供应商；本地前后端 RPC 使用受当前用户目录权限�
 
 | 现有安装 | 目标及资格 | 恢复形态 |
 |---|---|---|
-| Git v0.1.0、v0.1.1、v0.1.2 | 原目录升至 Git v0.1.3，见下方 Git 表 | 原 Git 标签 |
+| Git v0.1.0、v0.1.1、v0.1.2 | 原目录升至 Git v0.1.4，见下方 Git 表 | 原 Git 标签 |
 | Git v0.1.3 | 迁入完整包仅候选演练，正式待确认 | Git v0.1.3 原提交 |
 | 已安装完整包 | 包间升级仅合成演练，正式待确认 | 原包版本与原提交 |
 | 其他或不明来源 | 不支持，停止 | 保留原实例 |
@@ -418,10 +418,10 @@ git -C $ProjectDir describe --tags --exact-match HEAD
 
 | 原安装 | 选择 | 本次回滚目标 |
 | --- | --- | --- |
-| v0.1.0 | 直接升级至 v0.1.3，跳过 v0.1.1 | v0.1.0 |
-| v0.1.1 | 直接升级至 v0.1.3 | v0.1.1 |
-| v0.1.2 | 直接升级至 v0.1.3 | v0.1.2 |
-| 已是 v0.1.3 | 到此结束 | 不适用 |
+| v0.1.0 | 直接升级至 v0.1.4，跳过 v0.1.1 | v0.1.0 |
+| v0.1.1 | 直接升级至 v0.1.4 | v0.1.1 |
+| v0.1.2 | 直接升级至 v0.1.4 | v0.1.2 |
+| 已是 v0.1.4 | 到此结束 | 不适用 |
 | 开发版、非 Git 或身份不明 | 停止，见历史说明或人工核对 | 不覆盖安装 |
 
 标签检出的 detached HEAD 正常。标签缺失时先按文末验收记录核对原完整提交。目标入口需要公开 GitHub 和包源网络，无需 GitHub CLI、账号、登录或 Token。保留同一窗口，任一步报错立即停止。
@@ -435,7 +435,7 @@ git -C $ProjectDir describe --tags --exact-match HEAD
 ```powershell
 $StateDir = "$env:LOCALAPPDATA\ZhenzhenSeedanceVideo\state"
 $OutputDir = "$env:LOCALAPPDATA\ZhenzhenSeedanceVideo\outputs"
-$Base = "$env:LOCALAPPDATA\SeedanceTools\0.1.3"
+$Base = "$env:LOCALAPPDATA\SeedanceTools\0.1.4"
 $Uv = (Get-Command uv.exe -CommandType Application).Source
 $Uvx = (Get-Command uvx.exe -CommandType Application).Source
 $Python = & $Uv --no-config python find --system --offline --no-python-downloads 3.12.14
@@ -449,7 +449,7 @@ if ($LASTEXITCODE -or !$Python) { throw '请使用备用环境' }
 ```powershell
 if (!$ExpectedCommit -or !$Digest) { throw '请先核验本地材料' }
 $Entry = Join-Path $Base 'bootstrap.py'
-$Bundle = "$Base\v0.1.3\$Digest\seedance-maintenance-0.1.3-win_amd64.zip"
+$Bundle = "$Base\v0.1.4\$Digest\seedance-maintenance-0.1.4-win_amd64.zip"
 ```
 
 **在线核验**　保留整个独立工具目录。拒绝非预期重定向、长度或摘要不符。引导核对同批资格、清单及维护包，退出码须为零。
@@ -469,7 +469,7 @@ try {
     [IO.File]::WriteAllBytes($Entry,$Bytes)
 } finally { $Client.Dispose() }
 if ((Get-FileHash $Entry).Hash -ne $BootstrapHash) { throw '引导文件已变化' }
-& $Python -I -B $Entry v0.1.3 $ExpectedCommit $ProofSize $ProofHash $BundleSize $Digest $Base --notice $Notice --trusted-sha256 $TrustedHash
+& $Python -I -B $Entry v0.1.4 $ExpectedCommit $ProofSize $ProofHash $BundleSize $Digest $Base --notice $Notice --trusted-sha256 $TrustedHash
 if ($LASTEXITCODE) { throw '发布核验失败，停止' }
 ```
 
@@ -482,7 +482,7 @@ if ((Get-Item $Bundle).Length -ne $BundleSize -or (Get-FileHash $Bundle).Hash -n
 $Work = Join-Path $Base ([guid]::NewGuid().ToString('N'))
 Expand-Archive -LiteralPath $Bundle -DestinationPath $Work
 $env:UV_CACHE_DIR = "$Work\cache"
-$Launch = @('--no-config','--offline','--no-python-downloads','--python',$Python,'--no-index','--find-links',"$Work\wheels",'--from',"$Work\wheels\zhenzhen_seedance_maintenance-0.1.3-py3-none-any.whl")
+$Launch = @('--no-config','--offline','--no-python-downloads','--python',$Python,'--no-index','--find-links',"$Work\wheels",'--from',"$Work\wheels\zhenzhen_seedance_maintenance-0.1.4-py3-none-any.whl")
 $Common = @('--project-dir',$ProjectDir,'--uvx',$Uvx,'--target-uv',$Uv,'--restore-uv',$Uv)
 $Flags = @('--state-dir',$StateDir,'--output-dir',$OutputDir,'--bundle',$Bundle,'--bundle-sha256',$Digest)
 ```
@@ -490,7 +490,7 @@ $Flags = @('--state-dir',$StateDir,'--output-dir',$OutputDir,'--bundle',$Bundle,
 **只读诊断**　核对原版、完整提交和恢复目标。三个工具用途均应为 pass，supported_source 应为 true。锁定同步、发布资格与停机条件在升级时实查。
 
 ```powershell
-& $Uvx @Launch seedance-maintenance doctor @Common --tag v0.1.3 --expected-commit $ExpectedCommit
+& $Uvx @Launch seedance-maintenance doctor @Common --tag v0.1.4 --expected-commit $ExpectedCommit
 if ($LASTEXITCODE) { throw '检查来源和工具能力' }
 ```
 
@@ -499,13 +499,13 @@ if ($LASTEXITCODE) { throw '检查来源和工具能力' }
 维护工具会检查实例、创建一致性备份并预演离线恢复，失败不得继续切换。暂停所有写入者，先处理未结束的任务、下载和清理。退出所有相关 Host，暂停自动拉起，确认共享后端已退出。确保工作树干净、数据目录明确、备份空间充足。重新执行第 3 步的本地启动准备，再执行以下命令。保存备份 ID 和清单路径。
 
 ```powershell
-& $Uvx @Launch seedance-maintenance upgrade @Common @Flags --tag v0.1.3 --expected-commit $ExpectedCommit --proof-size $ProofSize --proof-sha256 $ProofHash --notice $Notice --trusted-sha256 $TrustedHash --hosts-stopped
+& $Uvx @Launch seedance-maintenance upgrade @Common @Flags --tag v0.1.4 --expected-commit $ExpectedCommit --proof-size $ProofSize --proof-sha256 $ProofHash --notice $Notice --trusted-sha256 $TrustedHash --hosts-stopped
 if ($LASTEXITCODE) { throw '保持停机，核对失败阶段和备份 ID' }
 ```
 
 #### 5. 验证升级结果
 
-退出码为 0 且只出现一次 UPGRADE_OK，后接 v0.1.3、目标完整 SHA 和本次备份 ID。按配置主题复查隔离协议，成功后重启 Host，确认版本、工具发现及原任务查询。到此结束。
+退出码为 0 且只出现一次 UPGRADE_OK，后接 v0.1.4、目标完整 SHA 和本次备份 ID。按配置主题复查隔离协议，成功后重启 Host，确认版本、工具发现及原任务查询。到此结束。
 
 #### 备用环境
 
@@ -602,7 +602,7 @@ v0.1.1 旧工具仍需已认证的 gh，见[当时手册](https://github.com/tsy
 
 ### 资源清单
 
-`v0.1.3` 提供 26 个工具，包括 `get_service_status`、`get_capabilities`、`preflight_video_task`、`submit_video`、`upscale_video`、`find_task_by_request_key`、`get_task`、`list_tasks`、`wait_task`、`refresh_task`、`resume_task_tracking`、`retry_unsubmitted_task`、`cancel_task`、`abandon_task`、`repair_task_materials`、`retry_material_cleanup`、`retry_task_download`、`list_artifacts`、`verify_artifact`、`copy_artifact`、`get_prompt_optimization_policy`、`set_prompt_optimization_policy`、`get_diagnostic`、`list_api_protections`、`clear_api_protection` 和 `emergency_clear_api_protections`。Resources、资源模板和 Prompts 当前无业务内容。参数及调用示例见[工具手册](docs/agent-tools.md)和实际 Host 的工具 schema；历史阶段记录以[最新验证记录](docs/verification-add-local-video-generation-service.md)为准。
+`v0.1.4` 提供 26 个工具，包括 `get_service_status`、`get_capabilities`、`preflight_video_task`、`submit_video`、`upscale_video`、`find_task_by_request_key`、`get_task`、`list_tasks`、`wait_task`、`refresh_task`、`resume_task_tracking`、`retry_unsubmitted_task`、`cancel_task`、`abandon_task`、`repair_task_materials`、`retry_material_cleanup`、`retry_task_download`、`list_artifacts`、`verify_artifact`、`copy_artifact`、`get_prompt_optimization_policy`、`set_prompt_optimization_policy`、`get_diagnostic`、`list_api_protections`、`clear_api_protection` 和 `emergency_clear_api_protections`。Resources、资源模板和 Prompts 当前无业务内容。参数及调用示例见[工具手册](docs/agent-tools.md)和实际 Host 的工具 schema；历史阶段记录以[最新验证记录](docs/verification-add-local-video-generation-service.md)为准。
 
 ## 6. 使用
 
@@ -663,6 +663,10 @@ v0.1.1 旧工具仍需已认证的 gh，见[当时手册](https://github.com/tsy
 ## 验收记录
 
 完整包正式首次安装、Git 迁入、包间升级及各自原版恢复均待确认。候选演练不计为正式支持。完整包公开下载、实际 Host 和供应商未验证。同版 A 须覆盖所有推荐路径，B 须验证本地副本与交付隔离，两项通过前继续公开回填。
+
+### v0.1.4 候选
+
+正式标签、完整 SHA、Release、附件摘要、第四层及公开后验收均待确认。下列旧版记录不得用作本版核验依据。
 
 ### v0.1.3 正式版
 
