@@ -3,6 +3,7 @@
 import hmac
 import ipaddress
 import os
+import re
 import sys
 import tomllib
 import winreg
@@ -130,6 +131,36 @@ def installation_root() -> Path:
         except (OSError, ValueError):
             pass
     prefix = Path(sys.prefix).resolve()
+    marker = prefix / "application.id"
+    if marker.exists():
+        if marker.is_symlink() or not marker.is_file():
+            raise ConfigurationError("INSTALL_DIRECTORY", "invalid application marker")
+        label = marker.read_text("ascii")
+        if label.startswith("application-v2 "):
+            required = (
+                "python314.dll",
+                "python314.zip",
+                "python314._pth",
+                "pywintypes314.dll",
+                "vcruntime140.dll",
+                "vcruntime140_1.dll",
+            )
+            if (
+                sys.version_info[:3] != (3, 14, 11)
+                or not sys.dont_write_bytecode
+                or any(not (prefix / k).is_file() or (prefix / k).is_symlink() for k in required)
+            ):
+                raise ConfigurationError("INSTALL_DIRECTORY", "incomplete application")
+        if (
+            prefix.name == "app"
+            and sys.flags.isolated
+            and Path(sys.executable).resolve() == prefix / "python.exe"
+            and module.parent.parent == prefix / "Lib" / "site-packages"
+            and not marker.is_symlink()
+            and re.fullmatch(r"application-v[12] service \d+\.\d+\.\d+ [a-f0-9]{40}\n", label)
+        ):
+            return prefix.parent
+        raise ConfigurationError("INSTALL_DIRECTORY", "private application layout mismatch")
     if (
         module.parent.parent == prefix / "Lib" / "site-packages"
         and (prefix / "pyvenv.cfg").is_file()
@@ -209,8 +240,17 @@ def _read_configuration_sources(environ: Mapping[str, str] | None = None):
         raise ConfigurationError("USER_DIRECTORY", "LOCALAPPDATA is required")
     root = _absolute_local_path(local, "USER_DIRECTORY") / "ZhenzhenSeedanceVideo"
     values, sources = {}, {}
-    _service_values(_read_dotenv(installation_root() / ".env"), values, sources, "dotenv")
+    install = installation_root()
+    _service_values(_read_dotenv(install / ".env"), values, sources, "dotenv")
     _service_values(env, values, sources, "environment")
+    if (
+        root.parent / "installation" == install
+        and (root.parent / "installation/app/application.id").is_file()
+        and (root.parent / "installation/.probe-local").is_file()
+    ):
+        if values.get("EXECUTION_MODE") != "local" or values.get("API_KEY") != "probe-placeholder":
+            raise ConfigurationError("INSTALL_DIRECTORY", "probe configuration mismatch")
+        return root, values, sources
     user = _read_user_environment({PREFIX + name for name in values})
     _service_values(user, values, sources, "user_environment")
     return root, values, sources

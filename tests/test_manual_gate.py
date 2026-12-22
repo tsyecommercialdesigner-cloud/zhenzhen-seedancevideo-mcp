@@ -29,6 +29,16 @@ def example(tmp_path):
         "src/seedance_maintenance/matrix.json",
     ):
         (project / name).write_text("# test fixture only")
+    probe = tmp_path / "src/zhenzhen_seedance_video/protocol_probe.py"
+    probe.parent.mkdir(parents=True)
+    probe.write_text("# fixture")
+    for folder in (tmp_path, project):
+        meta = folder / "pyproject.toml"
+        if folder == project:
+            meta.write_text('[project]\nversion="1.2.3"\n')
+        meta.write_text(meta.read_text().replace("[project]", '[project]\nname="fixture"'))
+        (folder / "uv.lock").write_text('[[package]]\nname="fixture"\nversion="1.2.3"')
+
     args = ["--directory", r"D:\MCP\demo", "run", "--no-sync", manual.CLI, "stdio"]
     env = {"NO_PROXY": "localhost,127.0.0.1,::1", "no_proxy": "localhost,127.0.0.1,::1"}
     cfg = {"command": "uv", "args": args}
@@ -43,18 +53,35 @@ def example(tmp_path):
             ]
         }
     ]
+    (project / "src/seedance_maintenance/matrix.json").write_text(
+        json.dumps(dict(target="1.2.3", sources=[dict(tag=f"v0.1.{i}") for i in range(3)]))
+    )
     sample = "".join(f"## {i}. {s}\n\nbody\n\n" for i, s in enumerate(manual.SECTIONS, 1))
-    sample += """待发布 CI 固定 uv 0.12.9
+    prep = next(
+        block.split("```", 1)[0]
+        for block in (ROOT / "MANUAL.md").read_text("utf8").split("```powershell")[1:]
+        if "$TrustedHash" in block.split("```", 1)[0]
+    )
+    (tmp_path / manual.BOOT).write_bytes((ROOT / manual.BOOT).read_bytes())
+    size = len((ROOT / manual.BOOT).read_bytes().replace(b"\r\n", b"\n"))
+    prep = prep.replace(
+        "$BootstrapSize = 14804",
+        f"$BootstrapSize = {size}",
+    )
+    sample += "```powershell" + prep.replace("0.1.3", "1.2.3") + "```\n"
+
+    def command(prefix):
+        return next(
+            line
+            for line in (ROOT / "MANUAL.md").read_text("utf8").splitlines()
+            if line.startswith(prefix)
+        ).replace("0.1.3", "1.2.3")
+
+    sample += rf"""待发布 CI 固定 uv 0.12.9 Schema 5 GraphQL 离线回滚 v0.1.2
 ```powershell
-$ExpectedCommit = '待确认'
-$BootstrapHash = '待确认'
-$ProofHash = '待确认'
-$Digest = '待确认'
-$BootstrapSize = 0
-$ProofSize = 0
-$BundleSize = 0
-git clone --branch v1.2.3 --single-branch https://example.invalid/project
+{command("git clone ")}
 git rev-parse HEAD
+if ($ActualCommit -ne $ExpectedCommit) {{ throw }}
 uv sync --frozen --no-dev
 uv run --no-sync zhenzhen-seedance-video --version
 python -m zhenzhen_seedance_video.protocol_probe
@@ -62,35 +89,40 @@ New-Item -Path 'NEVER_EXECUTE' -ItemType File
 ```
 ```powershell
 Invoke-WebRequest 'https://files.pythonhosted.org/example'
-if ((Get-FileHash 'uv.zip').Hash -ne $Hash) {throw 'invalid'}
+if ((Get-FileHash 'uv.zip').Hash -ne $Hash) {{throw 'invalid'}}
 Expand-Archive uv.zip
 $Tools = 'uv.exe','uvx.exe'
 & $Uv --no-config python install --no-bin --no-registry
 ```
 ```powershell
-$Url = "https://raw.githubusercontent.com/owner/repo/$ExpectedCommit/bootstrap.py"
-if ($BootstrapSize -ne 1 -or (HashData) -ne $BootstrapHash) {throw}
+$Entry = Join-Path $Base 'bootstrap.py'
+$Bundle = 'fixture'
+{command("$Url = ")}
+if ($BootstrapSize -ne 1 -or (HashData) -ne $BootstrapHash) {{throw}}
 Get-FileHash $Entry
-& $Python -I -B $Entry v1.2.3 $ExpectedCommit $ProofSize $ProofHash $BundleSize $Digest $Base
+{command("& $Python -I -B $Entry ")}
+$Handler = @{{AllowAutoRedirect=$false}}
 ```
-| v0.1.0 | v1.2.3 | v0.1.0 |
-| v0.1.1 | v1.2.3 | v0.1.1 |
+| v0.1.0 | 直接升级至 v1.2.3 | v0.1.0 |
+| v0.1.1 | 直接升级至 v1.2.3 | v0.1.1 |
+| v0.1.2 | 直接升级至 v1.2.3 | v0.1.2 |
 UPGRADE_OK ROLLBACK_OK 备份 ID 停机 离线 历史 实际 Host 公开下载 待确认
 ```powershell
 Get-FileHash seedance-maintenance-1.2.3-win_amd64.zip
-$Launch = @('--offline','--no-index','--find-links','wheels')
-$Common = @('--restore-uv','uv')
-$Flags = @('--bundle-sha256','hash')
+{command("$Launch = ")}
+{command("$Common = ")}
+{command("$Flags = ")}
 $ProofArgs = @('--proof-size',1,'--proof-sha256',$ProofHash)
-& $Uvx @Launch seedance-maintenance doctor @Common --tag v1.2.3 --expected-commit $Sha
+{command("& $Uvx @Launch seedance-maintenance doctor")}
 ```
 ```powershell
-& $Uvx @Launch seedance-maintenance upgrade @Common @Flags --tag v1.2.3 --expected-commit $Sha
+{command("& $Uvx @Launch seedance-maintenance upgrade")}
 ```
 ```powershell
-& $Uvx @Launch seedance-maintenance rollback @Common @Flags --manifest backup
+{command("& $Uvx @Launch seedance-maintenance rollback")}
 ```
 """
+    sample += "## 验收记录\n" + "待确认\n"
     for kind, body in [
         ("toml", f'[mcp_servers.{manual.SERVICE}]\ncommand="uv"\nargs={json.dumps(args)}'),
         ("json", json.dumps({"mcpServers": {manual.SERVICE: cfg}})),
@@ -204,8 +236,8 @@ def test_gate_keeps_required_validator(tmp_path, monkeypatch, ready):
         ("seedance-maintenance upgrade", "scripts/upgrade.ps1"),
         ("@Common @Flags --manifest", "@Common --manifest"),
         (
-            "$Sha\n```\n```powershell\n& $Uvx @Launch seedance-maintenance rollback",
-            "$Sha\n& $Uvx @Launch seedance-maintenance rollback",
+            "--hosts-stopped\n```\n```powershell\n& $Uvx @Launch seedance-maintenance rollback",
+            "--hosts-stopped\n& $Uvx @Launch seedance-maintenance rollback",
         ),
     ],
 )

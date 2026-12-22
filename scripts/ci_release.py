@@ -209,7 +209,14 @@ def build(folder, version):
     packages = list(inspect_packages(folder, version))
     from build_maintenance import build as build_tool
 
-    packages.append(build_tool(folder, version))
+    packages.append(
+        build_tool(
+            folder,
+            version,
+            service=next(p for p in packages if p.suffix == ".whl"),
+            commit=os.environ["MAIN_SHA"],
+        )
+    )
     (folder / SUMS).write_text(
         "".join(
             f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n" for file in packages

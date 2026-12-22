@@ -1,6 +1,7 @@
 """Local-only, isolated stdio protocol smoke check for installed distributions."""
 
 import asyncio
+import hashlib
 import json
 import os
 import shutil
@@ -24,15 +25,60 @@ async def _probe(root: Path):
         "ZHENZHEN_SEEDANCE_SHUTDOWN_DRAIN_SECONDS=1\n",
         encoding="utf-8",
     )
-    # sitecustomize is inherited by the backend too; the frontend alone cannot
-    # override its child process's installation-root resolution.
-    (install / "sitecustomize.py").write_text(
-        "import os\nfrom pathlib import Path\n"
-        "from zhenzhen_seedance_video import config\n"
-        "config.installation_root=lambda: Path(os.environ['SEEDANCE_PROBE_CONFIG_ROOT'])\n"
-        "config._read_user_environment=lambda excluded: {}\n",
-        encoding="utf-8",
-    )
+    executable = Path(sys.executable)
+    flags = []
+    if (Path(sys.prefix) / "application.id").exists():
+        from .config import installation_root
+
+        app = installation_root() / "app"
+
+        def snapshot(folder):
+            hashes = {}
+            for path in folder.rglob("*"):
+                if path.is_symlink() or path.is_junction():
+                    raise RuntimeError("PROBE_LINK")
+                if path.is_file():
+                    hashes[path.relative_to(folder)] = hashlib.sha256(path.read_bytes()).digest()
+            return hashes
+
+        source = snapshot(app)
+        marker = (app / "application.id").read_text("ascii")
+        if marker.startswith("application-v2 "):
+            from . import __version__
+
+            if marker.split()[2] != __version__:
+                raise RuntimeError("PROBE_VERSION")
+            receipt = app.parent / "application.json"
+            if receipt.exists():
+                if receipt.is_symlink():
+                    raise RuntimeError("PROBE_LINK")
+                meta = json.loads(receipt.read_bytes())
+                expected = meta["files"]["runtime"] | meta["files"]["service"]
+                if (
+                    meta["version"] != __version__
+                    or meta["commit"] != marker.split()[3]
+                    or {key.as_posix(): value.hex() for key, value in source.items()}
+                    != {key: pin["sha256"] for key, pin in expected.items()}
+                ):
+                    raise RuntimeError("PROBE_RECEIPT")
+
+        replica = install / "app"
+        shutil.copytree(app, replica, symlinks=True)
+        if source != snapshot(replica):
+            raise RuntimeError("PROBE_COPY_MISMATCH")
+        (install / ".probe-local").touch()
+        executable = replica / "python.exe"
+        flags = ["-I", "-B"]
+    else:
+        # sitecustomize is inherited by the backend too; the frontend alone cannot
+        # override its child process's installation-root resolution.
+        (install / "sitecustomize.py").write_text(
+            "import os\nfrom pathlib import Path\n"
+            "from zhenzhen_seedance_video import config\n"
+            "config.installation_root=lambda: Path(os.environ['SEEDANCE_PROBE_CONFIG_ROOT'])\n"
+            "config._read_user_environment=lambda excluded: {}\n",
+            encoding="utf-8",
+        )
     environment = {
         key: value
         for key, value in os.environ.items()
@@ -40,11 +86,15 @@ async def _probe(root: Path):
         and key.upper() not in {"API_KEY", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"}
     }
     environment["LOCALAPPDATA"] = str(root)
-    environment["SEEDANCE_PROBE_CONFIG_ROOT"] = str(install)
-    environment["PYTHONPATH"] = str(install)
+    if flags:
+        environment.pop("PYTHONPATH", None)
+        environment.pop("PYTHONHOME", None)
+    else:
+        environment["SEEDANCE_PROBE_CONFIG_ROOT"] = str(install)
+        environment["PYTHONPATH"] = str(install)
     params = StdioServerParameters(
-        command=sys.executable,
-        args=["-m", "zhenzhen_seedance_video", "stdio"],
+        command=str(executable),
+        args=[*flags, "-m", "zhenzhen_seedance_video", "stdio"],
         env=environment,
     )
     discovery = root / "ZhenzhenSeedanceVideo" / "runtime" / "discovery.json"

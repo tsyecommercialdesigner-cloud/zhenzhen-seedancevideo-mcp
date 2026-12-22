@@ -8,6 +8,7 @@ pytestmark = pytest.mark.component
 
 
 def test_environment_is_isolated(tmp_path):
+    assert "UV_PROJECT_ENVIRONMENT" not in os.environ
     assert os.environ["LOCALAPPDATA"] == str(tmp_path / "local-app-data")
     assert "ZHENZHEN_SEEDANCE_API_KEY" not in os.environ
 

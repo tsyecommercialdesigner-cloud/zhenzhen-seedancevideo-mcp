@@ -94,6 +94,19 @@ def audit(folder, rid, notes):
         (folder / verifier.SUMS).read_bytes(),
         verifier.digest(expected),
     )
+    from zipfile import ZipFile
+
+    with ZipFile(folder / f"seedance-maintenance-{p['version']}-win_amd64.zip") as archive:
+        if "application.json" in archive.namelist():
+            import ci_package_gate as gate
+
+            require(
+                acceptance.complete(p, "candidate", "Exercise frozen application")
+                == jobs["candidate"],
+                "Wrong candidate",
+            )
+            gate.matrix(gate.metadata(folder, p))
+            gate.snapshot(folder, p)
     return block
 
 

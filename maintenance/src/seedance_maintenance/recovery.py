@@ -77,38 +77,26 @@ def verify_bundle(path, expected):
     import io
 
     state.absolute(path)
-    require(fingerprint(path) == expected, "bundle digest")
-    with zipfile.ZipFile(path) as archive:
-        entries = archive.namelist()
-        manifest = json.loads(archive.read("manifest.json"))
-        require(
-            set(entries) == set(manifest) | {"manifest.json"}
-            and len(entries) == len(set(x.casefold() for x in entries)),
-            "manifest",
-        )
-        require(sum(i.file_size for i in archive.infolist()) < 512 * 1024**2, "size")
-        for name, entry in manifest.items():
-            require(
-                name in {"matrix.json", "LICENSES.txt"}
-                or (
-                    name.startswith("wheels/")
-                    and name.endswith(".whl")
-                    and name.count("/") == 1
-                    and "\\" not in name
-                    and ":" not in name
-                ),
-                "paths",
-            )
-            raw = archive.read(name)
-            require(
-                len(raw) == entry["size"] and hashlib.sha256(raw).hexdigest() == entry["sha256"],
-                "file digest",
-            )
+    from . import application
+    from .bootstrap import layout, strict
+
+    with path.open("rb") as stream:
+        raw = stream.read(application.LIMIT + 1)
+    require(0 < len(raw) <= application.LIMIT, "bundle limit")
+    require(hashlib.sha256(raw).hexdigest() == expected, "bundle digest")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        layout(archive)
+        if application.EXTRAS.intersection(archive.namelist()):
+            require(archive.getinfo("application.json").file_size <= 4_000_000, "metadata limit")
+            meta = strict(archive.read("application.json"))
+            require(meta["version"] == MATRIX["target"], "bundle version")
+            application.check_bundle(archive, meta)
         require(json.loads(archive.read("matrix.json")) == MATRIX, "matrix")
         wheel = "wheels/zhenzhen_seedance_maintenance-" + MATRIX["target"] + "-py3-none-any.whl"
         with zipfile.ZipFile(io.BytesIO(archive.read(wheel))) as tool:
             for member in tool.namelist():
                 if member.startswith("seedance_maintenance/"):
+                    require(application.valid_name(member), "tool member")
                     require(
                         (Path(__file__).parent.parent / member).read_bytes() == tool.read(member),
                         "installed tool",

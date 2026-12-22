@@ -127,14 +127,14 @@ def artifact(tag, name, pin):
 
 def strict(raw):
     def unique(pairs):
-        check(len(pairs) == len(dict(pairs)), "DUPLICATE_KEY")
+        check(len(pairs) == len({key.casefold() for key, _ in pairs}), "DUPLICATE_KEY")
         return dict(pairs)
 
     return json.loads(raw, object_pairs_hook=unique)
 
 
 def positive(value):
-    return type(value) is int and value > 0
+    return type(value) is int and 0 < value <= 2**63 - 1
 
 
 def hexid(value, length=40):
@@ -339,30 +339,105 @@ def audit(tag, sha, proof_pin, zip_pin):
     return p
 
 
-def unpack(raw, proof, folder):
-    with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        names = z.namelist()
+def check_archive_budget(count, expanded, download):
+    check(
+        0 < count < 200 and 0 < expanded <= 150_000_000 and 0 < download <= 100_000_000,
+        "ARCHIVE_LIMIT",
+    )
+
+
+def layout(z):
+    names = z.namelist()
+    check(len(names) == len(set(n.casefold() for n in names)), "ARCHIVE_LIMIT")
+    check_archive_budget(len(names), sum(i.file_size for i in z.infolist()), z.fp.seek(0, 2))
+    for info in z.infolist():
+        if info.filename in {"application.json", "manifest.json", "matrix.json", "member.ps1"}:
+            check(info.file_size <= 4_000_000, "METADATA_LIMIT")
+    extras = {"application.json", "runtime.zip", "service.zip", "tool.zip"}
+    v2 = (extras - {"runtime.zip"}) | {"member.ps1"}
+    if "member.ps1" in names:
         check(
-            len(names) == len(set(n.casefold() for n in names))
-            and len(names) < 200
-            and sum(i.file_size for i in z.infolist()) <= 150_000_000,
-            "ARCHIVE_LIMIT",
+            v2 <= set(names)
+            and "runtime.zip" not in names
+            and strict(z.read("application.json")).get("format") == "application-v2",
+            "partial v2 application",
         )
-        for item in z.infolist():
+        extras = v2
+    elif extras.intersection(names):
+        check(extras.issubset(names), "partial application")
+        check(
+            strict(z.read("application.json")).get("format") == "application-v1",
+            "application layout",
+        )
+    for item in z.infolist():
+        check(
+            item.orig_filename == item.filename
+            and not item.external_attr & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            and not item.flag_bits & 1
+            and not stat.S_ISLNK(item.external_attr >> 16)
+            and (
+                item.filename in extras
+                or item.filename in ("manifest.json", "matrix.json", "LICENSES.txt")
+                or re.fullmatch(r"wheels/[a-zA-Z0-9_.+-]+\.whl", item.filename)
+            ),
+            "ARCHIVE_PATH",
+        )
+    manifest = strict(z.read("manifest.json"))
+    check(set(manifest) == set(names) - {"manifest.json"})
+    for name, pin in manifest.items():
+        check(
+            pin == dict(size=z.getinfo(name).file_size, sha256=digest(z.read(name))),
+            "MEMBER_DIGEST",
+        )
+    check({"matrix.json", "LICENSES.txt"} <= set(names), "ARCHIVE_REQUIRED")
+    if extras.intersection(names):
+        meta = strict(z.read("application.json"))
+        embedded = "member.ps1" in names
+        parts = {"runtime", "service", "tool"}
+        check(
+            set(meta["parts"]) == set(meta["files"]) == parts
+            and all(
+                meta["parts"][p] == manifest[p + ".zip"]
+                for p in parts
+                if not embedded or p != "runtime"
+            ),
+            "PART_CHANGED",
+        )
+        wheel = f"wheels/zhenzhen_seedance_maintenance-{meta['version']}-py3-none-any.whl"
+        if embedded:
+            check(meta["bootstrap"] == manifest["member.ps1"], "ENTRY_CHANGED")
+            deps = meta["git_wheels"]
+        else:
+            deps = {
+                n: row.get("hash", "").removeprefix("sha256:")
+                for n, row in meta["inputs"]["tool"].items()
+            }
             check(
-                not stat.S_ISLNK(item.external_attr >> 16)
-                and (
-                    item.filename in ("manifest.json", "matrix.json", "LICENSES.txt")
-                    or re.fullmatch(r"wheels/[a-zA-Z0-9_.+-]+\.whl", item.filename)
+                all(
+                    row.get("hash", "").startswith("sha256:")
+                    for row in meta["inputs"]["tool"].values()
                 ),
-                "ARCHIVE_PATH",
+                "WHEEL_SET",
             )
-        manifest = strict(z.read("manifest.json"))
-        check(set(manifest) == set(names) - {"manifest.json"})
-        for name, pin in manifest.items():
+        check(
+            {n for n in names if n.startswith("wheels/")} == {wheel} | {"wheels/" + n for n in deps}
+            and manifest[wheel]["sha256"] == meta["identities"]["tool"]["wheel"]
+            and all(manifest["wheels/" + n]["sha256"] == value for n, value in deps.items()),
+            "WHEEL_SET",
+        )
+    return names, extras
+
+
+def unpack(raw, proof, folder):
+    check(len(raw) <= 100_000_000, "ARCHIVE_LIMIT")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        names, extras = layout(z)
+        if "application.json" in names:
+            application = strict(z.read("application.json"))
             check(
-                pin == dict(size=z.getinfo(name).file_size, sha256=digest(z.read(name))),
-                "MEMBER_DIGEST",
+                application["version"] == proof["version"]
+                and application["commit"] == proof["sha"],
+                "APPLICATION_BATCH",
             )
         matrix = z.read("matrix.json")
         meta = strict(matrix)
@@ -379,7 +454,9 @@ def unpack(raw, proof, folder):
                 and inner.read("seedance_maintenance/bootstrap.py") == Path(__file__).read_bytes(),
                 "TOOL_IDENTITY",
             )
-        z.extractall(folder)
+        for member in names:
+            if member not in extras:
+                z.extract(member, folder)
 
 
 def main():

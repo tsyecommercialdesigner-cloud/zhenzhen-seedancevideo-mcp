@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.fixture
+@pytest.fixture(name="package")
 def package(tmp_path, monkeypatch):
     # Match Hatch force-includes while measuring the actual maintenance sources.
     monkeypatch.syspath_prepend(str(ROOT / "maintenance/src"))
