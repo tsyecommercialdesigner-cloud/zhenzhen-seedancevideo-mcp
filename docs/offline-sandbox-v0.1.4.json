@@ -1,0 +1,163 @@
+{
+  "target": "v0.1.4",
+  "base": "0e666756c8f7affe4be142d60e8addafde0fc51c",
+  "code_pin": "1a85ec9f0102a0894b74ae2c61deb1538777824b626a3ef8f4ba74c95a831105",
+  "inputs": {
+    "environment": "aff0c986a82a4b7bc72c013862ac7b4703d4d4d10af78e50411dc0c93d23107e",
+    "certificates": "4a0578c96fefb68b8d92fe5af9ddb2413ab25e47fec5a7b951f2de84f7d4df6d",
+    "proxy": "42c0feff12c139b68f385ffdfa340f893ef57958c80bf0ae4293732bebee35e3",
+    "tools": "61d43ff65a76a980eb9c4c2affc26036585562785f8c7f93111f9aec7b48285e",
+    "download": "9d15fbc82edd43f318eda57842d88b62461e87e05cb9c8c962d9734c586d2968",
+    "upgrade": "646595d6870222f7033f5401b9d97c2e7b94c588fb7e51a3c1bde1fc9c342982",
+    "recovery": "afc0897db12891fef75bf900606472eaaba52c369a461431303d6128b8f76fe2",
+    "commands": "73bd917d1758564a7040d718684b54ff47cc299fa380e92aa4c39e2c2bc283cb",
+    "dependencies": "67ee782e766de685724cfbeeac960fa6c1030beec735d8c13613a982670feeaa",
+    "method": "af8ae0f61f09b86ec485afdbe1e76d479b3cbb29b893b1680b1f1c6e32e6f56e"
+  },
+  "conditions": {
+    "environment": "aff0c986a82a4b7bc72c013862ac7b4703d4d4d10af78e50411dc0c93d23107e",
+    "certificates": "4a0578c96fefb68b8d92fe5af9ddb2413ab25e47fec5a7b951f2de84f7d4df6d",
+    "proxy": "42c0feff12c139b68f385ffdfa340f893ef57958c80bf0ae4293732bebee35e3",
+    "tools": "6287695e3c195a8b65bd84c839fd99680de1d09d49711e2a718e1359fe0f0bd6"
+  },
+  "profile": {
+    "environment": "Windows Sandbox 0.8.114.0 build 26100 x64",
+    "certificates": "Windows Sandbox default trust, no TLS override",
+    "proxy": "Scoped loopback proxy only for member traffic, default WinHTTP, no upstream, guest adapters disabled during recovery",
+    "tools": {
+      "uv": "0.12.8",
+      "python": "3.12.14",
+      "git": "2.50.0.windows.1",
+      "pwsh": "7.7.0",
+      "uv_sha256": "69a60e42e824019a3e97577670e58f76652ed98f0b16f75ec46981012459929e",
+      "uvx_sha256": "2df0e1aa18a20290aecdd09d1c25d44ee07518116bb8d169011bcab8dad9bf2a"
+    }
+  },
+  "method": "external-network-disconnected",
+  "network": "Windows Sandbox only. Same boot per operation. One guest adapter and default route with reachable TCP control before and after each exercise. Zero active adapters and default routes and unreachable TCP control at both recovery boundaries. Online proxy used a reachable DNS answer for files.pythonhosted.org. After a v0.1.1 setup timeout, the v0.1.1 and v0.1.2 fixture selected that verified DNS answer for both allowed hosts and bounded TCP connect to 3s. TLS and lock checks unchanged. Initial online cache omitted idna for the first two sources and h11 for v0.1.2 after an idna download timed out. Only completed exercises with observed dependency tunnels counted.",
+  "coverage": "Local candidate commit and maintenance ZIP, isolated Git mirror and release fixtures, synthetic local data. Seeded public dependency caches for online rehearsal only. Recovery uses retained materials with empty external cache. Application requests and proxy observations only. Not a hosted or public release test.",
+  "bundle_sha256": "f1d7a97b736a8a304f205f52cfe3f6ee0fe6b386eba6ed9c75e462d39cec3af8",
+  "harness_sha256": {
+    "ex.py": "b7e3e43a32ff725dfa9a9f77ad685be84dc2fa887d4102cf0b5b10980fed406b",
+    "measure.ps1": "6ced7c7bd8ca484d1828964ef161d6f94ba5ea12ad97d215ef78b76ebb575e61",
+    "warm.zip": "fb475e973aaf50c9c8e0c5fdebbd0bc779e509c72404f48edfd8cccaf38c2f57",
+    "v0.1.0-ex.py": "c82c153ad6144f1547e332fbfd82169edf82d5544b9b12043cee6257ea5d9542",
+    "v0.1.1-ex.py": "96c2e8163a6d7622b0860ff80f41ad4e9d3e535930e34438cd4c70d79973bcc7"
+  },
+  "cases": [
+    {
+      "source": "v0.1.0",
+      "original": "7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16",
+      "route": "interrupted",
+      "manifest_sha256": "9012eecc003ac10259de6d1d7fe2e04bb1e196a5ebcfe2ca02b65a3f60139613",
+      "online": 1797922011,
+      "pre": 1797922015,
+      "post": 1797922043,
+      "reconnected": 1797922051,
+      "lock": "336d6d955a8c16451420bcb47f93ff3e923a6f6f031b18ff3d40dc8a498c2e2d",
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    },
+    {
+      "source": "v0.1.0",
+      "original": "7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16",
+      "route": "normal",
+      "manifest_sha256": "d83408cb5cf83baabdcfb81bd9225dfbf50066d5a8b81d708b96e83a493f0a25",
+      "online": 1797922146,
+      "pre": 1797922150,
+      "post": 1797922190,
+      "reconnected": 1797922201,
+      "lock": "336d6d955a8c16451420bcb47f93ff3e923a6f6f031b18ff3d40dc8a498c2e2d",
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    },
+    {
+      "source": "v0.1.1",
+      "original": "bcf986a5bccbaec911de29421358c7f9abbe1086",
+      "route": "interrupted",
+      "manifest_sha256": "15f7812438c95793b234dd4adf7886c6339e861923ec5e0ac823242d5d94c89e",
+      "online": 1797922414,
+      "pre": 1797922418,
+      "post": 1797922445,
+      "reconnected": 1797922452,
+      "lock": "05a4c1adc0d96b8f7e67d2dc5fea441206ca28236f9d88aed73b4cb36926c51f",
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    },
+    {
+      "source": "v0.1.1",
+      "original": "bcf986a5bccbaec911de29421358c7f9abbe1086",
+      "route": "normal",
+      "manifest_sha256": "8d23f9e9f3d45b6e313961a0e800c5e6abe2cd1fcfc484968c0e236a5df4bfb8",
+      "online": 1797922536,
+      "pre": 1797922540,
+      "post": 1797922582,
+      "reconnected": 1797922590,
+      "lock": "05a4c1adc0d96b8f7e67d2dc5fea441206ca28236f9d88aed73b4cb36926c51f",
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    },
+    {
+      "source": "v0.1.2",
+      "original": "fdcedaf7bcb8658d5b64b8e0d1b1b4cd48ffaeeb",
+      "route": "interrupted",
+      "manifest_sha256": "565be3b832e882ec2c8f75bb06c17a531273d7188a0f58e1a5dd9087101c5f44",
+      "online": 1797922939,
+      "pre": 1797922943,
+      "post": 1797922971,
+      "reconnected": 1797922979,
+      "lock": "b24b1d94bb6f99e77294c0ca8cdcbfa21cd239451531a6c37e6cc9d7ae0bedbe",
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    },
+    {
+      "source": "v0.1.2",
+      "original": "fdcedaf7bcb8658d5b64b8e0d1b1b4cd48ffaeeb",
+      "route": "normal",
+      "manifest_sha256": "a6552b225b579bb8a2d183a7897a84df157a999a0122d98411fee5a88dd0cac8",
+      "online": 1797923074,
+      "pre": 1797923079,
+      "post": 1797923121,
+      "reconnected": 1797923126,
+      "lock": "b24b1d94bb6f99e77294c0ca8cdcbfa21cd239451531a6c37e6cc9d7ae0bedbe",
+      "rollback": "passed",
+      "data": "preserved",
+      "protocol": "passed",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    }
+  ]
+}
