@@ -475,7 +475,8 @@ def test_package_system_bootstrap(package, tmp_path, monkeypatch, fault):
         ],
         env=env,
         capture_output=True,
-        timeout=25,
+        # Includes Windows PowerShell startup with a fresh member profile on hosted CI.
+        timeout=90,
     )
     monkeypatch.setattr(sys, "prefix", str(target))
 
