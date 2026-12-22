@@ -1932,5 +1932,16 @@
     "status": "removed",
     "release_condition": "After each local test run",
     "cleanup": "Checked and removed one internal pytest link per run and the private tree. Rescanned empty after each run."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/v2run",
+    "purpose": "Private tools, isolated candidate, tests and disposable Sandbox inputs for 0.1.4",
+    "version": "0.1.4",
+    "task": "release-v0.1.4",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After acceptance and evidence capture",
+    "cleanup": "451 isolated tests passed. Ruff and Pyright passed using the private interpreter. Built service wheel, sdist and maintenance ZIP. Six reviewed recoveries in docs/offline-sandbox-v0.1.4.json. Stopped owned Sandbox, removed internal pytest links and private tree. Rescan found neither guest nor tree. Hosted validation pending."
   }
 ]

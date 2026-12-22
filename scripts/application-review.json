@@ -10,5 +10,5 @@
     "platform": "win_amd64"
   },
   "dependencies_basis": "scripts/embedded/{service,tool}.lock.json wheel notices and docs/verification-introduce-complete-application-distribution.md; preserve licenses in wheels and payloads",
-  "reviewed_inputs": "dd2d82dc2c52445380b23114b859be7d2d26175f38225b24b0e0ff242b660fee"
+  "reviewed_inputs": "148c19d8b7a61ed293e772f559c2eac0e59b5ee46fcb0ff1448572cfeb6fc9b4"
 }

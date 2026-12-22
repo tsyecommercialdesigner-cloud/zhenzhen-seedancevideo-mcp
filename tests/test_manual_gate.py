@@ -65,17 +65,17 @@ def example(tmp_path):
     (tmp_path / manual.BOOT).write_bytes((ROOT / manual.BOOT).read_bytes())
     size = len((ROOT / manual.BOOT).read_bytes().replace(b"\r\n", b"\n"))
     prep = prep.replace(
-        "$BootstrapSize = 14804",
+        "$BootstrapSize = 17942",
         f"$BootstrapSize = {size}",
     )
-    sample += "```powershell" + prep.replace("0.1.3", "1.2.3") + "```\n"
+    sample += "```powershell" + prep.replace("0.1.4", "1.2.3") + "```\n"
 
     def command(prefix):
         return next(
             line
             for line in (ROOT / "MANUAL.md").read_text("utf8").splitlines()
             if line.startswith(prefix)
-        ).replace("0.1.3", "1.2.3")
+        ).replace("0.1.4", "1.2.3")
 
     sample += rf"""待发布 CI 固定 uv 0.12.9 Schema 5 GraphQL 离线回滚 v0.1.2
 ```powershell

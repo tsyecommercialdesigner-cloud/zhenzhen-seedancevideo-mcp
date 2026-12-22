@@ -18,17 +18,17 @@ import ci_acceptance  # noqa: E402
 
 pytestmark = pytest.mark.documentation
 TEXT = (ROOT / "MANUAL.md").read_text("utf8")
-TAG = "v0.1.3"
+TAG = "v0.1.4"
 
 
 def fixture_notice(commit, bootstrap_hash):
     pin = dict(size=42, sha256="a" * 64)
     files = dict.fromkeys(
         (
-            "seedance-maintenance-0.1.3-win_amd64.zip",
+            "seedance-maintenance-0.1.4-win_amd64.zip",
             "SHA256SUMS.txt",
-            "zhenzhen_seedancevideo_mcp-0.1.3.tar.gz",
-            "zhenzhen_seedancevideo_mcp-0.1.3-py3-none-any.whl",
+            "zhenzhen_seedancevideo_mcp-0.1.4.tar.gz",
+            "zhenzhen_seedancevideo_mcp-0.1.4-py3-none-any.whl",
         ),
         pin,
     )
@@ -117,7 +117,7 @@ def test_structure_and_navigation(monkeypatch):
         ("## 2. 安装", "## 3. 配置"),
         ("#启用供应商生成", "#不存在"),
         (TEXT[TEXT.index("## 2. 安装") : TEXT.index("## 3. 配置")], "## 2. 安装\n\n"),
-        ("$BootstrapSize = 14804", "$BootstrapSize = 14806"),
+        ("$BootstrapSize = 17942", "$BootstrapSize = 14806"),
         ("## 6. 使用", "## 6. 使用\n<details>\n\n```json\n{}\n```\n\n</details>"),
         ("## 1. 下载", "## 1. 下载\nAPI_KEY=FAKE_EXAMPLE"),
     ]:
@@ -148,7 +148,7 @@ def test_structure_and_navigation(monkeypatch):
 def test_reminder(tool):
     for path, label in [
         ("MANUAL.md", "根手册"),
-        (".local/manuals/v0.1.3/MANUAL.md", TAG),
+        (".local/manuals/v0.1.4/MANUAL.md", TAG),
         ("docs/MANUAL.md", ""),
     ]:
         event = dict(
@@ -255,7 +255,7 @@ def test_copy_roundtrip(repo, monkeypatch):
 @pytest.mark.contract
 def test_unsafe_destination(repo):
     root, file, tag, commit = repo
-    for bad in ("../v0.1.3", "v0.1.3/..", "v0.1.2"):
+    for bad in ("../v0.1.4", "v0.1.4/..", "v0.1.2"):
         with pytest.raises((ValueError, subprocess.CalledProcessError)):
             m.check_copy(root, file, bad, commit, True, True)
     with pytest.raises(ValueError):
