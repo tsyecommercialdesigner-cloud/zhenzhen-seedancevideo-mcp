@@ -433,9 +433,10 @@ def check_standalone(text, report, load):
                 linked("[doc](docs/" + ref.removeprefix(DOCS) + ")", load)
     download = text.partition("### 校验包外指令")[2].partition("### B ")[0]
     commit = re.search(r"(?m)^\$PackageCommit = '([0-9a-f]{40})'$", download)
+    ref = "v0.1.5" if "v0.1.5 待发布" in text else commit[1] if commit else ""
     if (
-        not commit
-        or f"https://raw.githubusercontent.com/{REPO}/{commit[1]}/scripts/application_bootstrap.ps1)"
+        not ref
+        or f"https://raw.githubusercontent.com/{REPO}/{ref}/scripts/application_bootstrap.ps1)"
         not in download
         or "/releases/tag/" in download
         or "不在 GitHub Release" not in download
@@ -628,7 +629,32 @@ def check_package_examples(text, blocks, report, tag, standalone):
     # Keep the acceptance evidence scoped to the reviewed release, not older appendix entries.
     instructions, _, appendix = text.partition("\n## 验收记录\n")
     release = appendix.partition(f"### {tag} 正式版\n")[2].partition("\n### ")[0]
-    if tag == "v0.1.4":
+    candidate = tag == "v0.1.5" and "v0.1.5 待发布" in instructions
+    if tag == "v0.1.5":
+        section = f"### {tag} " + ("候选" if candidate else "正式版")
+        release = appendix.partition(section + "\n")[2].partition("\n### ")[0]
+        if (
+            "v0.1.4 用户暂不升级" not in instructions
+            or "正式包间升级及其原版回滚仍待验证" not in release
+            or "本版未验证实际 Host，未调用真实供应商" not in release
+        ):
+            report("restore release scope and unsupported upgrade warning")
+    if candidate:
+        if (
+            "均待本版验收" not in release
+            or "正式发布、完整提交、核验块和附件摘要待确认" not in release
+        ):
+            report("preserve pending candidate scope")
+        for variable, label in {
+            "PackageCommit": "目标完整提交 SHA",
+            "NoticeHash": "核验块 SHA-256",
+            "TrustedHash": "核验块 SHA-256",
+            "EntryHash": "包外指令 SHA-256",
+        }.items():
+            expected_pin = f"${variable} = (Read-Host '独立确认{label}').Trim().ToLowerInvariant()"
+            if [x for x in lines if x.startswith(f"${variable} ")] != [expected_pin]:
+                report("restore independent candidate pin " + variable)
+    elif tag in ("v0.1.4", "v0.1.5"):
         for variable, field, length in (
             ("PackageCommit", "指向完整提交 ", 40),
             ("NoticeHash", "| notice.json | ", 64),
@@ -676,7 +702,7 @@ def validate(root: Path, manual=None, loader=None, expected=None):
         errors.append(f"MANUAL.md:{line}: {rule}")
 
     # Tagged historical copies retain the original layout.
-    standalone = tag == "v0.1.4" and (not loader or DOCS in text)
+    standalone = tag in ("v0.1.4", "v0.1.5") and (not loader or DOCS in text)
     try:
         if standalone:
             check_standalone(text, report, data)
