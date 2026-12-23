@@ -78,6 +78,7 @@ def example(tmp_path):
         ).replace("0.1.4", "1.2.3")
 
     sample += rf"""待发布 CI 固定 uv 0.12.9 Schema 5 GraphQL 离线回滚 v0.1.2
+通过独立渠道确认预填的核验块摘要。
 ```powershell
 {command("git clone ")}
 git rev-parse HEAD

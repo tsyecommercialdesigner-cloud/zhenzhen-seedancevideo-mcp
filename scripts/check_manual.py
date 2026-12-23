@@ -443,31 +443,16 @@ def check_package_examples(text, blocks, report, tag):
         "-Tag $PackageTag -Commit $PackageCommit -Kit $Kit"
     )
     modes = [command + suffix for suffix in (" -Prepare", " -VerifyOnly", " -Tool $ToolDir")]
-    entries = [b["text"] for b in blocks if "$TrustedEntry" in b["text"]]
+    # Both routes use the same verified bytes. An offline restart skips only -Prepare.
+    prepare = "$result = " + modes[0]
     if (
-        len(entries) != 2
-        or modes[0] not in entries[0]
-        or modes[1] not in entries[1]
-        or [line for line in lines if line.startswith("& $TrustedEntry")] != modes
-        or modes[0] not in text.partition("## 2. 安装")[0]
+        [line for line in lines if "& $TrustedEntry" in line] != [prepare, *modes[1:]]
+        or prepare not in text.partition("## 2. 安装")[0]
         or modes[2] not in text.partition("## 2. 安装")[2].partition("## 3. 配置")[0]
         or any(
-            not all(
-                guard in b
-                for guard in (
-                    "$bytes = [IO.File]::ReadAllBytes($EntryPath)",
-                    "$sha.ComputeHash($bytes)",
-                    "if ($EntryHash -cne $actual) { throw 'ENTRY_DIGEST' }",
-                    "$TrustedEntry = [scriptblock]::Create("
-                    "[Text.UTF8Encoding]::new($false,$true).GetString($bytes))",
-                )
-            )
-            or not b.index("$bytes =")
-            < b.index("$sha.ComputeHash")
-            < b.index("if ($EntryHash")
-            < b.index("$TrustedEntry =")
-            < b.index("& $TrustedEntry")
-            for b in entries
+            "Read-Host" in line
+            for line in lines
+            if line.startswith(("$Kit ", "$RootDir ", "$BaseDir ", "$EntryPath ", "$Notice "))
         )
         or re.search(
             r"bootstrap[.]txt|ExtractToDirectory\(\$Kit|向发布者索取.*ZIP|自用包可(以)?(转发|分发|上传)",
@@ -476,12 +461,33 @@ def check_package_examples(text, blocks, report, tag):
     ):
         report("verify external entry independently before online assembly and offline reuse")
     required = [
-        modes[0],
+        r"$McpHome = 'D:\MCP'",
+        "$ProjectName = 'zhenzhen-seedancevideo-mcp'",
+        f"$PackageTag = '{tag}'",
+        "$RootDir = Join-Path $McpHome $ProjectName",
+        "$ProjectDir = $RootDir",
+        r'$KitDir = Join-Path $McpHome ".maintenance\$ProjectName\$PackageTag"',
+        "$KitHash = $TrustedEntry = $null",
+        f"$Kit = Join-Path $KitDir 'Seedance-{tag}-win_amd64.zip'",
+        "$EntryPath = Join-Path $KitDir 'application_bootstrap.ps1'",
+        "$BaseDir = Join-Path $KitDir 'recovery'",
+        "$ToolDir = Join-Path $BaseDir 'tool'",
+        "$ToolExe = Join-Path $ToolDir 'python.exe'",
+        "$bytes = [IO.File]::ReadAllBytes($EntryPath)",
+        "try { $actual = [BitConverter]::ToString($sha.ComputeHash($bytes))"
+        ".Replace('-', '').ToLowerInvariant() }",
+        "if ($EntryHash -cne $actual) { throw 'ENTRY_DIGEST' }",
+        "$TrustedEntry = [scriptblock]::Create("
+        "[Text.UTF8Encoding]::new($false,$true).GetString($bytes))",
+        "$Materials = $KitDir",
+        prepare,
+        "$KitHash = $result.SHA256",
+        "$result.Verify",
+        "$Notice = Join-Path $KitDir 'notice.json'",
         "if ($KitHash -notmatch '^[0-9a-f]{64}$' -or "
         "(Get-FileHash -LiteralPath $Kit -Algorithm SHA256).Hash -ne $KitHash) "
         "{ throw '自用包摘要不符' }",
         *modes[1:],
-        "$ToolExe = Join-Path $ToolDir 'python.exe'",
         r"$AppExe = Join-Path $RootDir 'app\python.exe'",
         "$TargetArgs = @('--project-dir',$RootDir,"
         "'--materials',$Materials,'--tag',$PackageTag,'--expected-commit',$PackageCommit,"
@@ -492,6 +498,7 @@ def check_package_examples(text, blocks, report, tag):
         r"[IO.File]::Copy((Join-Path $RootDir 'app\.env.example'), $Config, $false)",
         expected[1],
         expected[2],
+        "$Base = Join-Path $KitDir 'git'",
         r'$Manifest = Join-Path $env:LOCALAPPDATA "ZhenzhenMaintenance\$BackupId\manifest.json"',
         expected[3],
         expected[4],
@@ -501,11 +508,31 @@ def check_package_examples(text, blocks, report, tag):
         or sorted(required, key=lines.index) != required
     ):
         report("restore package verification, installation and recovery sequence")
-    # No production package pair is approved in the Git-only v0.1.3 release.
+    # A later assignment can silently undo the shared path template.
+    for name in (
+        "McpHome",
+        "ProjectName",
+        "PackageTag",
+        "RootDir",
+        "ProjectDir",
+        "KitDir",
+        "Base",
+        "Notice",
+    ):
+        if sum(bool(re.match(rf"^\${name}\s*=", line, re.I)) for line in lines) != 1:
+            report(f"define {name} once in the shared path flow")
+    if rf"D:\MCP\.maintenance\zhenzhen-seedancevideo-mcp\{tag}" not in text:
+        report("document the versioned maintenance directory")
+    # Do not carry a verified migration forward to another target release.
+    migration = (
+        "| Git v0.1.3 | 迁入 v0.1.4 完整应用包已验证 | 离线回滚至 Git v0.1.3 原提交已验证 |"
+        if tag == "v0.1.4"
+        else "| Git v0.1.3 | 迁入及原版离线回滚待验证 | Git v0.1.3 原提交 |"
+    )
     rows = [
         f"| Git v0.1.0、v0.1.1、v0.1.2 | 原目录升至 Git {tag}，见下方 Git 表 | 原 Git 标签 |",
-        "| Git v0.1.3 | 迁入完整包仅候选演练，正式待确认 | Git v0.1.3 原提交 |",
-        "| 已安装完整包 | 包间升级仅合成演练，正式待确认 | 原包版本与原提交 |",
+        migration,
+        "| 已安装完整包 | 正式包间升级待验证，仅做过合成演练 | 原包版本与原提交（待验证） |",
         "| 其他或不明来源 | 不支持，停止 | 保留原实例 |",
     ]
     matrix = text.partition("### 完整包路径选择\n")[2].partition("\n### ")[0]
@@ -516,17 +543,44 @@ def check_package_examples(text, blocks, report, tag):
         for x in (
             "TOOL_VERIFIED",
             "INSTALL_OK",
-            "完整包仅供隔离演练",
             "公开维护 ZIP 不能单独离线安装",
             "仅限本人使用，不得转发或上传",
             "从 Python 官网取得",
             "换版重新准备",
             "无需重组或联网",
-            "完整包正式首次安装、Git 迁入、包间升级及各自原版恢复均待确认",
-            "完整包公开下载、实际 Host 和供应商未验证",
         )
-    ) or re.search(r"完整包.{0,15}(已正式支持|正式通过|正式版已验证|正式可用)", text):
-        report("keep package rehearsal distinct from formal acceptance")
+    ):
+        report("restore personal package preparation and offline verification safeguards")
+
+    # Keep the acceptance evidence scoped to the reviewed release, not older appendix entries.
+    instructions, _, appendix = text.partition("\n## 验收记录\n")
+    release = appendix.partition(f"### {tag} 正式版\n")[2].partition("\n### ")[0]
+    if tag == "v0.1.4":
+        for variable, field, length in (
+            ("PackageCommit", "指向完整提交 ", 40),
+            ("NoticeHash", "| notice.json | ", 64),
+            ("TrustedHash", "| notice.json | ", 64),
+            ("EntryHash", "| 包外组装指令 | ", 64),
+        ):
+            value = re.findall(rf"^\${variable} = '([0-9a-f]{{{length}}})'$", text, re.M)
+            record = next((line for line in release.splitlines() if field in line), "")
+            if len(value) != 1 or value[0] not in record:
+                report(f"match {variable} to the release record")
+    if tag == "v0.1.4" and (
+        "Git v0.1.3 迁入 v0.1.4 完整应用包及原版离线回滚均已通过" not in release
+        or "正式包间升级及其原版回滚仍待验证" not in release
+        or "本版未验证实际 Host，未调用真实供应商" not in release
+        or re.search(
+            r"完整包仅供隔离演练|未对公开包重跑迁移与回滚|迁入完整包仅候选演练",
+            instructions + release,
+        )
+    ):
+        report("restore the v0.1.4 migration, offline rollback and verification limits")
+    if re.search(
+        r"(?:完整包|包间升级).{0,15}(?:已正式支持|正式通过|正式版已验证|正式可用|已通过|已验证)",
+        instructions + "\n" + release,
+    ):
+        report("do not claim blanket package or package-to-package acceptance")
 
 
 def validate(root: Path, manual=None, loader=None, expected=None):
@@ -757,7 +811,7 @@ def validate(root: Path, manual=None, loader=None, expected=None):
         f'"{tag}"',
         "release-publish",
         "$BundleSize,$Digest = $Values",
-    ) != (1 if package_enabled else 0):
+    ) != (3 if package_enabled else 0):
         report("restore portable bootstrap size and preparation; reject historical placeholders")
     if (
         "Schema 5" not in text
