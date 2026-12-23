@@ -924,6 +924,7 @@ def test_origin_and_local_tag_are_not_guessed(package, tmp_path, monkeypatch):
 @pytest.mark.component
 def test_sentinel_env_never_sent_to_git(package, tmp_path, monkeypatch):
     m = package("maintenance_release")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:8080")
     for key in ("GH_TOKEN", "GITHUB_TOKEN", "GIT_ASKPASS", "GIT_CONFIG_PARAMETERS"):
         monkeypatch.setenv(key, "sentinel")
 

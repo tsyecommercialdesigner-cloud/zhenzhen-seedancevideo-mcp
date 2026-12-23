@@ -128,6 +128,8 @@ class CleanupService:
                         "SELECT j.*,m.task_id FROM cleanup_jobs j JOIN material_copies m "
                         "USING(material_id) "
                         "WHERE j.state IN ('new','pending','deleting') AND "
+                        "m.task_id NOT IN (SELECT task_id FROM tasks "
+                        "WHERE instr(attention,'UPGRADE_HISTORY_PAUSED')>0) AND "
                         "(next_attempt_at IS NULL OR next_attempt_at<=?)",
                         (timestamp(self.wall()),),
                     )

@@ -65,20 +65,34 @@ def test_public_preparation(tmp_path):
         for block in TEXT.split("```powershell")[1:]
         if "$TrustedHash" in block.split("```", 1)[0]
     )
-    setup = TEXT.split("```powershell", 1)[1].split("```", 1)[0]
+    setup = TEXT.split("### Git 原目录升级", 1)[1].split("```powershell", 1)[1].split("```", 1)[0]
     base = next(line for line in TEXT.splitlines() if line.startswith("$Base = "))
     setup = setup.replace(r"'D:\MCP'", "$env:TEST_MCP_HOME")
     assert "$McpHome = $env:TEST_MCP_HOME" in setup
     prep = re.sub(r"(?m)^\$TrustedHash = .*", "$TrustedHash = $hash.ToLowerInvariant()", prep)
     script = tmp_path / "test.ps1"
     script.write_text(
-        setup
+        r"""
+$folder = Join-Path $env:TEST_MCP_HOME 'zhenzhen-seedancevideo-mcp'
+New-Item -ItemType Directory -Path "$folder\.git" -Force | Out-Null
+function git { $global:LASTEXITCODE=0; 'v0.1.0' }
+"""
+        + setup
         + base
         + r"""
 if ($Base -ne "$env:TEST_MCP_HOME\.maintenance\zhenzhen-seedancevideo-mcp\v0.1.4\git") {
     throw 'git path'
 }
 function uv { $global:LASTEXITCODE=0; $env:TEST_PYTHON }
+$hash = '1'*64
+try {
+"""
+        + prep
+        + r"""
+    throw 'missing notice accepted'
+} catch {
+    if ($_.Exception.Message -notlike '*notice.json*' -or $ExpectedCommit -or $Digest) { throw }
+}
 foreach ($file in Get-ChildItem *.json) {
     Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $KitDir 'notice.json') -Force
     $hash = (Get-FileHash $file.FullName).Hash
@@ -123,6 +137,13 @@ def test_structure_and_navigation(monkeypatch):
     monkeypatch.setattr(m, "powershell_errors", lambda blocks: [])
     for old, new in [
         ("## 2. 安装", ""),
+        (m.DOCS, "docs/"),
+        ("scripts/application_bootstrap.ps1)", "scripts/wrong.ps1)"),
+        ("不在 GitHub Release", "请到 GitHub Release"),
+        ("维护者索取", "附件中寻找"),
+        ("Get-CimInstance Win32_Process", "Get-Process"),
+        (". $PrepareGit", "# omitted"),
+        ("Test-Path -LiteralPath $Notice -PathType Leaf", "$false"),
         ("## 2. 安装", "## 2. 安装\n## 2. 安装"),
         ("## 2. 安装", "## 4. 升级"),
         ("## 2. 安装", "## 3. 配置"),
@@ -201,7 +222,7 @@ def repo(tmp_path):
         "maintenance/src/seedance_maintenance/cli.py",
         "maintenance/src/seedance_maintenance/matrix.json",
         "src/zhenzhen_seedance_video/protocol_probe.py",
-        *set(re.findall(r"\]\((docs/[^)#]+)", TEXT)),
+        *set(re.findall(r"/(docs/[^)#]+)", TEXT)),
     ]:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, root / name)
@@ -234,7 +255,7 @@ def test_copy_roundtrip(repo, monkeypatch):
     )
     assert m.git(root, "check-ignore", file)
     original = file.read_bytes()
-    assert f"/blob/{commit}/docs/".encode() in original
+    assert m.DOCS.encode() in original
     file.write_bytes(original + "- 安装 通过 2026-12-21\n".encode())
     saved = file.read_bytes()
     (root / "uv.lock").write_text("bad")
@@ -388,7 +409,11 @@ def test_download_and_cache_checks(tmp_path, fake_http):
     blocks = re.findall(r"```powershell\n(.*?)```", TEXT, re.S)
     fetch = next(b for b in blocks if "$Client = " in b)
     fetch = fetch[fetch.index("$Client = ") : fetch.index("& $Python -I -B $Entry")]
-    cache = next(b for b in blocks if "$Work = Join-Path" in b).split("$Work =", 1)[0]
+    cache = (
+        next(b for b in blocks if "$Work = Join-Path" in b)
+        .split("$Work =", 1)[0]
+        .split("$PrepareGit = {")[1]
+    )
     good = b"fixture"
     pin = hashlib.sha256(good).hexdigest()
     fake_http.responses.extend(
@@ -631,8 +656,8 @@ if (!$global:checked -or $Tool -ne "$KitDir\recovery\tool") { throw 'order' }
 """,
         encoding="ascii",
     )
-    setup, guard, prepare, _, install = [
-        b.split("```", 1)[0] for b in TEXT.split("```powershell")[1:6]
+    setup, guard, prepare, install = [
+        b.split("```", 1)[0] for b in TEXT.split("```powershell")[1:5]
     ]
     setup = setup.replace(r"D:\MCP", str(home))
     assert str(home) in setup
@@ -680,3 +705,46 @@ if ($RootDir -ne "$McpHome\zhenzhen-seedancevideo-mcp" -or $ProjectDir -ne $Root
     )
     assert result.returncode == 0 and b"PATHS_OK" in result.stdout, result.stderr
     assert b"TOOL_VERIFIED" in result.stdout and not app.exists()
+
+
+@pytest.mark.component
+def test_manual_shutdown_gate(tmp_path):
+    """Run only the reviewed process check with synthetic CIM data."""
+    blocks = re.findall(r"```powershell\n(.*?)```", TEXT, re.S)
+    check = next(b for b in blocks if "Get-CimInstance Win32_Process" in b)
+    guard = next(b for b in blocks if "seedance-maintenance upgrade " in b).split(". $PrepareGit")[
+        0
+    ]
+    script = tmp_path / "shutdown.ps1"
+    script.write_text(
+        r"""
+$ErrorActionPreference='Stop'
+function Get-CimInstance {
+    if ($case -eq 'error') { throw 'CIM unavailable' }
+    if ($case -eq 'empty') { return }
+    [pscustomobject]@{ProcessId=123; Name='python.exe'; CommandLine=$case}
+}
+foreach ($case in 'empty','python -m unrelated backend','python -m zhenzhen_seedance_video backend',
+                  'python -I -B -m "zhenzhen_seedance_video" stdio','error') {
+    $blocked = $false
+    try {
+"""
+        + check
+        + r"""
+    } catch { $blocked=$true }
+    $expected = $case -notin 'empty','python -m unrelated backend'
+    if ($blocked -ne $expected) { throw "incorrect process check: $case" }
+    $stopped=$false
+    try {
+"""
+        + guard
+        + r"""
+    } catch { $stopped=$true }
+    if ($stopped -ne $expected) { throw 'upgrade guard' }
+}
+""",
+        encoding="utf8",
+    )
+    subprocess.run(
+        ["pwsh", "-NoProfile", "-NonInteractive", "-File", script], check=True, timeout=30
+    )

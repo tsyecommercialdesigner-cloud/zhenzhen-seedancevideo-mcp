@@ -238,11 +238,14 @@ def doctor(root, meta):
         commit=meta["commit"],
         host="unverified",
         provider="unverified",
+        history=state.inspect_history(),
         lock="unchecked",
         tool=str(Path(sys.prefix)),
         action="stop",
         blockers=[],
     )
+    if result["history"]["status"] in ("unknown", "pending_admission"):
+        return dict(result, blockers=[result["history"].get("reason", "PENDING_ADMISSION")])
     pending = state.absolute(shared_root() / "runtime/package.pending")
     if pending.exists():
         return dict(result, action="inspect-original-manifest", blockers=["RESUME_REQUIRED"])
@@ -508,6 +511,7 @@ def advance(record, folder, rollback):
         result = "verified"
     data_matches(record, root)
     check(list(map(str, paths_for(root))) == record["paths"], "CONFIGURATION_DRIFT")
+    state.history(shared_root() / "state", publish=True, rollback=rollback)
     recovery.journal(folder, result)
     pending.unlink()
     return result
@@ -549,5 +553,6 @@ def execute(root, *, rollback=False, manifest=None, verified=None):
             original=record["original"],
             target=record["target"],
             host="unverified",
+            history=state.inspect_history(),
             handoff=handoff(record, rollback),
         )

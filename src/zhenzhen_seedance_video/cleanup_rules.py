@@ -4,6 +4,8 @@ import uuid
 
 
 def cleanup_reason(row):
+    if "UPGRADE_HISTORY_PAUSED" in row["attention"]:
+        return None
     if row["auto_mode"] == "abandoned":
         return "explicit_abandon"
     if row["locally_cancelled"]:
