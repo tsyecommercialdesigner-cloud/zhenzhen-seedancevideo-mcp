@@ -405,3 +405,22 @@ Windows 10.0.26100 来宾，依次为原版、package-doctor、package-upgrade�
 ### 第三层 Windows PowerShell 测试进程超时
 
 #80 的第二层 1,245 项通过。#81 在候选 dc22ef7a 上的 [第三层运行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/50980935258) 两次分别为 449 通过、2 超时和 447 通过、4 超时。均为 test_package_system_bootstrap 的独立 powershell.exe 进程超过 25 秒，涉及 ok、duplicate，第二次还包括 case、overflow。未证实耗时发生在哪个内部阶段。原样本机 13 项通过（12.91 秒）。只将该合成契约测试的进程等待上限改为 90 秒，仍需逐项核对成功和拒绝行为，无跳过或自动重试，不改变实际入口、业务超时或生产策略。修改后本地 13 项通过（12.25 秒），全仓 Ruff 两项通过。须以新候选独立验收，不能沿用旧运行。
+
+## v0.1.4 公开后复验与手册校正（2026-12-23）
+
+- [正式发行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.4) 493981957，目标 e99e8bdb89820a2f87c2881dc0e8235a85090b0a。沿用已核实的公开核验块原件与包外指令，摘要及五件附件见[手册](../MANUAL.md#验收记录)。使用正式证明、校验和、维护 ZIP 和 Python 3.14.11 官方嵌入式原包重新组装。工作站联网准备使用已有代理。断网复验、首次安装、拒绝重复安装及本地协议已单独通过。
+- 迁入轮自用包 SHA-256 为 7dc15260a3404ced9cd66e937ec14374137f4c17145d988ca61bd47c397528c3，仅标识本次组装。独立 Git v0.1.3 安装来自 fe4815c3bebcdc9b28a65788905b97d49b9bada1，按原锁安装。脚本 scripts/ci_application.py 的 git 场景在 Windows Sandbox 内禁用来宾网卡，无默认路由，外部 TCP 对照为通、断、通。原版检查、诊断、迁入、目标版本、协议、回滚与原版协议七步均在断网阶段退出 0。
+- 回滚前锁住自用包、移走材料目录并使新旧解释器入口失效。保留的工具与同一备份清单恢复至上述 v0.1.3 原提交。迁入后、回滚后均与初始合成数据逐件比对，.env、含一条任务的 tasks.sqlite3、输出文件及托管素材的 SHA-256、所有者、组、DACL 全部一致。应用观测范围内 REST、GraphQL、外联尝试均为 0，未做整机审计。未验证实际 Host 或调用真实供应商。正式包间升级与其回滚仍待验证，合成演练不计为正式验收，手册 A/B 切换条件未同时满足。
+- 本轮依据以上实测记录修订手册、组装说明和校验器，未重复运行 Sandbox。校验器限定来源与恢复版本、当版验收记录及包间升级边界。隔离运行 test_manual_deployment、test_manual_gate、test_ci_docs、test_ci_manual_only、test_ci_backfill 五组，128 项通过（163.03 秒）。手册静态校验、全仓 Ruff 检查与格式检查通过。未运行全仓测试、构建或远端 CI。
+
+### v0.1.4 路径模板与手册回归
+
+完整包首次安装和 Git v0.1.3 迁入共用离线目录及安装根模板。系统 Windows PowerShell 5.1 用合成指令实跑带空格的路径、同窗口组装传值与重新设置目录后复用摘要两种情况。核对工具及材料路径、复验先于准备工具、应用目录不被提前创建。另用正式原件对照核验块和包外指令摘要，执行校验段到创建可信脚本块为止，未调用实际下载、安装、Host 或供应商。未重跑 Sandbox。
+
+初测修正合成摘要大小写和跨 PowerShell 版本模块路径继承。首轮五组 135 通过、2 失败，旧 Git 夹具从已移除的交互提示中间接取得独立渠道说明，现显式提供示例正文。最终以隔离环境复跑上述五组，137 项通过（174.70 秒）。手册校验、全仓 Ruff 两项（371 文件格式通过）、Markdown 链接、敏感信息和 git diff --check 均通过。未运行全仓测试或远端 CI。
+
+### v0.1.4 统一维护根目录（2026-12-23）
+
+手册 A 用 $McpHome 派生应用目录与 `D:\MCP\.maintenance\zhenzhen-seedancevideo-mcp\v0.1.4`。自用包、包外指令和核验块共用版本目录，完整包与 Git 工具分别使用 recovery 和 git 子目录。旧备份按原路径使用，未搬移任务库、产物或既有工具。
+
+隔离环境中用带空格的根目录运行 Windows PowerShell 5.1 合成组装、摘要复用与 PowerShell 7 Git 核验块读取，三项通过。校验器回归覆盖项目隔离、工具及核验块错放、二次赋值等错误。上述五组 143 项通过（166.13 秒）。手册静态校验、全仓 Ruff 检查、格式检查（371 文件）、本地链接、敏感信息及差异检查通过。未执行真实下载、安装迁移、Sandbox、Host 配置、供应商调用、全仓测试或远端 CI。

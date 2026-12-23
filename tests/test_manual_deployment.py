@@ -65,15 +65,22 @@ def test_public_preparation(tmp_path):
         for block in TEXT.split("```powershell")[1:]
         if "$TrustedHash" in block.split("```", 1)[0]
     )
+    setup = TEXT.split("```powershell", 1)[1].split("```", 1)[0]
+    base = next(line for line in TEXT.splitlines() if line.startswith("$Base = "))
+    setup = setup.replace(r"'D:\MCP'", "$env:TEST_MCP_HOME")
+    assert "$McpHome = $env:TEST_MCP_HOME" in setup
+    prep = re.sub(r"(?m)^\$TrustedHash = .*", "$TrustedHash = $hash.ToLowerInvariant()", prep)
     script = tmp_path / "test.ps1"
     script.write_text(
-        r"""
-function uv { $global:LASTEXITCODE=0; $env:TEST_PYTHON }
-function Read-Host($prompt) {
-    if ($prompt -like '*SHA*') {return $hash}
-    return $file.FullName
+        setup
+        + base
+        + r"""
+if ($Base -ne "$env:TEST_MCP_HOME\.maintenance\zhenzhen-seedancevideo-mcp\v0.1.4\git") {
+    throw 'git path'
 }
+function uv { $global:LASTEXITCODE=0; $env:TEST_PYTHON }
 foreach ($file in Get-ChildItem *.json) {
+    Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $KitDir 'notice.json') -Force
     $hash = (Get-FileHash $file.FullName).Hash
     if ($file.Name -eq 'hash.json') { $hash = '1'*64 }
     $ExpectedCommit = 'stale'
@@ -101,7 +108,11 @@ foreach ($file in Get-ChildItem *.json) {
         ["pwsh", "-NoProfile", "-File", script],
         capture_output=True,
         timeout=30,
-        env={**os.environ, "TEST_PYTHON": sys.executable},
+        env={
+            **os.environ,
+            "TEST_PYTHON": sys.executable,
+            "TEST_MCP_HOME": str(tmp_path / "Git MCP"),
+        },
     )
     assert result.returncode == 0 and b"PASS" in result.stdout, result.stderr
 
@@ -553,12 +564,33 @@ def test_release_copy(repo, tmp_path, monkeypatch):
         ("package-rollback --project-dir $RootDir", "package-rollback --project-dir $ToolDir"),
         ("Git v0.1.3 原提交", "Git v0.1.2 原提交"),
         ("原包版本与原提交", "Git v0.1.3 原提交"),
-        ("完整包仅供隔离演练", "完整包已正式支持"),
-        ("包间升级仅合成演练，正式待确认", "包间升级正式通过"),
+        ("迁入 v0.1.4 完整应用包已验证", "迁入完整包仅候选演练，正式待确认"),
+        ("离线回滚至 Git v0.1.3 原提交已验证", "回滚待验证"),
+        ("正式包间升级待验证，仅做过合成演练", "包间升级正式通过"),
+        ("原版离线回滚均已通过", "原版离线回滚待验证"),
+        ("正式包间升级及其原版回滚仍待验证", "正式包间升级及其原版回滚已通过"),
+        ("本版未验证实际 Host，未调用真实供应商", "实际 Host 和供应商均已验证"),
+        ("**公开后**", "**公开后** 完整包已正式支持。"),
+        ("**公开后**", "**公开后** 正式包间升级已验证。"),
+        ("**公开后**", "**公开后** 未对公开包重跑迁移与回滚。"),
+        ("### v0.1.4 正式版", "### v0.1.3 正式版"),
         (" -Kit $Kit -Prepare", " -Kit $Kit -VerifyOnly"),
         (" -Kit $Kit -VerifyOnly", " -Kit $Kit -Prepare"),
         ("$EntryHash -cne $actual", "$EntryHash -ceq $actual"),
         ("仅限本人使用，不得转发或上传", "自用包可以分发"),
+        (r".maintenance\$ProjectName\$PackageTag", r".maintenance\$PackageTag"),
+        ("$ProjectDir = $RootDir", "$ProjectDir = $KitDir"),
+        ("$RootDir = Join-Path $McpHome", "$RootDir = Join-Path $KitDir"),
+        ("$Notice = Join-Path $KitDir", "$Notice = Join-Path $RootDir"),
+        ("$Base = Join-Path $KitDir", "$Base = Join-Path $ProjectDir"),
+        ("$Base = Join-Path $KitDir 'git'", "$Base = Join-Path $KitDir 'git'\n$Base = $RootDir"),
+        ("$Kit = Join-Path $KitDir", "$Kit = Join-Path $RootDir"),
+        ("$BaseDir = Join-Path $KitDir", "$BaseDir = Join-Path $RootDir"),
+        ("$KitHash = $result.SHA256", "$KitHash = (Get-FileHash $Kit).Hash"),
+        ("$EntryHash = 'a499", "$EntryHash = 'b499"),
+        ("$PackageCommit = 'e99e", "$PackageCommit = '199e"),
+        ("$TrustedHash = 'e89e", "$TrustedHash = '189e"),
+        ("$NoticeHash = 'e89e", "$NoticeHash = '189e"),
         ("$KitHash -notmatch", "$KitHash -match"),
     ],
 )
@@ -573,3 +605,78 @@ def test_package_instructions(monkeypatch, old, new):
         lambda p, *a, **kw: changed if p == ROOT / "MANUAL.md" else read(p, *a, **kw),
     )
     assert m.validate(ROOT)
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("reuse", [False, True])
+def test_personal_zip_template(tmp_path, reuse):
+    """Run the documented Windows PowerShell flow with synthetic release bytes."""
+    import base64
+
+    home = tmp_path / "personal MCP"
+    app = home / "zhenzhen-seedancevideo-mcp"
+    directory = home / ".maintenance" / app.name / TAG
+    directory.mkdir(parents=True)
+    entry = directory / "application_bootstrap.ps1"
+    entry.write_text(
+        r"""
+param($Materials,$TrustedSha256,$Tag,$Commit,$Kit,[switch]$Prepare,[switch]$VerifyOnly,$Tool)
+if ($Prepare) {
+    [IO.File]::WriteAllText($Kit,'fixture')
+    return [pscustomobject]@{ SHA256=(Get-FileHash $Kit).Hash; Verify='RECHECK' }
+}
+if ($VerifyOnly) { $global:checked=$true; return }
+if (!$global:checked -or $Tool -ne "$KitDir\recovery\tool") { throw 'order' }
+'TOOL_VERIFIED'
+""",
+        encoding="ascii",
+    )
+    setup, guard, prepare, _, install = [
+        b.split("```", 1)[0] for b in TEXT.split("```powershell")[1:6]
+    ]
+    setup = setup.replace(r"D:\MCP", str(home))
+    assert str(home) in setup
+    guard = re.sub(
+        r"(?m)^\$EntryHash = .*",
+        f"$EntryHash = '{hashlib.sha256(entry.read_bytes()).hexdigest()}'",
+        guard,
+    )
+    flow = setup + guard + prepare
+    if reuse:
+        flow += (
+            """
+$global:saved = $KitHash
+function Read-Host($prompt) {
+    if ($prompt -notlike '*SHA256*') { throw 'unexpected path prompt' }
+    return $global:saved
+}
+"""
+            + setup
+            + guard
+        )
+    script = (
+        flow
+        + install
+        + r"""
+if ($RootDir -ne "$McpHome\zhenzhen-seedancevideo-mcp" -or $ProjectDir -ne $RootDir -or
+    $KitDir -ne "$McpHome\.maintenance\zhenzhen-seedancevideo-mcp\v0.1.4" -or
+    $Kit -ne "$KitDir\Seedance-v0.1.4-win_amd64.zip" -or
+    $ToolExe -ne "$KitDir\recovery\tool\python.exe" -or
+    $TargetArgs[1] -ne $RootDir -or $TargetArgs[3] -ne "$KitDir\recovery\materials") {throw 'paths'}
+'PATHS_OK'
+"""
+    )
+    result = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-EncodedCommand",
+            base64.b64encode(script.encode("utf-16le")).decode(),
+        ],
+        env={k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"},
+        capture_output=True,
+        timeout=90,
+    )
+    assert result.returncode == 0 and b"PATHS_OK" in result.stdout, result.stderr
+    assert b"TOOL_VERIFIED" in result.stdout and not app.exists()
