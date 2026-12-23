@@ -424,3 +424,14 @@ Windows 10.0.26100 来宾，依次为原版、package-doctor、package-upgrade�
 手册 A 用 $McpHome 派生应用目录与 `D:\MCP\.maintenance\zhenzhen-seedancevideo-mcp\v0.1.4`。自用包、包外指令和核验块共用版本目录，完整包与 Git 工具分别使用 recovery 和 git 子目录。旧备份按原路径使用，未搬移任务库、产物或既有工具。
 
 隔离环境中用带空格的根目录运行 Windows PowerShell 5.1 合成组装、摘要复用与 PowerShell 7 Git 核验块读取，三项通过。校验器回归覆盖项目隔离、工具及核验块错放、二次赋值等错误。上述五组 143 项通过（166.13 秒）。手册静态校验、全仓 Ruff 检查、格式检查（371 文件）、本地链接、敏感信息及差异检查通过。未执行真实下载、安装迁移、Sandbox、Host 配置、供应商调用、全仓测试或远端 CI。
+
+## 2026-12-23 · v0.1.4 发布后手册默认目录实测
+
+基线为 main `f049c9b892dedba7f5cc2d1795b793890c16faa3`，手册 blob `daa86067dc11ce9c99a7798a7c434f9440ef8085`。从该提交直接提取 PowerShell 代码块，使用 Windows Sandbox 内的 Windows PowerShell 5.1（SYSTEM）。来宾只有 C 盘，测试前在来宾内挂载临时 NTFS D 盘。保留原文 `$McpHome = 'D:\MCP'`，应用为 `D:\MCP\zhenzhen-seedancevideo-mcp`，维护目录为 `D:\MCP\.maintenance\zhenzhen-seedancevideo-mcp\v0.1.4`。
+
+- 联网准备有环境限制。首个来宾运行原文组装时传输停滞，Python 官方 ZIP 对照请求返回 HTTP 200 但未下载完整，停止该来宾。改在宿主机隔离目录用已有代理执行组装，调整 A 的根目录，核验及组装代码块不变。复用正式核验块和包外指令，复核发布 493981957、提交 `e99e8bdb89820a2f87c2881dc0e8235a85090b0a`、发行证明、附件及官方 Python 3.14.11 摘要。自用 ZIP 共 59,245,773 字节，SHA-256 为 `a0032288aa9976d6ba40728b33078480e90d31165b90e43a98d299c295e31863`。
+- 两个新来宾分别使用同一 ZIP。按手册放置材料，自动向 Read-Host 提供组装摘要、操作返回的备份 ID，未手填 ZIP 绝对路径。仅切换来宾网卡，断网阶段检查无活动网卡、无默认路由、外部 HTTPS 连接对照失败。
+- 首次安装在无 Git、uv、gh、Python 命令的环境执行。复验、引导、安装和自检命令原文通过，返回 TOOL_VERIFIED、INSTALL_OK，核对安装路径、版本、提交及 `0.1.4 local=ok`，恢复来宾联网后对照成功。
+- 迁入夹具使用 Git v0.1.3 原提交 `fe4815c3bebcdc9b28a65788905b97d49b9bada1`、锁定依赖、Python 3.12.14 和合成数据。首次准备发现换行差异，仅对来宾夹具设置本库 core.autocrlf=true 匹配 CRLF 签出，确认工作区干净后执行手册。两次 package-doctor 均无阻断且指向该 Git 原版，package-upgrade 返回 UPGRADE_OK 和目标提交，`0.1.4 local=ok`。
+- 在同一断网来宾移开自用 ZIP 和 recovery 下的 materials，保留恢复工具与备份。清除路径变量后重跑 A，按备份 ID 定位原清单，package-rollback 返回 ROLLBACK_OK、相同备份 ID 和 Git 原提交，复核 HEAD 及 `0.1.3 local=ok`。迁入及回滚后分别比对 .env、含一条已结算任务的 SQLite 库、模拟视频及素材的 SHA-256、所有者、组和 DACL，四项均与操作前一致。恢复联网后对照成功。
+- 上述断网命令块可按顺序直接执行。使用代码块自动化，未测人工剪贴板操作、普通用户权限、实际 Host、供应商或正式完整包之间的升级。来宾内默认路径联网组装未确认通过。
