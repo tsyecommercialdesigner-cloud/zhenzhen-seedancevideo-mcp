@@ -107,6 +107,8 @@ def test_pinned_powershell_roundtrip(tmp_path, monkeypatch):
         "release_control.py",
         "quality_gate.py",
         "ci_acceptance.py",
+        "ci_handoff.py",
+        "ci_package_gate.py",
         "ci_network_evidence.py",
         "ci_operations.py",
     ):

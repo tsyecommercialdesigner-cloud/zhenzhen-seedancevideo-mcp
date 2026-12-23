@@ -1965,5 +1965,16 @@
     "status": "removed",
     "release_condition": "After recording this local rehearsal",
     "cleanup": "Recorded 11 passing guest scenarios. All guests stopped including failed attempts. Removed 16 internal pytest links, private downloads, Git fixture, build, kit and local reports. Rescan found no guest or directory."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/pr86",
+    "purpose": "PR 86 isolated import and maintenance roundtrip regression",
+    "version": "0.1.4 / uv 0.12.9",
+    "task": "move-application-acceptance-to-local-sandbox",
+    "owner": "Agent",
+    "created": "2026-12-23",
+    "status": "removed",
+    "release_condition": "After recording regression results",
+    "cleanup": "Removed 26 internal links and private tool, cache, fixture and environments. Rescan confirmed absence."
   }
 ]
