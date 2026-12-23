@@ -19,7 +19,7 @@ import release_control as release  # noqa: E402
 
 LOCAL_RUN = subprocess.run
 SHA = "a" * 40
-CONTROL = "b" * 40
+CONTROL = SHA
 VERSION = "1.2.3"
 TAG = "v" + VERSION
 REPO = release.REPOSITORY
@@ -208,7 +208,8 @@ def platform(tmp_path, monkeypatch, env):
             for name in (
                 "Verify acceptance",
                 "Exercise frozen maintenance candidate",
-                "Exercise frozen application",
+                "Record frozen batch",
+                "Save batch reference",
                 "Upload roundtrips",
                 "Verify and publish",
                 "Verify and draft",
@@ -252,6 +253,12 @@ def platform(tmp_path, monkeypatch, env):
                     ["draft", "publish"] if state["approval"] == "both" else [state["approval"]]
                 )
             ]
+        if path.endswith("/actions/runs/92"):
+            return dict(
+                api("actions/actions/runs/91"), id=92, path=release.handoff.PUBLISH, workflow_id=21
+            )
+        if path.endswith("/release-publish.yml"):
+            return dict(id=21, path=release.handoff.PUBLISH)
         if path.endswith("/actions/runs/91"):
             return dict(
                 id=91,
@@ -305,7 +312,7 @@ def platform(tmp_path, monkeypatch, env):
         state["writes"].append(method)
         if path.endswith("/git/refs"):
             assert payload["sha"] == SHA
-            state["tag"] = CONTROL if state["wrong_tag"] else SHA
+            state["tag"] = "b" * 40 if state["wrong_tag"] else SHA
         if method == "PATCH":
             state["public"] = True
         return {"id": 10, "draft": True, "tag_name": TAG}
@@ -332,8 +339,28 @@ def platform(tmp_path, monkeypatch, env):
     env["IDENTITY_SHA"] = release.fingerprint(data)
     release.main("freeze", env)
     env["PROOF_SHA"] = release.digest(folder / release.PROOF)
+    from test_ci_package_gate import metadata, sample
+
+    gate = release.gate
+    monkeypatch.setattr(gate, "metadata", lambda folder, p: metadata(p["version"], p["sha"]))
+    env["REGRESSION_ID"] = "95"
+    release.main("handoff", env)
+    state["hand"] = json.loads((tmp_path / "handoff.json").read_bytes())
+    state["completed"] = True
+    state["fetch"] = release.handoff.fetch
+    monkeypatch.setattr(release.handoff, "fetch", lambda *a: state["hand"])
+    proof = json.loads((folder / release.PROOF).read_bytes())
+    files = gate.snapshot(folder, proof)
+    app = release.handoff.project(proof, metadata(VERSION, SHA), files, sample(proof, files))
+    state["link"] = dict(run_id=92, attempt=1, application=app)
+    env.update(
+        GITHUB_RUN_ID="92", GITHUB_WORKFLOW_REF=f"{REPO}/{release.handoff.PUBLISH}@refs/heads/main"
+    )
+    Path(env["GITHUB_EVENT_PATH"]).write_text(
+        json.dumps(dict(inputs=dict(receipt=release.handoff.encode(app))))
+    )
     env["RECEIPT"] = "b" * 64
-    env["ACCEPTANCE"] = release.fingerprint([env["IDENTITY_SHA"], env["PROOF_SHA"], env["RECEIPT"]])
+    env["ACCEPTANCE"] = release.fingerprint([data, state["link"], env["RECEIPT"]])
     return state, folder
 
 
@@ -372,7 +399,7 @@ def test_release_pipeline(platform, env, monkeypatch, case):
     if case == "head":
         state["head"] = SHA
     if case == "history":
-        state["history"] = CONTROL
+        state["head"] = "b" * 40
     if case == "lock":
         state["bad_lock"] = True
     if case == "unverified":
@@ -392,7 +419,7 @@ def test_release_pipeline(platform, env, monkeypatch, case):
 
         monkeypatch.setattr(release.ci, "job_for", changed)
     if case == "stale":
-        env["IDENTITY_SHA"] = "f" * 64
+        state["hand"]["notes"] = "different"
     if case == "job":
         state["job"]["conclusion"] = "failure"
     if case == "skipped":
@@ -404,7 +431,7 @@ def test_release_pipeline(platform, env, monkeypatch, case):
     if case == "mixed":
         state["attempt"] = 3
     if case == "wrong_id":
-        env["PACKAGES_ID"] = "95"
+        state["hand"]["packages_id"] = 95
     if case == "tampered":
         next(folder.glob("*.whl")).write_bytes(b"corrupted")
     if case == "extra":
@@ -427,7 +454,6 @@ def test_release_pipeline(platform, env, monkeypatch, case):
         expected = {"partial": ["POST", "POST", "upload"], "wrong_tag": ["POST"]}
         assert state["writes"] == expected.get(case, [])
         return
-    release.main("qualify", env)
     release.main("draft", env)
     assert state["writes"] == ["POST", "POST"] + ["upload"] * 5
     if case != "no_public":
@@ -527,7 +553,12 @@ def test_quality_workflow_and_rulesets():
         "notes",
         "acceptance_reviewed",
     }
-    jobs = release_gate["jobs"]
+    publish = yaml.safe_load((directory / "workflows/release-publish.yml").read_text())
+    assert set(publish[True]) == {"workflow_dispatch"}
+    assert list(publish[True]["workflow_dispatch"]["inputs"]) == ["receipt"]
+    assert publish["concurrency"] == release_gate["concurrency"]
+    assert list(release_gate["jobs"]) == ["qualify", "regression", "candidate"]
+    jobs = release_gate["jobs"] | publish["jobs"]
     assert list(jobs) == [
         "qualify",
         "regression",
@@ -705,17 +736,61 @@ def test_same_batch_public_audit(platform, env, monkeypatch, tmp_path, qualified
             release.main("aggregate", env)
         assert not state["writes"]
     path.write_text(json.dumps(report))
+    import io
+
+    # Emulate four immutable Actions uploads, then a fresh workspace per B job.
+    (reports / "handoff.json").write_text(json.dumps(state["hand"]))
+    batches = [
+        ("packages", [folder / name for name in proof["files"]]),
+        ("qualification", [folder / release.PROOF]),
+        ("regression", [reports / "regression.json"]),
+        ("roundtrips", [path, reports / "installations.json", reports / "handoff.json"]),
+    ]
+    payloads = {}
+    state["assets"].clear()
+    for aid, (key, paths) in enumerate(batches, 93):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for part in paths:
+                archive.write(part, part.name)
+        payloads[str(aid)] = buffer.getvalue()
+        state["assets"].append(
+            dict(
+                name=key + "-91-1",
+                id=aid,
+                expired=False,
+                workflow_run=dict(id=91),
+                digest="sha256:" + hashlib.sha256(buffer.getvalue()).hexdigest(),
+            )
+        )
+
+    def pull(args, **kwargs):
+        assert args[:2] == ["gh", "api"]
+        return payloads[args[2].split("/")[-2]]
+
+    monkeypatch.setattr(subprocess, "check_output", pull)
+    monkeypatch.setattr(release.handoff, "fetch", state["fetch"])
+
+    def workspace(name):
+        target = tmp_path / name
+        target.mkdir()
+        env["RUNNER_TEMP"] = str(target)
+
+    workspace("aggregate")
     release.main("aggregate", env)
     assert not state["writes"]
+    workspace("missing")
     saved = env["RECEIPT"]
     env["RECEIPT"] = "0" * 64
     with pytest.raises(ValueError, match="Missing acceptance"):
         release.main("draft", env)
     assert not state["writes"]
+    workspace("draft")
     env["RECEIPT"] = saved
     release.main("draft", env)
     assert not state["public"]
     state["approval"] = "both"
+    workspace("publish")
     release.main("publish", env)
     state["completed"] = True
     verifier = release.acceptance.verifier
@@ -730,6 +805,51 @@ def test_same_batch_public_audit(platform, env, monkeypatch, tmp_path, qualified
         ),
     )
     writes = list(state["writes"])
-    block = publisher.audit(folder, 10, "reviewed")
+
+    def download(repo, rid, entries, key, dest, names):
+        assert rid == 92 and key == "acceptance"
+        (dest / "acceptance.json").write_bytes(
+            (tmp_path / "aggregate" / "acceptance.json").read_bytes()
+        )
+
+    monkeypatch.setattr(release.handoff, "download", download)
+    with pytest.raises(ValueError, match="Publish run required"):
+        publisher.audit(folder, 10, "reviewed")
+    block = publisher.audit(folder, 10, "reviewed", 92)
     assert block["assets"][release.PROOF]["sha256"] == env["PROOF_SHA"]
+    assert state["writes"] == writes
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("RELEASE_ENABLED", "false"),
+        ("GITHUB_REF_PROTECTED", "false"),
+        ("GITHUB_RUN_ATTEMPT", "2"),
+        ("GITHUB_RUN_ID", "91"),
+        ("GITHUB_RUN_ID", "93"),
+        ("GITHUB_REF", "refs/heads/dev"),
+        ("GITHUB_WORKFLOW_REF", "foreign"),
+    ],
+)
+def test_approval_cannot_move_between_runs(platform, env, key, value):
+    state, _ = platform
+    env[key] = value
+    with pytest.raises(ValueError):
+        release.main("draft", env)
+    assert not state["writes"]
+
+
+def test_no_second_write_or_republish(platform, env):
+    state, _ = platform
+    release.main("draft", env)
+    writes = list(state["writes"])
+    with pytest.raises(ValueError, match="Tag occupied"):
+        release.main("draft", env)
+    assert state["writes"] == writes
+    state["approval"] = "both"
+    state["public"] = True
+    env["ASSETS"] = "a" * 64
+    with pytest.raises(ValueError, match="Unexpected Release"):
+        release.main("publish", env)
     assert state["writes"] == writes

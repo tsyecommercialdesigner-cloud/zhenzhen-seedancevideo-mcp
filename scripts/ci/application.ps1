@@ -12,8 +12,11 @@ function Test-Control {
     finally {$client.Dispose()}
 }
 function Assert-Isolation {
-    if (@(Get-NetAdapter | Where-Object Status -eq Up).Count -or
+    if ($env:HTTP_PROXY -or $env:HTTPS_PROXY -or $env:ALL_PROXY -or
+        (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction SilentlyContinue).ProxyEnable -or
+        @(Get-NetAdapter | Where-Object Status -eq Up).Count -or
         @(Get-NetRoute | Where-Object DestinationPrefix -in '0.0.0.0/0','::/0').Count) {throw 'network'}
+    if (Test-Control) {throw 'online'}
 }
 function Invoke-Member($name,$exe,$argv,$pattern,[bool]$refuse=$false) {
     $log.active=$name
@@ -39,7 +42,9 @@ try {
         (Get-Command git,uv,gh,python -ErrorAction SilentlyContinue)) {throw 'not clean'}
     if (!(Test-Control)) {throw 'no control'}
     $stage='disconnect'
-    Get-NetAdapter | Where-Object Status -eq Up | Disable-NetAdapter -Confirm:$false
+    $connected=@(Get-NetAdapter | Where-Object Status -eq Up)
+    if (!$connected.Count) {throw 'no adapter'}
+    $connected | Disable-NetAdapter -Confirm:$false
     Start-Sleep -Seconds 2
     Assert-Isolation
     if (Test-Control) {throw 'online'}
@@ -113,10 +118,20 @@ c.close()
         [IO.File]::WriteAllText('C:\seed.py',$seed)
         & $old -I -B C:\seed.py
         if ($LASTEXITCODE) {throw 'SEED'}
+        $material=Join-Path $env:LOCALAPPDATA 'ZhenzhenSeedanceVideo\materials\sample'
+        $null=[IO.Directory]::CreateDirectory((Split-Path $material))
+        [IO.File]::WriteAllText($material,'fixture')
         function Get-FixtureHash {
-            (Get-FileHash -LiteralPath C:\MCP\.env,C:\Output\test.mp4,$db).Hash -join ','
+            foreach ($file in 'C:\MCP\.env','C:\Output\test.mp4',$db,$material) {
+                (Get-FileHash -LiteralPath $file).Hash
+                # Compare stored owner, group and DACL without Get-Acl resolving inherited ACEs.
+                $read='import sys,win32security as w;print(w.ConvertSecurityDescriptorToStringSecurityDescriptor(w.GetFileSecurity(sys.argv[1],7),1,7))'
+                $descriptor=& $ToolExe -I -B -c $read $file
+                if ($LASTEXITCODE -or !$descriptor) {throw 'ACL_READ'}
+                $descriptor
+            }
         }
-        $before=Get-FixtureHash
+        $before=(Get-FixtureHash) -join ','
         $env:PYTHONDONTWRITEBYTECODE='1'
         $null=Invoke-Member before $old @('-I','-B','-m','zhenzhen_seedance_video','--version') '0[.]1[.]3'
         if ($Case -eq 'git') {
@@ -139,11 +154,11 @@ c.close()
     $null=Invoke-Member version $AppExe @('-I','-B','-m','zhenzhen_seedance_video','--version') ([regex]::Escape($PackageTag.Substring(1)))
     $null=Invoke-Member probe $AppExe $probe 'local=ok'
     if ($Case -ne 'clean') {
-        if ($before -ne (Get-FixtureHash)) {throw 'MIGRATION_DATA'}
+        if ($before -ne ((Get-FixtureHash) -join ',')) {throw 'MIGRATION_DATA'}
         $manifest=Join-Path $env:LOCALAPPDATA "ZhenzhenMaintenance\$($log.backup)\manifest.json"
         if ($Case -eq 'new-data') {
             $null=Invoke-Fixture new-data 'PROTECTED' $true
-            if ($before -ne (Get-FixtureHash)) {throw 'NEW_DATA'}
+            if ($before -ne ((Get-FixtureHash) -join ',')) {throw 'NEW_DATA'}
             $log.data='protected'
             $log.ok=$true
             return
@@ -164,18 +179,28 @@ c.close()
         }
         if (($rollback|ConvertFrom-Json).backup -ne $log.backup) {throw 'BACKUP'}
         $log.restored=($rollback|ConvertFrom-Json).commit
-        if ($before -ne (Get-FixtureHash)) {throw 'RESTORED_DATA'}
+        if ($before -ne ((Get-FixtureHash) -join ',')) {throw 'RESTORED_DATA'}
         $log.data='preserved'
         $null=Invoke-Member restored $old $probe 'local=ok'
     }
     Assert-Isolation
     $log.ok=$true
 } catch {
+    $log.controlFailed=$_.Exception.Message -in 'no control','no adapter','network','online','PROXY'
     $log.failed=$stage; if($log.active){$log.failed=$log.active}; if($_.Exception.Message -cmatch "^[A-Z_]+$"){$log.codes=$_.Exception.Message}
     $log.line=$_.InvocationInfo.ScriptLineNumber
     $log.error=$_.Exception.GetType().Name
     throw
 } finally {
     if ($blocked) {$blocked.Dispose()}
+    if ($log.ok) {
+        Assert-Isolation
+        $connected | Enable-NetAdapter -Confirm:$false
+        for ($i=0;$i -lt 8;$i++) {
+            Start-Sleep -Seconds 2
+            if (Test-Control) {$log.control+=$true;break}
+        }
+        if ($log.control.Count -ne 3) {$log.controlFailed=$true;$log.ok=$false}
+    }
     $log|ConvertTo-Json -Depth 6|Set-Content -Encoding utf8 -LiteralPath C:\Results\result.json
 }

@@ -53,3 +53,10 @@
 /maintenance/src/seedance_maintenance/offline_source.py text eol=lf
 /maintenance/src/seedance_maintenance/package_install.py text eol=lf
 /maintenance/src/seedance_maintenance/package_transfer.py text eol=lf
+/.github/workflows/release-publish.yml text eol=lf
+/scripts/accept_application.py text eol=lf
+/scripts/ci_handoff.py text eol=lf
+/scripts/ci/application.ps1 text eol=lf
+/scripts/ci/prepare_member.ps1 text eol=lf
+/scripts/ci/guest_cases.py text eol=lf
+/scripts/ci/guest_observer.py text eol=lf

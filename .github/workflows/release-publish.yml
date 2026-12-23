@@ -1,0 +1,101 @@
+name: Publish frozen candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      receipt:
+        description: Reviewed local application acceptance JSON
+        type: string
+        required: true
+
+permissions: {}
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+env:
+  CI_QUEUE_TARGETS: ${{ vars.CI_QUEUE_TARGETS }}
+  RELEASE_ENABLED: ${{ vars.FOUR_TIER_RELEASE_ENABLED }}
+
+jobs:
+  release-quality:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      pull-requests: read
+      actions: read
+      checks: read
+      contents: read
+    outputs:
+      acceptance: ${{ steps.write.outputs.acceptance }}
+      receipt: ${{ steps.write.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          # The controller compares maintenance code, lockfiles and the reviewed offline record.
+      - name: Verify acceptance
+        id: write
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -E -s control/scripts/release_control.py aggregate
+      - name: Save batch reference
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: acceptance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/acceptance.json
+          if-no-files-found: error
+
+  draft:
+    needs: [release-quality]
+    runs-on: windows-2025
+    environment: release-draft
+    timeout-minutes: 15
+    permissions:
+      pull-requests: read
+      actions: read
+      checks: read
+      contents: write
+    outputs:
+      assets: ${{ steps.write.outputs.assets }}
+      draft_id: ${{ steps.write.outputs.draft_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+      - name: Verify and draft
+        id: write
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECEIPT: ${{ needs.release-quality.outputs.receipt }}
+          ACCEPTANCE: ${{ needs.release-quality.outputs.acceptance }}
+        run: python -E -s control/scripts/release_control.py draft
+
+  publish:
+    needs: [release-quality, draft]
+    runs-on: windows-2025
+    environment: release-publish
+    timeout-minutes: 15
+    permissions:
+      pull-requests: read
+      actions: read
+      checks: read
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+      - name: Verify and publish
+        id: write
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECEIPT: ${{ needs.release-quality.outputs.receipt }}
+          ACCEPTANCE: ${{ needs.release-quality.outputs.acceptance }}
+          ASSETS: ${{ needs.draft.outputs.assets }}
+          DRAFT_ID: ${{ needs.draft.outputs.draft_id }}
+        run: python -E -s control/scripts/release_control.py publish
