@@ -18,17 +18,17 @@ import ci_acceptance  # noqa: E402
 
 pytestmark = pytest.mark.documentation
 TEXT = (ROOT / "MANUAL.md").read_text("utf8")
-TAG = "v0.1.4"
+TAG = "v0.1.5"
 
 
 def fixture_notice(commit, bootstrap_hash):
     pin = dict(size=42, sha256="a" * 64)
     files = dict.fromkeys(
         (
-            "seedance-maintenance-0.1.4-win_amd64.zip",
+            "seedance-maintenance-0.1.5-win_amd64.zip",
             "SHA256SUMS.txt",
-            "zhenzhen_seedancevideo_mcp-0.1.4.tar.gz",
-            "zhenzhen_seedancevideo_mcp-0.1.4-py3-none-any.whl",
+            "zhenzhen_seedancevideo_mcp-0.1.5.tar.gz",
+            "zhenzhen_seedancevideo_mcp-0.1.5-py3-none-any.whl",
         ),
         pin,
     )
@@ -80,7 +80,7 @@ function git { $global:LASTEXITCODE=0; 'v0.1.0' }
         + setup
         + base
         + r"""
-if ($Base -ne "$env:TEST_MCP_HOME\.maintenance\zhenzhen-seedancevideo-mcp\v0.1.4\git") {
+if ($Base -ne "$env:TEST_MCP_HOME\.maintenance\zhenzhen-seedancevideo-mcp\v0.1.5\git") {
     throw 'git path'
 }
 function uv { $global:LASTEXITCODE=0; $env:TEST_PYTHON }
@@ -149,7 +149,7 @@ def test_structure_and_navigation(monkeypatch):
         ("## 2. 安装", "## 3. 配置"),
         ("#启用供应商生成", "#不存在"),
         (TEXT[TEXT.index("## 2. 安装") : TEXT.index("## 3. 配置")], "## 2. 安装\n\n"),
-        ("$BootstrapSize = 17942", "$BootstrapSize = 14806"),
+        ("$BootstrapSize = 18930", "$BootstrapSize = 14806"),
         ("## 6. 使用", "## 6. 使用\n<details>\n\n```json\n{}\n```\n\n</details>"),
         ("## 1. 下载", "## 1. 下载\nAPI_KEY=FAKE_EXAMPLE"),
     ]:
@@ -180,7 +180,7 @@ def test_structure_and_navigation(monkeypatch):
 def test_reminder(tool):
     for path, label in [
         ("MANUAL.md", "根手册"),
-        (".local/manuals/v0.1.4/MANUAL.md", TAG),
+        (".local/manuals/v0.1.5/MANUAL.md", TAG),
         ("docs/MANUAL.md", ""),
     ]:
         event = dict(
@@ -287,7 +287,7 @@ def test_copy_roundtrip(repo, monkeypatch):
 @pytest.mark.contract
 def test_unsafe_destination(repo):
     root, file, tag, commit = repo
-    for bad in ("../v0.1.4", "v0.1.4/..", "v0.1.2"):
+    for bad in ("../v0.1.5", "v0.1.5/..", "v0.1.2"):
         with pytest.raises((ValueError, subprocess.CalledProcessError)):
             m.check_copy(root, file, bad, commit, True, True)
     with pytest.raises(ValueError):
@@ -589,16 +589,13 @@ def test_release_copy(repo, tmp_path, monkeypatch):
         ("package-rollback --project-dir $RootDir", "package-rollback --project-dir $ToolDir"),
         ("Git v0.1.3 原提交", "Git v0.1.2 原提交"),
         ("原包版本与原提交", "Git v0.1.3 原提交"),
-        ("迁入 v0.1.4 完整应用包已验证", "迁入完整包仅候选演练，正式待确认"),
-        ("离线回滚至 Git v0.1.3 原提交已验证", "回滚待验证"),
+        ("迁入及原版离线回滚待验证", "迁入完整包已验证"),
+        ("v0.1.4 用户暂不升级", "v0.1.4 可以升级"),
         ("正式包间升级待验证，仅做过合成演练", "包间升级正式通过"),
-        ("原版离线回滚均已通过", "原版离线回滚待验证"),
         ("正式包间升级及其原版回滚仍待验证", "正式包间升级及其原版回滚已通过"),
         ("本版未验证实际 Host，未调用真实供应商", "实际 Host 和供应商均已验证"),
-        ("**公开后**", "**公开后** 完整包已正式支持。"),
-        ("**公开后**", "**公开后** 正式包间升级已验证。"),
-        ("**公开后**", "**公开后** 未对公开包重跑迁移与回滚。"),
-        ("### v0.1.4 正式版", "### v0.1.3 正式版"),
+        ("正式包间升级及其原版回滚仍待验证", "正式包间升级已验证"),
+        ("### v0.1.5 ", "### v0.1.3 "),
         (" -Kit $Kit -Prepare", " -Kit $Kit -VerifyOnly"),
         (" -Kit $Kit -VerifyOnly", " -Kit $Kit -Prepare"),
         ("$EntryHash -cne $actual", "$EntryHash -ceq $actual"),
@@ -612,10 +609,10 @@ def test_release_copy(repo, tmp_path, monkeypatch):
         ("$Kit = Join-Path $KitDir", "$Kit = Join-Path $RootDir"),
         ("$BaseDir = Join-Path $KitDir", "$BaseDir = Join-Path $RootDir"),
         ("$KitHash = $result.SHA256", "$KitHash = (Get-FileHash $Kit).Hash"),
-        ("$EntryHash = 'a499", "$EntryHash = 'b499"),
-        ("$PackageCommit = 'e99e", "$PackageCommit = '199e"),
-        ("$TrustedHash = 'e89e", "$TrustedHash = '189e"),
-        ("$NoticeHash = 'e89e", "$NoticeHash = '189e"),
+        ("$EntryHash = ", "$EntryHash = $null # "),
+        ("$PackageCommit = ", "$PackageCommit = $null # "),
+        ("$TrustedHash = ", "$TrustedHash = $null # "),
+        ("$NoticeHash = ", "$NoticeHash = $null # "),
         ("$KitHash -notmatch", "$KitHash -match"),
     ],
 )
@@ -666,6 +663,8 @@ if (!$global:checked -or $Tool -ne "$KitDir\recovery\tool") { throw 'order' }
         f"$EntryHash = '{hashlib.sha256(entry.read_bytes()).hexdigest()}'",
         guard,
     )
+    guard = re.sub(r"(?m)^\$PackageCommit = .*", "$PackageCommit = 'a' * 40", guard)
+    guard = re.sub(r"(?m)^\$NoticeHash = .*", "$NoticeHash = 'b' * 64", guard)
     flow = setup + guard + prepare
     if reuse:
         flow += (
@@ -684,8 +683,8 @@ function Read-Host($prompt) {
         + install
         + r"""
 if ($RootDir -ne "$McpHome\zhenzhen-seedancevideo-mcp" -or $ProjectDir -ne $RootDir -or
-    $KitDir -ne "$McpHome\.maintenance\zhenzhen-seedancevideo-mcp\v0.1.4" -or
-    $Kit -ne "$KitDir\Seedance-v0.1.4-win_amd64.zip" -or
+    $KitDir -ne "$McpHome\.maintenance\zhenzhen-seedancevideo-mcp\v0.1.5" -or
+    $Kit -ne "$KitDir\Seedance-v0.1.5-win_amd64.zip" -or
     $ToolExe -ne "$KitDir\recovery\tool\python.exe" -or
     $TargetArgs[1] -ne $RootDir -or $TargetArgs[3] -ne "$KitDir\recovery\materials") {throw 'paths'}
 'PATHS_OK'

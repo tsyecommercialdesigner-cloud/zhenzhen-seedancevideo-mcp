@@ -181,7 +181,12 @@ class Reply(io.BytesIO):
     def getheader(self,name):
         return None
 class Fixture:
-    def __init__(self,host,**kw):
+    def __init__(self,host,port=None,**kw):
+        self.host=host
+        self.port=port
+    def set_tunnel(self,host,port):
+        if self.host!="127.0.0.1" or port!=443 or not self.port:
+            raise RuntimeError("Unexpected fixture tunnel")
         self.host=host
     def request(self,method,path,headers):
         self.path=path.split("?")[0]
