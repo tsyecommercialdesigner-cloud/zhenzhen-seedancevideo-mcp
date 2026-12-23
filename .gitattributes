@@ -10,7 +10,7 @@
 /maintenance/src/seedance_maintenance/cli.py text eol=lf
 /maintenance/src/seedance_maintenance/maintenance.py text eol=lf
 /maintenance/src/seedance_maintenance/maintenance_release.py text eol=lf
-/maintenance/src/seedance_maintenance/maintenance_state.py text eol=crlf
+/maintenance/src/seedance_maintenance/maintenance_state.py text eol=lf
 /maintenance/src/seedance_maintenance/matrix.json text eol=crlf
 /maintenance/src/seedance_maintenance/recovery.py text eol=lf
 /maintenance/src/seedance_maintenance/release_control.py text eol=lf
@@ -61,3 +61,4 @@
 /scripts/ci/prepare_member.ps1 text eol=lf
 /scripts/ci/guest_cases.py text eol=lf
 /scripts/ci/guest_observer.py text eol=lf
+/docs/offline-sandbox-v0.1.5-62e50df8.json text eol=lf
