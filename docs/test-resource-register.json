@@ -1943,5 +1943,38 @@
     "status": "removed",
     "release_condition": "After acceptance and evidence capture",
     "cleanup": "451 isolated tests passed. Ruff and Pyright passed using the private interpreter. Built service wheel, sdist and maintenance ZIP. Six reviewed recoveries in docs/offline-sandbox-v0.1.4.json. Stopped owned Sandbox, removed internal pytest links and private tree. Rescan found neither guest nor tree. Hosted validation pending."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/local-stage",
+    "purpose": "Private uv environment, tool cache, mocked Actions batches and pytest workspaces",
+    "version": "0.1.4",
+    "task": "move-application-acceptance-to-local-sandbox",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After local verification",
+    "cleanup": "Removed 1272 validated internal pytest symlinks and the private directory. Rescan confirmed absence. No real guest started."
+  },
+  {
+    "path": "E:/zz-wsb52",
+    "purpose": "Local candidate, pinned public inputs, Git v0.1.3 fixture, member kit and disposable Windows Sandbox guests for tasks 5.2 and 5.3",
+    "version": "0.1.4",
+    "task": "move-application-acceptance-to-local-sandbox",
+    "owner": "Agent",
+    "created": "2026-12-22",
+    "status": "removed",
+    "release_condition": "After recording this local rehearsal",
+    "cleanup": "Recorded 11 passing guest scenarios. All guests stopped including failed attempts. Removed 16 internal pytest links, private downloads, Git fixture, build, kit and local reports. Rescan found no guest or directory."
+  },
+  {
+    "path": ".cache/introduce-complete-application-distribution/.cache/pr86",
+    "purpose": "PR 86 isolated import and maintenance roundtrip regression",
+    "version": "0.1.4 / uv 0.12.9",
+    "task": "move-application-acceptance-to-local-sandbox",
+    "owner": "Agent",
+    "created": "2026-12-23",
+    "status": "removed",
+    "release_condition": "After recording regression results",
+    "cleanup": "Removed 26 internal links and private tool, cache, fixture and environments. Rescan confirmed absence."
   }
 ]

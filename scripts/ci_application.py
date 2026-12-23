@@ -13,6 +13,10 @@ from ci_network_evidence import binding
 from ci_platform import require
 
 
+class GuestControlError(ValueError):
+    pass
+
+
 def wsb(*args):
     p = subprocess.run(["wsb", "--raw", *args], capture_output=True, timeout=1000, check=True)
     return p.stdout.decode("utf-8-sig").strip()
@@ -116,14 +120,7 @@ def prepare(root, files, proof, notice_hash):
         )
         require(status["ExitCode"] == 0, "Online member preparation failed")
     finally:
-        wsb("stop", "--id", identity)
-        require(
-            all(
-                g["Id"].lower() != identity
-                for g in json.loads(wsb("list"))["WindowsSandboxEnvironments"]
-            ),
-            "Online guest still running",
-        )
+        stop_guest(identity)
     kit = results / "kit.zip"
     report = results / "assembly.json"
     require(
@@ -164,6 +161,7 @@ def exercise(kit, notice, tag, commit, legacy=None, *, group=None):
         + " ".join("'" + s.replace("'", "''") + "'" for s in [*values, pin(ENTRY)["sha256"]])
     )
     encoded = base64.b64encode(command.encode("utf-16le")).decode()
+    require(len(encoded) < 32000, "Guest command too long")
     with tempfile.TemporaryDirectory() as tmp:
         inputs = Path(tmp) / "input"
         results = Path(tmp) / "result"
@@ -203,19 +201,23 @@ def exercise(kit, notice, tag, commit, legacy=None, *, group=None):
                 "-c",
                 exe + " -NoProfile -NonInteractive -EncodedCommand " + encoded,
             )
-            require(json.loads(status)["ExitCode"] == 0, "Offline guest failed")
+
             report = results / "result.json"
             require(
                 report.is_file() and not report.is_symlink() and report.stat().st_size < 16384,
                 "Missing guest report: " + status[:80],
             )
             row = verifier.strict(report.read_bytes().removeprefix(b"\xef\xbb\xbf"))
+            if row.get("controlFailed") is True:
+                raise GuestControlError("Invalid guest network control")
             require(
-                row.get("ok") is True,
+                json.loads(status)["ExitCode"] == 0 and row.get("ok") is True,
                 "Sandbox failed "
                 + str({k: row.get(k) for k in ("failed", "line", "error", "codes")}),
             )
-            require(row["case"] == case and row["control"] == [True, False], "Guest mismatch")
+            require(row["case"] == case, "Guest mismatch")
+            if row["control"] != [True, False, True]:
+                raise GuestControlError("Network control missing")
             for step in row["steps"]:
                 step.update(instance=identity)
                 step.update(observations(results, step["stage"]))
@@ -236,14 +238,18 @@ def exercise(kit, notice, tag, commit, legacy=None, *, group=None):
             row.update(instance=identity, inputs=values)
             return row
         finally:
-            wsb("stop", "--id", identity)
-            require(
-                all(
-                    item["Id"].lower() != identity
-                    for item in json.loads(wsb("list"))["WindowsSandboxEnvironments"]
-                ),
-                "Guest still running",
-            )
+            stop_guest(identity)
+
+
+def stop_guest(identity):
+    wsb("stop", "--id", identity)
+    require(
+        all(
+            g["Id"].lower() != identity
+            for g in json.loads(wsb("list"))["WindowsSandboxEnvironments"]
+        ),
+        "Guest still running",
+    )
 
 
 def fixture(folder, proof, root):
@@ -344,7 +350,7 @@ def fixture(folder, proof, root):
     return archive
 
 
-def candidate(folder, expected, sha):
+def candidate(folder, expected, sha, *, retry=None):
     import ci_acceptance
     import ci_package_gate as gate
 
@@ -367,13 +373,29 @@ def candidate(folder, expected, sha):
         kit, assembly = prepare(root, before, proof, notice_hash)
         kit_hash = assembly["kit"]
         rows = []
+        retries = {}
         for source in gate.matrix(meta):
             require(
                 source in {"clean", "git/0.1.3", "synthetic", *gate.NEGATIVES},
                 "Undeclared fixture for release source",
             )
             old = fixture(meta, proof, root) if source == "git/0.1.3" else None
-            row = exercise(kit, notice_hash, proof["tag"], sha, old, group="git" if old else source)
+            try:
+                row = exercise(
+                    kit, notice_hash, proof["tag"], sha, old, group="git" if old else source
+                )
+            except (
+                subprocess.TimeoutExpired,
+                subprocess.CalledProcessError,
+                GuestControlError,
+            ) as error:
+                if not retry:
+                    raise
+                retries[source] = retry(source, error)
+                require(pin(kit)["sha256"] == kit_hash, "Restart all cases with changed kit")
+                row = exercise(
+                    kit, notice_hash, proof["tag"], sha, old, group="git" if old else source
+                )
             row.update(
                 files=before,
                 key=source,
@@ -382,6 +404,7 @@ def candidate(folder, expected, sha):
             )
             rows.append(row)
         report = dict(
+            retries=retries,
             transfer=[kit_hash, notice_hash],
             assembly=assembly,
             before=before,
@@ -391,6 +414,7 @@ def candidate(folder, expected, sha):
         )
         (folder.parent / "applications.json").write_text(json.dumps(report), encoding="utf8")
         gate.validate(proof, meta, before, report)
+        return report
 
 
 if __name__ == "__main__":

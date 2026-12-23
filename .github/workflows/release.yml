@@ -1,4 +1,4 @@
-name: Controlled release
+name: Freeze release candidate
 
 on:
   workflow_dispatch:
@@ -170,13 +170,13 @@ jobs:
           MAIN_SHA: ${{ inputs.target_sha }}
         run: uv run --locked python scripts/ci_candidate.py "$env:RUNNER_TEMP/frozen"
 
-      # Online member assembly and offline guests share a job. Only the report leaves it.
-      - name: Exercise frozen application
-        timeout-minutes: 90
+      - name: Record frozen batch
         env:
           PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
-          MAIN_SHA: ${{ inputs.target_sha }}
-        run: uv run --locked python scripts/ci_application.py "$env:RUNNER_TEMP/frozen"
+          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
+          QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
+          REGRESSION_ID: ${{ needs.regression.outputs.regression_id }}
+        run: python -E -s scripts/release_control.py handoff
       - name: Preserve blocked functional diagnosis
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -193,121 +193,5 @@ jobs:
           path: |
             ${{ runner.temp }}/roundtrips.json
             ${{ runner.temp }}/installations.json
-            ${{ runner.temp }}/applications.json
+            ${{ runner.temp }}/handoff.json
           if-no-files-found: error
-
-  release-quality:
-    needs: [qualify, regression, candidate]
-    runs-on: windows-2025
-    timeout-minutes: 15
-    permissions:
-      pull-requests: read
-      actions: read
-      checks: read
-      contents: read
-    outputs:
-      acceptance: ${{ steps.write.outputs.acceptance }}
-      receipt: ${{ steps.write.outputs.receipt }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: control
-          persist-credentials: false
-          # The controller compares maintenance code, lockfiles and the reviewed offline record.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/frozen
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          artifact-ids: ${{ needs.regression.outputs.regression_id }},${{ needs.candidate.outputs.report_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/reports
-      - name: Verify acceptance
-        id: write
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
-          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
-          QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
-          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
-        run: python -E -s control/scripts/release_control.py aggregate
-
-  draft:
-    needs: [qualify, regression, candidate, release-quality]
-    runs-on: windows-2025
-    environment: release-draft
-    timeout-minutes: 15
-    permissions:
-      pull-requests: read
-      actions: read
-      checks: read
-      contents: write
-    outputs:
-      assets: ${{ steps.write.outputs.assets }}
-      draft_id: ${{ steps.write.outputs.draft_id }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: control
-          persist-credentials: false
-          sparse-checkout: |
-            scripts
-            maintenance/src/seedance_maintenance
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/frozen
-      - name: Verify and draft
-        id: write
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
-          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
-          QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
-          RECEIPT: ${{ needs.release-quality.outputs.receipt }}
-          ACCEPTANCE: ${{ needs.release-quality.outputs.acceptance }}
-          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
-        run: python -E -s control/scripts/release_control.py draft
-
-  publish:
-    needs: [qualify, regression, candidate, release-quality, draft]
-    runs-on: windows-2025
-    environment: release-publish
-    timeout-minutes: 15
-    permissions:
-      pull-requests: read
-      actions: read
-      checks: read
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: control
-          persist-credentials: false
-          sparse-checkout: |
-            scripts
-            maintenance/src/seedance_maintenance
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          artifact-ids: ${{ needs.regression.outputs.packages_id }},${{ needs.regression.outputs.qualification_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/frozen
-      - name: Verify and publish
-        id: write
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
-          PACKAGES_ID: ${{ needs.regression.outputs.packages_id }}
-          QUALIFICATION_ID: ${{ needs.regression.outputs.qualification_id }}
-          RECEIPT: ${{ needs.release-quality.outputs.receipt }}
-          ACCEPTANCE: ${{ needs.release-quality.outputs.acceptance }}
-          PROOF_SHA: ${{ needs.regression.outputs.proof_sha }}
-          ASSETS: ${{ needs.draft.outputs.assets }}
-          DRAFT_ID: ${{ needs.draft.outputs.draft_id }}
-        run: python -E -s control/scripts/release_control.py publish

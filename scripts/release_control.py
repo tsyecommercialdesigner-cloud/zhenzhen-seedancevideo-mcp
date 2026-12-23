@@ -12,6 +12,8 @@ import zipfile
 from pathlib import Path
 
 import ci_acceptance as acceptance
+import ci_handoff as handoff
+import ci_package_gate as gate
 import ci_platform as ci
 import quality_gate
 from ci_platform import require
@@ -66,20 +68,23 @@ def describe(folder, version):
     return {name: dict(sha256=h, size=(folder / name).stat().st_size) for name, h in hashes.items()}
 
 
-def dispatch(env):
+def inputs(env, workflow):
     require(
         env["GITHUB_EVENT_NAME"] == "workflow_dispatch"
         and env["GITHUB_REF"] == "refs/heads/main"
         and env["GITHUB_REF_PROTECTED"] == "true"
         and env["GITHUB_REPOSITORY"] == REPOSITORY
-        and env["GITHUB_WORKFLOW_REF"] == f"{REPOSITORY}/{ci.RELEASE_WORKFLOW}@refs/heads/main"
+        and env["GITHUB_WORKFLOW_REF"] == f"{REPOSITORY}/{workflow}@refs/heads/main"
         and env["GITHUB_SHA"] == ci.sha(env["GITHUB_WORKFLOW_SHA"])
         and env["RELEASE_ENABLED"] == "true"
         and env["GITHUB_RUN_ATTEMPT"] == "1",
         "Unapproved dispatcher",
     )
-    event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text(encoding="utf8"))
-    params = event["inputs"]
+    return quality_gate.parse(Path(env["GITHUB_EVENT_PATH"]).read_bytes())["inputs"]
+
+
+def dispatch(env) -> tuple[dict, str]:
+    params = inputs(env, ci.RELEASE_WORKFLOW)
     require(
         set(params) == {"target_sha", "tag", "quality_run_id", "notes", "acceptance_reviewed"}
         and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", params["tag"])
@@ -111,10 +116,12 @@ def metadata(project, lock):
     return version
 
 
-def qualify(identity):
+def qualify(identity, *, current=False):
     repo = identity["repository"]
     sha = identity["sha"]
     head = ci.sha(ci.api(f"repos/{repo}/git/ref/heads/main")["object"]["sha"])
+    if current:
+        require(head == sha == identity["workflow_sha"], "Release target changed")
     if head != sha:
         comparison = ci.api(f"repos/{repo}/compare/{sha}...{head}")
         require(
@@ -199,20 +206,7 @@ def approved(data, stage):
 def verify_frozen(data, folder, env):
     repo, rid, attempt = data["repository"], data["run_id"], data["attempt"]
     prefix = f"repos/{repo}/actions"
-    run = ci.api(f"{prefix}/runs/{rid}")
-    workflow = ci.api(f"{prefix}/workflows/release.yml")
-    require(
-        run["run_attempt"] == attempt
-        and run["id"] == rid
-        and run["workflow_id"] == workflow["id"]
-        and run["path"] == workflow["path"] == ci.RELEASE_WORKFLOW
-        and run["event"] == "workflow_dispatch"
-        and run["head_branch"] == "main"
-        and run["head_sha"] == data["workflow_sha"]
-        and run["status"] == "in_progress"
-        and run["repository"]["full_name"] == repo,
-        "Unexpected release identity",
-    )
+    handoff.successful(repo, rid, data["workflow_sha"], ci.RELEASE_WORKFLOW)
     job = ci.job_for(repo, rid, attempt, "regression")
     require(
         job["status"] == "completed"
@@ -408,9 +402,111 @@ def publish(data, notes, files, rid, assets):
         )
 
 
+def receive(root, rid, sha):
+    hand = handoff.fetch(REPOSITORY, rid, sha, root)
+    folder = root / "frozen"
+    require(digest(folder / PROOF) == hand["proof_sha"], "Qualification digest mismatch")
+    proof = quality_gate.parse((folder / PROOF).read_bytes())
+    notes = hand["notes"]
+    identity = dict(
+        repository=REPOSITORY,
+        sha=sha,
+        workflow_sha=sha,
+        run_id=rid,
+        attempt=1,
+        quality_run_id=ci.natural(proof["quality_run_id"]),
+        tag=proof["tag"],
+        notes_sha256=hashlib.sha256(notes.encode()).hexdigest(),
+    )
+    data = qualify(identity, current=True)
+    files = verify_frozen(
+        data,
+        folder,
+        dict(
+            PROOF_SHA=hand["proof_sha"],
+            PACKAGES_ID=hand["packages_id"],
+            QUALIFICATION_ID=hand["qualification_id"],
+        ),
+    )
+    acceptance.complete(data, "qualify", None)
+    job = acceptance.complete(data, "candidate", "Exercise frozen maintenance candidate")
+    for step in ("Record frozen batch", "Upload roundtrips"):
+        require(acceptance.complete(data, "candidate", step) == job, "Candidate job changed")
+    return data, notes, files, proof, job
+
+
+def aggregate(folder, proof, job):
+    def read(name):
+        return quality_gate.parse((folder.parent / "reports" / name).read_bytes())
+
+    require(
+        read("installations.json")
+        == {n: v["sha256"] for n, v in proof["files"].items() if n.endswith((".whl", ".tar.gz"))},
+        "Missing clean installation evidence",
+    )
+    return acceptance.aggregate(
+        folder, proof, read("regression.json"), read("roundtrips.json"), candidate_job=job
+    )
+
+
+def resume(stage, env):
+    params = inputs(env, handoff.PUBLISH)
+    require(set(params) == {"receipt"}, "Unexpected publish inputs")
+    local = handoff.decode(params["receipt"])
+    bid = ci.natural(env["GITHUB_RUN_ID"])
+    require(local["sha"] == env["GITHUB_SHA"] and bid != local["run_id"], "Wrong publish target")
+    root = Path(env["RUNNER_TEMP"])
+    folder = root / "frozen"
+    data, notes, files, proof, job = receive(root, local["run_id"], local["sha"])
+    handoff.validate(local, proof, gate.metadata(folder, proof), files)
+    b = dict(data, run_id=bid, attempt=ci.natural(env["GITHUB_RUN_ATTEMPT"]))
+    link = dict(run_id=bid, attempt=b["attempt"], application=local)
+    if stage == "aggregate":
+        receipt = aggregate(folder, proof, job)
+        (root / "acceptance.json").write_text(json.dumps(link, ensure_ascii=False), encoding="utf8")
+        output(acceptance=fingerprint([data, link, receipt]), receipt=receipt)
+        summary(data, "release-draft")
+        return
+    acceptance.complete(b, "release-quality", "Verify acceptance")
+    acceptance.complete(b, "release-quality", "Save batch reference")
+    require(
+        re.fullmatch("[a-f0-9]{64}", env["RECEIPT"])
+        and env["ACCEPTANCE"] == fingerprint([data, link, env["RECEIPT"]]),
+        "Missing acceptance",
+    )
+    approved(b, stage)
+    if stage == "draft":
+        draft(data, notes, files, folder)
+    else:
+        acceptance.complete(b, "draft", "Verify and draft")
+        approved(b, "draft")
+        publish(data, notes, files, ci.natural(env["DRAFT_ID"]), env["ASSETS"])
+
+
 def main(stage, env):
+    if stage in ("aggregate", "draft", "publish"):
+        return resume(stage, env)
     identity, notes = dispatch(env)
-    data = qualify(identity)
+    require(identity["sha"] == identity["workflow_sha"], "Wrong build target")
+    folder = Path(env["RUNNER_TEMP"]) / "frozen"
+    if stage == "handoff":
+        files = describe(folder, identity["tag"][1:])
+        require(digest(folder / PROOF) == env["PROOF_SHA"], "Proof changed")
+        record = dict(
+            run_id=identity["run_id"],
+            attempt=identity["attempt"],
+            sha=identity["sha"],
+            notes=notes,
+            proof_sha=env["PROOF_SHA"],
+            packages=list(files),
+            packages_id=ci.natural(env["PACKAGES_ID"]),
+            qualification_id=ci.natural(env["QUALIFICATION_ID"]),
+            regression_id=ci.natural(env["REGRESSION_ID"]),
+        )
+        (folder.parent / "handoff.json").write_text(json.dumps(record), encoding="utf8")
+        summary(identity, "Local Sandbox batch")
+        return
+    data = qualify(identity, current=True)
     if stage == "qualify":
         output(version=data["version"], identity_sha=fingerprint(data))
         return
@@ -424,65 +520,7 @@ def main(stage, env):
         )
         output(proof_sha=digest(path))
         return
-    if stage == "aggregate":
-        verify_frozen(data, folder, env)
-        acceptance.complete(data, "qualify", None)
-        candidate_job = acceptance.complete(
-            data, "candidate", "Exercise frozen maintenance candidate"
-        )
-        acceptance.complete(data, "candidate", "Upload roundtrips")
-        reports = folder.parent / "reports"
-
-        def read(name):
-            return quality_gate.parse((reports / name).read_bytes())
-
-        expected = describe(folder, data["version"])
-        require(
-            read("installations.json")
-            == {n: v["sha256"] for n, v in expected.items() if n.endswith((".whl", ".tar.gz"))},
-            "Missing clean installation evidence",
-        )
-        receipt = acceptance.aggregate(
-            folder,
-            quality_gate.parse((folder / PROOF).read_bytes()),
-            read("regression.json"),
-            read("roundtrips.json"),
-            candidate_job=candidate_job,
-        )
-        import ci_package_gate as gate
-
-        require(
-            acceptance.complete(data, "candidate", "Exercise frozen application") == candidate_job,
-            "Different application job",
-        )
-        proof = quality_gate.parse((folder / PROOF).read_bytes())
-        application = gate.validate(
-            proof,
-            gate.metadata(folder, proof),
-            gate.snapshot(folder, proof),
-            read("applications.json"),
-        )
-        receipt = fingerprint([receipt, application])
-        output(
-            acceptance=fingerprint([fingerprint(data), env["PROOF_SHA"], receipt]), receipt=receipt
-        )
-        summary(data, "release-draft")
-        return
-    require(stage in ("draft", "publish"), "Unexpected stage")
-    acceptance.complete(data, "release-quality", "Verify acceptance")
-    require(
-        re.fullmatch("[a-f0-9]{64}", env["RECEIPT"])
-        and env["ACCEPTANCE"] == fingerprint([fingerprint(data), env["PROOF_SHA"], env["RECEIPT"]]),
-        "Missing acceptance",
-    )
-    approved(data, stage)
-    files = verify_frozen(data, folder, env)
-    if stage == "draft":
-        draft(data, notes, files, folder)
-    else:
-        acceptance.complete(data, "draft", "Verify and draft")
-        approved(data, "draft")
-        publish(data, notes, files, ci.natural(env["DRAFT_ID"]), env["ASSETS"])
+    raise ValueError("Unexpected stage")
 
 
 if __name__ == "__main__":
