@@ -17,11 +17,11 @@
   "wfp": "not_required",
   "code_review": "passed",
   "test": {
-    "commit": "0e666756c8f7affe4be142d60e8addafde0fc51c",
+    "commit": "cfd0de8d92215643b0eb84647d9f4378cbaf74f6",
     "tag": "v0.1.4",
-    "issued": 1797923126,
-    "expires": 1798527926,
-    "evidence_sha256": "f7eb949cd2c19d9d8ff863819b761cde15a8f4d2cbe56da8433e59e6f0530fd3",
+    "issued": 1797992357,
+    "expires": 1798597157,
+    "evidence_sha256": "ff8cc7e09fb749055b1f208bf6ad0def36fde03eff9ece5d51a1d79ce88815f2",
     "method": "external-network-disconnected",
     "inputs": {
       "environment": "aff0c986a82a4b7bc72c013862ac7b4703d4d4d10af78e50411dc0c93d23107e",
@@ -33,7 +33,7 @@
       "recovery": "afc0897db12891fef75bf900606472eaaba52c369a461431303d6128b8f76fe2",
       "commands": "73bd917d1758564a7040d718684b54ff47cc299fa380e92aa4c39e2c2bc283cb",
       "dependencies": "67ee782e766de685724cfbeeac960fa6c1030beec735d8c13613a982670feeaa",
-      "method": "af8ae0f61f09b86ec485afdbe1e76d479b3cbb29b893b1680b1f1c6e32e6f56e"
+      "method": "8f8ffabf679465432c979475ecb37e43c3c277ab03020e23e077628a296e2eb7"
     },
     "cases": [
       {
@@ -62,5 +62,5 @@
       }
     ]
   },
-  "test_sha256": "f6a112f0b8c21082bbefe22f6f5ec1779c9a924bdbed2bcde2dbb31dc4b7e3cd"
+  "test_sha256": "d8d9c6d552988377acab8c889ef5ed2f8e337d6a49438ff427bd4316298e2486"
 }
