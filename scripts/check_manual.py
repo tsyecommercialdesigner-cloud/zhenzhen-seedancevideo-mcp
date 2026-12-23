@@ -24,6 +24,7 @@ SERVICE = "zhenzhen-seedancevideo-mcp"
 CLI = "zhenzhen-seedance-video"
 SECTIONS = ("下载", "安装", "配置", "升级", "维护", "使用")
 REPO = "tsyecommercialdesigner-cloud/" + SERVICE
+DOCS = f"https://github.com/{REPO}/blob/764fce526d7dce2525ee33160ca30d3b0561ab07/docs/"
 BOOT = "maintenance/src/seedance_maintenance/bootstrap.py"
 LOCAL = Path(".local/manuals")
 RECORD = "<!-- local-" + "deployment-record -->"
@@ -418,7 +419,62 @@ def source_tags(data, tag):
     return sources
 
 
-def check_package_examples(text, blocks, report, tag):
+def check_standalone(text, report, load):
+    # Validate pinned external references against the repository without network access.
+    for ref in re.findall(r"\]\(([^)]+)\)", text):
+        if ref.startswith("#"):
+            continue
+        if not ref.startswith("https://"):
+            report("use absolute HTTPS links in the standalone manual")
+        elif "/docs/" in ref:
+            if not ref.startswith(DOCS):
+                report("pin documentation links to the reviewed revision")
+            else:
+                linked("[doc](docs/" + ref.removeprefix(DOCS) + ")", load)
+    download = text.partition("### 校验包外指令")[2].partition("### B ")[0]
+    commit = re.search(r"(?m)^\$PackageCommit = '([0-9a-f]{40})'$", download)
+    if (
+        not commit
+        or f"https://raw.githubusercontent.com/{REPO}/{commit[1]}/scripts/application_bootstrap.ps1)"
+        not in download
+        or "/releases/tag/" in download
+        or "不在 GitHub Release" not in download
+        or "维护者索取" not in download
+    ):
+        report("explain notice delivery and pin the external script")
+    flow = text.partition("### Git 原目录升级")[2].partition("#### 备用环境")[0]
+    cursor = 0
+    for marker in (
+        "$McpHome =",
+        "$KitDir =",
+        "git -C $ProjectDir describe",
+        "#### 共用参数准备",
+        "不在 GitHub Release",
+        "维护者索取",
+        "Test-Path -LiteralPath $Notice -PathType Leaf",
+        "hashlib.sha256(raw)",
+        "$Base = Join-Path",
+        "& $Python -I -B $Entry",
+        "$PrepareGit = {",
+        ". $PrepareGit",
+        "seedance-maintenance doctor ",
+        "Get-CimInstance Win32_Process -ErrorAction Stop",
+        "zhenzhen_seedance_video",
+        "if ($SeedanceProcesses.Count)",
+        "throw '仍有前端",
+        "if ($null -eq $SeedanceProcesses -or $SeedanceProcesses.Count)",
+        ". $PrepareGit",
+        "seedance-maintenance upgrade ",
+        "zhenzhen_seedance_video.protocol_probe",
+    ):
+        index = flow.find(marker, cursor)
+        if index < 0:
+            report("restore continuous Git upgrade and shutdown checks at " + marker)
+            break
+        cursor = index + len(marker)
+
+
+def check_package_examples(text, blocks, report, tag, standalone):
     cli = "& $ToolExe -I -B -m seedance_maintenance.cli "
     resume = " --project-dir $RootDir --manifest $Manifest --hosts-stopped"
     expected = [
@@ -483,7 +539,6 @@ def check_package_examples(text, blocks, report, tag):
         prepare,
         "$KitHash = $result.SHA256",
         "$result.Verify",
-        "$Notice = Join-Path $KitDir 'notice.json'",
         "if ($KitHash -notmatch '^[0-9a-f]{64}$' -or "
         "(Get-FileHash -LiteralPath $Kit -Algorithm SHA256).Hash -ne $KitHash) "
         "{ throw '自用包摘要不符' }",
@@ -503,6 +558,24 @@ def check_package_examples(text, blocks, report, tag):
         expected[3],
         expected[4],
     ]
+    if standalone:
+        # The independent Git entry must repeat exactly the shared directory settings.
+        start = next(
+            (i for i, b in enumerate(blocks) if "git -C $ProjectDir describe" in b["text"]), None
+        )
+        shared = blocks[0]["text"].partition("$KitHash =")[0] if blocks else ""
+        if not start or not shared or not blocks[start]["text"].startswith(shared):
+            report("restore shared Git directory template")
+        else:
+            lines = [
+                line.strip()
+                for i, b in enumerate(blocks)
+                for line in (
+                    b["text"].removeprefix(shared) if i == start else b["text"]
+                ).splitlines()
+            ]
+    if lines.count("$Notice = Join-Path $KitDir 'notice.json'") != 1:
+        report("resolve the notice inside the maintenance directory")
     if (
         any(lines.count(item) != 1 for item in required)
         or sorted(required, key=lines.index) != required
@@ -602,7 +675,11 @@ def validate(root: Path, manual=None, loader=None, expected=None):
     def report(rule, line=1):
         errors.append(f"MANUAL.md:{line}: {rule}")
 
+    # Tagged historical copies retain the original layout.
+    standalone = tag == "v0.1.4" and (not loader or DOCS in text)
     try:
+        if standalone:
+            check_standalone(text, report, data)
         check_document(root, manual.relative_to(root))
         linked(text, data)
         if not loader and ((root / "README.md").is_file() or (root / "AGENTS.md").exists()):
@@ -672,7 +749,7 @@ def validate(root: Path, manual=None, loader=None, expected=None):
     for number in powershell_errors(blocks):
         report("repair PowerShell syntax", number)
     if package_enabled:
-        check_package_examples(text, blocks, report, tag)
+        check_package_examples(text, blocks, report, tag, standalone)
     commands = "\n".join(block["text"] for block in blocks)
     tags = re.findall(r"(?m)^\s*git clone .*?--branch\s+['\"]?([\w.-]+)", commands)
     if tags != [tag] or f"/releases/tag/{tag}" not in text and "待发布" not in text:
@@ -801,8 +878,9 @@ def validate(root: Path, manual=None, loader=None, expected=None):
         else:
             raw = raw.replace(b"\r\n", b"\n")
     # Git instructions for the published tag fetch its frozen bootstrap, not this candidate.
-    size = 14804 if tag == "v0.1.3" and package_enabled else len(raw)
-    if ordered_block(
+    frozen_sizes = {"v0.1.3": 14804, "v0.1.4": 17942}
+    size = frozen_sizes.get(tag, len(raw)) if package_enabled else len(raw)
+    prep_index = ordered_block(
         f"$BootstrapSize = {size}\n",
         "$TrustedHash",
         "hashlib.sha256(raw)",
@@ -811,7 +889,10 @@ def validate(root: Path, manual=None, loader=None, expected=None):
         f'"{tag}"',
         "release-publish",
         "$BundleSize,$Digest = $Values",
-    ) != (3 if package_enabled else 0):
+    )
+    if not (0 <= prep_index < qualification) or (
+        not standalone and prep_index != (3 if package_enabled else 0)
+    ):
         report("restore portable bootstrap size and preparation; reject historical placeholders")
     if (
         "Schema 5" not in text

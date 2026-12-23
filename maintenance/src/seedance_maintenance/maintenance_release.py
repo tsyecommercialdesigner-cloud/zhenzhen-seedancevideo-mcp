@@ -9,6 +9,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 from . import bootstrap
 
@@ -23,6 +24,41 @@ from . import release_control as release
 from .toolchain import MATRIX
 
 ORIGIN = f"https://github.com/{release.REPOSITORY}.git"
+
+
+def git_proxy(env):
+    if env.get("HTTPS_PROXY") or env.get("ALL_PROXY"):
+        return
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            result = subprocess.run(
+                ["git", "config", "--get-urlmatch", "http.proxy", ORIGIN],
+                cwd=folder,
+                env=dict(env, GIT_CEILING_DIRECTORIES=str(Path(folder).parent)),
+                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                timeout=10,
+                check=False,
+            )
+        if result.returncode == 1 and not result.stdout:
+            return
+        proxy = result.stdout.decode().rstrip("\r\n")
+        if result.returncode or any(ord(char) < 33 for char in proxy):
+            raise ValueError
+        if proxy:
+            parsed = urlsplit(proxy if "://" in proxy else "http://" + proxy)
+            if (
+                parsed.scheme not in ("http", "https", "socks4", "socks4a", "socks5", "socks5h")
+                or not parsed.hostname
+                or parsed.path not in ("", "/")
+                or parsed.query
+                or parsed.fragment
+                or parsed.port == 0
+            ):
+                raise ValueError
+            env["HTTPS_PROXY"] = proxy
+    except (ValueError, OSError, subprocess.SubprocessError):
+        raise bootstrap.EvidenceError("GIT_PROXY_INVALID check-proxy") from None
 
 
 def run(root: Path, *args, timeout=60):
@@ -43,21 +79,30 @@ def run(root: Path, *args, timeout=60):
         PYTHONUTF8="1",
     )
     # Local status and checkout must use the installation's original CRLF policy.
+    remote = args[0] == "git" and ORIGIN in args and ("fetch" in args or "ls-remote" in args)
+    if remote:
+        git_proxy(env)
     if args[0] == "git" and ("fetch" in args or "init" in args or "ls-remote" in args):
         env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
-    return (
-        subprocess.run(
-            args,
-            cwd=root,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            check=True,
-            timeout=timeout,
+    try:
+        return (
+            subprocess.run(
+                args,
+                cwd=root,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                check=True,
+                timeout=timeout,
+            )
+            .stdout.decode()
+            .rstrip("\r\n")
         )
-        .stdout.decode()
-        .rstrip("\r\n")
-    )
+    except (OSError, subprocess.SubprocessError):
+        if remote:
+            code = "GIT_TAG_QUERY_FAILED" if "ls-remote" in args else "GIT_FETCH_FAILED"
+            raise bootstrap.EvidenceError(code + " check-network-and-proxy") from None
+        raise
 
 
 def git(root, *args):
@@ -215,7 +260,12 @@ def remote_tags(rows):
 
 def verify_release(tag, sha, digest, proof_pin=None, size=None):
     require(tag == "v" + MATRIX["target"] and proof_pin and size, "missing release pins")
-    proof = bootstrap.audit(tag, sha, proof_pin, dict(size=size, sha256=digest))
+    try:
+        proof = bootstrap.audit(tag, sha, proof_pin, dict(size=size, sha256=digest))
+    except bootstrap.EvidenceError as error:
+        if error.args == ("NETWORK_FAILURE retry-later",):
+            raise bootstrap.EvidenceError("RELEASE_DOWNLOAD_FAILED check-session-proxy") from None
+        raise
     require(
         proof["matrix_sha256"]
         == hashlib.sha256(Path(__file__).with_name("matrix.json").read_bytes()).hexdigest(),

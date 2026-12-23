@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
+from urllib.request import getproxies_environment, proxy_bypass
 
 REPO = "tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp"
 
@@ -26,6 +27,31 @@ class EvidenceError(ValueError):
 def check(ok, code="EVIDENCE_MISMATCH"):
     if not ok:
         raise EvidenceError(code)
+
+
+def connection(host):
+    proxies = getproxies_environment()
+    proxy = proxies.get("https") or proxies.get("all")
+    if not proxy or proxy_bypass(host):
+        return http.client.HTTPSConnection(host, timeout=35)
+    # Only a plain HTTP CONNECT tunnel. TLS remains end to end to the approved target.
+    try:
+        parsed = urlsplit(proxy if "://" in proxy else "http://" + proxy)
+        if (
+            parsed.scheme != "http"
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.path not in ("", "/")
+            or parsed.query
+            or parsed.fragment
+            or parsed.port == 0
+        ):
+            raise ValueError
+        client = http.client.HTTPSConnection(parsed.hostname, parsed.port or 80, timeout=35)
+        client.set_tunnel(host, 443)
+        return client
+    except ValueError:
+        raise EvidenceError("RELEASE_PROXY_UNSUPPORTED check-session-proxy") from None
 
 
 def fetch(url, limit=4_000_000):
@@ -62,7 +88,7 @@ def fetch(url, limit=4_000_000):
                 ),
                 "UNSAFE_REDIRECT",
             )
-        conn = http.client.HTTPSConnection(part.netloc, timeout=35)
+        conn = connection(part.netloc)
         try:
             conn.request(
                 "GET",

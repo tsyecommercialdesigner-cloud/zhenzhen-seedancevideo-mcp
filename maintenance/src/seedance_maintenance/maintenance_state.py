@@ -12,24 +12,147 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import pywintypes
 import win32con
 import win32crypt
 import win32file
 import win32security
 
 if TYPE_CHECKING:
-    from scripts.ci_platform import require
+    from scripts.ci_platform import require as check
     from zhenzhen_seedance_video import config
-    from zhenzhen_seedance_video.ownership import StableLock
+    from zhenzhen_seedance_video.ownership import OwnershipError, StableLock
     from zhenzhen_seedance_video.windows_security import protect_directory, reject_reparse_path
 else:
     from . import config
-    from .ci_platform import require
-    from .ownership import StableLock
+    from .ci_platform import require as check
+    from .ownership import OwnershipError, StableLock
     from .windows_security import protect_directory, reject_reparse_path
 
 from . import SCHEMA_VERSION
 from .maintenance_release import run
+
+
+class GateError(ValueError):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def require(ok, message):
+    if not ok:
+        code = {
+            "process active": "PROCESS_ACTIVE",
+            "database integrity": "DATABASE_INTEGRITY",
+            "pending work": "PENDING_ADMISSION",
+            "ambiguous empty state": "DATABASE_MARKER",
+            "configuration mismatch": "CONFIGURATION_MISMATCH",
+            "backup space": "BACKUP_SPACE",
+            "space": "INSTALL_SPACE",
+            "artifact unavailable": "ARTIFACT_UNAVAILABLE",
+        }.get(message)
+        if message in (
+            "ambiguous path",
+            "alias",
+            "overlap",
+            "path type",
+            "unexpected artifact",
+            "state directory",
+        ):
+            code = "PATH_INVALID"
+        if code:
+            raise GateError(code, message)
+        check(ok, message)
+
+
+def reason(error):
+    if type(error) is GateError:
+        return error.code
+    if isinstance(error, sqlite3.DatabaseError):
+        return "DATABASE_UNREADABLE"
+    if isinstance(error, (OwnershipError, pywintypes.error, PermissionError)):
+        return "LOCK_OR_ACCESS_FAILED"
+    return "CHECK_FAILED"
+
+
+def history(directory=None, *, publish=False, rollback=False):
+    """Inspect a private WAL snapshot. Only the locked switch publishes a handoff."""
+    if directory is None:
+        directory = absolute(os.environ["LOCALAPPDATA"]) / "ZhenzhenSeedanceVideo/state"
+    db = directory / "tasks.sqlite3"
+    marker = directory.parent / "runtime/upgrade-history.json"
+    reject_reparse_path(db)
+    if not db.exists():
+        if directory.exists() and any(directory.iterdir()):
+            return dict(status="unknown", reason="DATABASE_MARKER", action="check-stopped-state")
+        return {"status": "no_database"}
+    if not (directory / "database.initialized").exists():
+        raise GateError("DATABASE_MARKER", "missing database marker")
+    with tempfile.TemporaryDirectory() as scratch:
+        for source in (db, Path(str(db) + "-wal")):
+            reject_reparse_path(source)
+            if source.exists():
+                shutil.copyfile(source, Path(scratch) / source.name)
+        uri = (Path(scratch) / db.name).as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as c:
+            require(
+                c.execute("pragma quick_check").fetchall() == [("ok",)]
+                and c.execute("pragma user_version").fetchone() == (SCHEMA_VERSION,),
+                "database integrity",
+            )
+            tasks = dict(
+                c.execute(
+                    "SELECT task_id,version FROM tasks WHERE generation_slot_held OR "
+                    "stage IN ('submitting','tracking') OR "
+                    "remote_state IN ('unknown','queued','running') "
+                    "OR task_id IN (SELECT task_id FROM attempts WHERE state='intent')"
+                )
+            )
+            intents = dict(
+                c.execute("SELECT attempt_id,task_id FROM attempts WHERE state='intent'")
+            )
+            held, abandoned, unverified = c.execute(
+                "SELECT total(generation_slot_held),total(auto_mode='abandoned'),"
+                "total(remote_state='succeeded' AND delivery!='ready') FROM tasks"
+            ).fetchone()
+            pending = c.execute("SELECT count(*) FROM admissions").fetchone()[0]
+    if publish:
+        require(not pending, "pending work")
+        reject_reparse_path(marker)
+        if rollback or not (tasks or intents):
+            marker.unlink(missing_ok=True)
+        else:
+            protect_directory(marker.parent)
+            temp = marker.with_suffix(f".{uuid.uuid4().hex}.tmp")
+            try:
+                with temp.open("x", encoding="utf-8") as file:
+                    json.dump(dict(database=db.stat().st_ino, tasks=tasks, intents=intents), file)
+                    file.flush()
+                    os.fsync(file.fileno())
+                os.replace(temp, marker)
+            finally:
+                temp.unlink(missing_ok=True)
+    return dict(
+        status="pending_admission" if pending else "observed",
+        held=int(held),
+        abandoned=int(abandoned),
+        delivery_unconfirmed=int(unverified),
+        affected=len(tasks),
+        intents=len(intents),
+        remote_may_charge=bool(tasks or intents),
+        action="finish-admission"
+        if pending
+        else "keep-history-do-not-resubmit"
+        if tasks or intents
+        else "none",
+    )
+
+
+def inspect_history():
+    try:
+        return history()
+    except Exception as error:
+        return dict(status="unknown", reason=reason(error), action="check-stopped-state")
 
 
 def absolute(raw):
@@ -94,19 +217,7 @@ def database(path, *, check_artifacts=False):
             and c.execute("pragma user_version").fetchone() == (SCHEMA_VERSION,),
             "database integrity",
         )
-        require(
-            not c.execute(
-                "SELECT 1 FROM tasks WHERE stage!='settled' OR generation_slot_held"
-                " OR remote_state IN ('unknown','queued','running')"
-                " OR cleanup_state IN ('pending','running') LIMIT 1"
-            ).fetchone(),
-            "unsettled task",
-        )
-        require(
-            not c.execute("SELECT 1 FROM admissions LIMIT 1").fetchone()
-            and not c.execute("SELECT 1 FROM attempts WHERE state='intent' LIMIT 1").fetchone(),
-            "pending work",
-        )
+        require(not c.execute("SELECT 1 FROM admissions LIMIT 1").fetchone(), "pending work")
         outputs = {absolute(row[0]) for row in c.execute("SELECT DISTINCT output_dir FROM tasks")}
         for file, status, size, sha in c.execute(
             "SELECT target_path,state,size_bytes,sha256 FROM artifacts"

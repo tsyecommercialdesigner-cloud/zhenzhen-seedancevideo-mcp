@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from .protections import Protections
 from .storage import StorageError
 from .task_state import _change
+from .windows_security import reject_reparse_path
 
 
 class Lifecycle:
@@ -24,12 +25,44 @@ class Lifecycle:
         await Protections(self.db, self.config).initialize()
         await self.admission.recover()
 
+        marker = self.config.root / "runtime/upgrade-history.json"
+        reject_reparse_path(marker)
+        batch = json.loads(marker.read_text(encoding="utf-8")) if marker.exists() else None
+        if batch is not None and batch["database"] != self.db.path.stat().st_ino:
+            raise RuntimeError("UPGRADE_HISTORY_MISMATCH")
+
         def reconcile(c):
+            if batch is not None:
+                for attempt, owner in batch["intents"].items():
+                    c.execute(
+                        "UPDATE attempts SET state='reconciled' WHERE attempt_id=? AND task_id=? "
+                        "AND state='intent' AND (SELECT version FROM tasks WHERE task_id=?) IS ?",
+                        (attempt, owner, owner, batch["tasks"].get(owner)),
+                    )
+
             for record in c.execute("SELECT * FROM tasks").fetchall():
                 row = dict(record)
+                reasons = set(json.loads(row["attention"]))
+                if batch is not None and batch["tasks"].get(row["task_id"]) == row["version"]:
+                    reasons.add("UPGRADE_HISTORY_PAUSED")
+                    _change(
+                        c,
+                        row,
+                        dict(
+                            generation_slot_held=0,
+                            attention=json.dumps(sorted(reasons)),
+                            auto_mode="abandoned"
+                            if row["auto_mode"] == "abandoned"
+                            else "needs_attention",
+                        ),
+                        kind="upgrade_history_paused",
+                        now=datetime.now(UTC).isoformat(),
+                    )
+                    continue
                 terminal = row["remote_state"] in ("succeeded", "failed", "cancelled")
                 held = int(
-                    not terminal
+                    "UPGRADE_HISTORY_PAUSED" not in reasons
+                    and not terminal
                     and not row["locally_cancelled"]
                     and row["auto_mode"] != "abandoned"
                     and (
@@ -38,7 +71,6 @@ class Lifecycle:
                     )
                 )
                 updates: dict[str, int | str] = {"generation_slot_held": held}
-                reasons = set(json.loads(row["attention"]))
                 if row["auto_mode"] == "active" and not row["locally_cancelled"]:
                     if row["connection_binding"] != self.binding and row["stage"] != "settled":
                         reasons.add("CONNECTION_IDENTITY_UNVERIFIED")
@@ -76,6 +108,8 @@ class Lifecycle:
                 )
 
         await self.db.execute(reconcile)
+        if batch is not None:
+            marker.unlink(missing_ok=True)
         if self.scheduler:
             await self.scheduler.recover()
         await self.artifacts.recover()

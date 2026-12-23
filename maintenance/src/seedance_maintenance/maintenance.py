@@ -56,7 +56,9 @@ def preflight(stack, root, bundle, pin):
     for private in (".git", ".venv", ".venv/Scripts/python.exe", ".env", "src"):
         reject_reparse_path(root / private)
     recovery.verify_bundle(bundle, pin)
-    require(shutil.disk_usage(root).free > 512 * 1024**2 and os.access(root, os.W_OK), "space")
+    state.require(
+        shutil.disk_usage(root).free > 512 * 1024**2 and os.access(root, os.W_OK), "space"
+    )
     require(run(root, "git", "--version").startswith("git version "), "git")
     protect_directory(state.home())
     state.exclusive(stack, state.home() / f"{(root / '.git').stat().st_ino}.lock", create=True)
@@ -317,7 +319,7 @@ class Maintenance:
             and items == state.entries(paths),
             "state changed while acquiring locks",
         )
-        require(
+        state.require(
             shutil.disk_usage(state.home()).free
             > 2 * sum(i.get("size", 0) for i in items.values()) + 64 * 1024**2,
             "backup space",
@@ -423,6 +425,7 @@ class Maintenance:
         if saved is not None:
             reject_reparse_path(saved)
             shutil.rmtree(saved)
+        print("history=", state.history(self.state, publish=True, rollback=self.rollback))
         recovery.journal(folder, "restored" if self.rollback else "verified")
         return f"{sha} {self.backup}" if self.rollback else f"v{expected} {sha} {self.backup}"
 
@@ -440,7 +443,7 @@ class Maintenance:
             reason = (
                 exc.args[0]
                 if type(exc) in (OperationBlocked, source.bootstrap.EvidenceError)
-                else type(exc).__name__
+                else state.reason(exc)
             )
             step = self.step
             action = ACTIONS[step - 1]

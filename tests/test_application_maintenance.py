@@ -51,6 +51,7 @@ def test_git_rehearsal_uses_source_dependency_markers(package, tmp_path, monkeyp
 @pytest.mark.parametrize(
     "phase",
     [
+        "history",
         "moving",
         "publishing",
         "installed",
@@ -94,6 +95,16 @@ def test_package_recovery(package, tmp_path, monkeypatch, phase):
     monkeypatch.setattr(transfer, "validate_origin", lambda *a: None)
     monkeypatch.setattr(transfer, "retained_source", lambda *a: None)
     monkeypatch.setattr(transfer, "probe_source", lambda *a: None)
+    history_file = transfer.shared_root() / "runtime/upgrade-history.json"
+    if phase == "history":
+        from test_upgrade_compatibility import mixed
+
+        db = transfer.shared_root() / "state"
+        output = tmp_path / "historical"
+        mixed(db, output)
+        paths = [root / ".env", db, output]
+        record.update(paths=list(map(str, paths)), items=transfer.state.entries(paths))
+        monkeypatch.setattr(transfer, "paths_for", lambda path: [path / ".env", db, output])
     journal = transfer.recovery.journal
     journal(folder, "prepared")
 
@@ -116,6 +127,7 @@ def test_package_recovery(package, tmp_path, monkeypatch, phase):
         monkeypatch.setattr(transfer.recovery, "journal", journal)
     for _ in range(2):
         assert transfer.advance(record, folder, False) == "verified"
+        assert history_file.exists() == (phase == "history")
         assert root.stat().st_ino == record["next_identity"]
     if phase == "restoring":
         monkeypatch.setattr(transfer.recovery, "journal", interrupt)
@@ -157,6 +169,9 @@ def test_package_recovery(package, tmp_path, monkeypatch, phase):
         return
     for _ in range(2):
         assert transfer.advance(record, folder, True) == "restored"
+        assert not history_file.exists()
+        if phase == "history":
+            assert transfer.state.entries(list(map(Path, record["paths"]))) == record["items"]
         assert root.stat().st_ino == record["instance"]
         assert (root / ".env").read_bytes() == b"placeholder"
 
@@ -562,7 +577,7 @@ def test_package_data_guard(package, tmp_path, monkeypatch, case):
             con.execute("UPDATE tasks SET remote_state=?", (case,))
             con.commit()
     before = db.read_bytes()
-    if case in ("marker", "overlap", "unknown", "running"):
+    if case in ("marker", "overlap"):
         with pytest.raises(ValueError):
             t.paths_for(root)
         assert db.read_bytes() == before
