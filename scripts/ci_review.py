@@ -25,6 +25,11 @@ FILES = {
         "scripts/ci*.py",
         "scripts/release_control.py",
         ".github/workflows/release.yml",
+        ".github/workflows/release-publish.yml",
+        "scripts/accept_application.py",
+        "scripts/ci/application.ps1",
+        "scripts/ci/prepare_member.ps1",
+        "scripts/ci/guest*.py",
     ),
 }
 

@@ -154,7 +154,7 @@ def validate(proof, meta, files, report):
         instances.add(instance)
         equal(row["files"], files, "Mixed row files")
         equal(row["binding"], binding(proof), "Wrong attempt")
-        equal(row["control"], [True, False], "Missing network control")
+        equal(row["control"], [True, False, True], "Missing network control")
         require(row["system"] and row["limits"] and row["ok"] is True, "Incomplete observation")
         require(row["limits"] == LIMITS, "Wrong observation scope")
         if key in ("synthetic", "resume", "new-data") or "restored" in expected[key]:

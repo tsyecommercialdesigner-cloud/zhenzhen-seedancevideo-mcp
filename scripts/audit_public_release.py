@@ -4,15 +4,19 @@ import argparse
 import hashlib
 import json
 import subprocess
+import tempfile
 from pathlib import Path
+from zipfile import ZipFile
 
 import ci_acceptance as acceptance
+import ci_handoff as handoff
+import ci_package_gate as gate
 import ci_platform as ci
 import release_control as release
 from ci_platform import require
 
 
-def audit(folder, rid, notes):
+def audit(folder, rid, notes, publish_run=None):
     verifier = acceptance.verifier
     proof_path = folder / verifier.PROOF
     p = verifier.strict(proof_path.read_bytes())
@@ -25,23 +29,33 @@ def audit(folder, rid, notes):
     )
     repo = p["repository"]
     prefix = f"repos/{repo}/actions"
-    run = ci.api(f"{prefix}/runs/{p['run_id']}")
-    workflow = ci.api(f"{prefix}/workflows/release.yml")
-    require(
-        run["id"] == p["run_id"]
-        and run["run_attempt"] == p["attempt"]
-        and run["head_sha"] == p["workflow_sha"]
-        and run["workflow_id"] == workflow["id"]
-        and run["path"] == workflow["path"] == ci.RELEASE_WORKFLOW
-        and run["event"] == "workflow_dispatch"
-        and run["head_branch"] == "main"
-        and run["repository"]["full_name"] == repo
-        and run["status"] == "completed"
-        and run["conclusion"] == "success",
-        "Release failed",
-    )
+    handoff.successful(repo, p["run_id"], p["workflow_sha"], ci.RELEASE_WORKFLOW)
+    b = p
+    with ZipFile(folder / f"seedance-maintenance-{p['version']}-win_amd64.zip") as archive:
+        split = "application.json" in archive.namelist()
+    if split:
+        require(
+            publish_run and publish_run != p["run_id"] and p["workflow_sha"] == p["sha"],
+            "Publish run required",
+        )
+        handoff.successful(repo, publish_run, p["sha"], handoff.PUBLISH)
+        b = dict(p, run_id=publish_run)
+        entries = ci.pages(f"{prefix}/runs/{publish_run}/artifacts", "artifacts")
+        with tempfile.TemporaryDirectory() as tmp:
+            handoff.download(
+                repo, publish_run, entries, "acceptance", Path(tmp), ["acceptance.json"]
+            )
+            link = verifier.strict((Path(tmp) / "acceptance.json").read_bytes())
+        require(
+            link["run_id"] == publish_run and type(link["attempt"]) is int and link["attempt"] == 1,
+            "Wrong B reference",
+        )
+        handoff.validate(link["application"], p, gate.metadata(folder, p), gate.snapshot(folder, p))
+        acceptance.complete(b, "release-quality", "Save batch reference")
+    else:
+        require(publish_run is None, "Unexpected publish run")
     jobs = {
-        name: acceptance.complete(p, name, step)
+        name: acceptance.complete(p if name in acceptance.JOBS[:3] else b, name, step)
         for name, step in zip(
             acceptance.JOBS,
             (
@@ -59,7 +73,7 @@ def audit(folder, rid, notes):
         len(set(jobs.values())) == 6 and jobs["regression"] == p["regression_job"], "Job mismatch"
     )
     for stage in ("draft", "publish"):
-        release.approved(p, stage)
+        release.approved(b, stage)
     identity = {
         k: p[k]
         for k in (
@@ -94,19 +108,6 @@ def audit(folder, rid, notes):
         (folder / verifier.SUMS).read_bytes(),
         verifier.digest(expected),
     )
-    from zipfile import ZipFile
-
-    with ZipFile(folder / f"seedance-maintenance-{p['version']}-win_amd64.zip") as archive:
-        if "application.json" in archive.namelist():
-            import ci_package_gate as gate
-
-            require(
-                acceptance.complete(p, "candidate", "Exercise frozen application")
-                == jobs["candidate"],
-                "Wrong candidate",
-            )
-            gate.matrix(gate.metadata(folder, p))
-            gate.snapshot(folder, p)
     return block
 
 
@@ -116,9 +117,11 @@ if __name__ == "__main__":
     parser.add_argument("release_id", type=int)
     parser.add_argument("notes", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--publish-run", type=int)
     a = parser.parse_args()
     raw = json.dumps(
-        audit(a.frozen, a.release_id, a.notes.read_text(encoding="utf8")), sort_keys=True
+        audit(a.frozen, a.release_id, a.notes.read_text(encoding="utf8"), a.publish_run),
+        sort_keys=True,
     ).encode()
     with a.output.open("xb") as stream:
         stream.write(raw)

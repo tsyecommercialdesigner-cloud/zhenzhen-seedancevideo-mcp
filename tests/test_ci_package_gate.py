@@ -66,7 +66,7 @@ def sample(proof, files) -> dict[str, Any]:
                 limits=gate.LIMITS,
                 key=key,
                 instance=instance,
-                control=[True, False],
+                control=[True, False, True],
                 ok=True,
                 source="b" * 40,
                 restored="b" * 40,
@@ -185,15 +185,9 @@ def test_release_review_fails_before_download(tmp_path, monkeypatch):
 def test_fourth_tier_keeps_existing_boundaries():
     text = (Path(__file__).resolve().parents[1] / ".github/workflows/release.yml").read_text()
     assert "workflow_dispatch:" in text and "push:" not in text
-    assert text.count("Exercise frozen application") == 1
-    assert (
-        text.index("Exercise frozen maintenance candidate")
-        < text.index("Exercise frozen application")
-        < text.index("applications.json")
-        < text.index("  release-quality:")
-        < text.index("  draft:")
-        < text.index("  publish:")
-    )
+    assert "ci_application.py" not in text and "applications.json" not in text
+    assert "Exercise frozen maintenance candidate" in text and "handoff.json" in text
+    assert "contents: write" not in text and "release-quality:" not in text
 
 
 @pytest.mark.component
@@ -239,7 +233,7 @@ def test_disposable_guest_scope(tmp_path, monkeypatch, broken):
                     dict(
                         case="clean",
                         ok=True,
-                        control=[True, False],
+                        control=[True, False, True],
                         steps=[
                             dict(stage=s, exit=int(s == "repeat"), isolated=True, command=s)
                             for s in gate.CLEAN
@@ -427,3 +421,188 @@ build.check_locks(meta, build.HERE.parent)
         check=True,
         timeout=30,
     )
+
+
+@pytest.mark.contract
+def test_one_receipt_roundtrip_and_fail_closed():
+    import ci_handoff as h
+    from ci_simulation import simulated_proof
+
+    proof = simulated_proof(gate.verifier.REPO, "v9.9.9", "a" * 40, {}, "c" * 64)
+    files = {str(i): dict(sha256=str(i) * 64, size=i) for i in range(5)}
+    meta = metadata("9.9.9", proof["sha"])
+    report = sample(proof, files)
+    report["retries"] = {"clean": h.REASONS[0]}
+    result = h.project(proof, meta, files, report)
+    raw = h.encode(result)
+    assert "来宾" in raw or "控制台" in raw
+    assert len(result["cases"]) == len(gate.matrix(meta))
+    assert not any(k in raw for k in ("instance", "backup", "steps", "kit.zip"))
+    h.validate(h.decode(raw), proof, meta, files)
+    for bad in (raw[:-1], '{"rest":0,' + raw[1:], raw + " " * 65536):
+        with pytest.raises(ValueError):
+            h.decode(bad)
+    with pytest.raises(ValueError):
+        h.encode(dict(result, limits="测" * 30000))
+    cases = result["cases"]
+    for invalid in (
+        dict(rest=False),
+        dict(graphql=None),
+        dict(offline=1),
+        dict(attempt=True),
+        dict(run_id=33),
+        dict(url="external"),
+        dict(files={}),
+        dict(cases=cases[:-1]),
+        dict(cases=cases + [cases[0]]),
+        dict(cases=[*cases[:-1], dict(cases[-1], result="passed")]),
+        dict(cases=[dict(cases[0], offline=False), *cases[1:]]),
+        dict(cases="passed"),
+        dict(limits=dict(scope=h.LIMITS, retries={"git/0.1.3": "product error"})),
+    ):
+        with pytest.raises(ValueError):
+            h.validate(result | invalid, proof, meta, files)
+    report["rows"][0]["control"] = [True, False]
+    with pytest.raises(ValueError):
+        h.project(proof, meta, files, report)
+
+
+@pytest.mark.component
+def test_console_preflight_cleanup(monkeypatch):
+    import accept_application as local
+
+    monkeypatch.setattr(local.shutil, "which", lambda name: None)
+    with pytest.raises(ValueError):
+        local.check_guest()
+    monkeypatch.setattr(local.shutil, "which", lambda name: name)
+    monkeypatch.setattr(local.app, "start_guest", lambda cfg: "owned")
+    calls = []
+
+    def fake(action, *args):
+        calls.append((action, args))
+        if action == "exec":
+            raise KeyboardInterrupt
+        return '{"WindowsSandboxEnvironments":[{"Id":"other"}]}'
+
+    monkeypatch.setattr(local.app, "wsb", fake)
+    with pytest.raises(KeyboardInterrupt):
+        local.check_guest()
+    assert calls[1:] == [("stop", ("--id", "owned")), ("list", ())]
+
+
+@pytest.mark.component
+def test_failed_batch_and_replaced_download(monkeypatch, tmp_path):
+    import ci_handoff as h
+
+    tmp_path = tmp_path / "incoming"
+    rid = 50999949464
+    path = h.ci.RELEASE_WORKFLOW
+    repo = gate.verifier.REPO
+    run = dict(
+        id=rid,
+        repository=dict(full_name=repo),
+        workflow_id=3,
+        path=path,
+        event="workflow_dispatch",
+        head_branch="main",
+        head_sha="a" * 40,
+        run_attempt=1,
+        status="completed",
+        conclusion="failure",
+    )
+    monkeypatch.setattr(h.ci, "api", lambda url: run if "/runs/" in url else dict(id=3, path=path))
+    with pytest.raises(ValueError, match="Unsuccessful"):
+        h.fetch(repo, rid, "a" * 40, tmp_path)
+    entry = dict(
+        id=1,
+        expired=False,
+        name=f"packages-{rid}-1",
+        workflow_run=dict(id=rid),
+        digest="sha256:" + "0" * 64,
+    )
+    monkeypatch.setattr(h.subprocess, "check_output", lambda *a, **kw: b"replaced")
+    for entries in (
+        [entry],
+        [entry, entry],
+        [dict(entry, expired=True)],
+        [dict(entry, workflow_run=dict(id=2))],
+    ):
+        with pytest.raises(ValueError):
+            h.download(repo, rid, entries, "packages", tmp_path, ["single"])
+    assert not tmp_path.exists()
+
+
+@pytest.mark.component
+def test_local_cli_and_environment_retry(tmp_path, monkeypatch):
+    import accept_application as local
+    import ci_application as app
+    from ci_simulation import simulated_proof
+
+    sha = "a" * 40
+    proof = simulated_proof(gate.verifier.REPO, "v9.9.9", sha, {}, "c" * 64)
+    meta = metadata(proof["version"], sha)
+    files = {str(i): dict(sha256="0" * 64, size=1) for i in range(4)}
+    raw = json.dumps(proof)
+    files["qualification.json"] = dict(sha256=gate.verifier.digest(raw.encode()), size=len(raw))
+    sample_report = sample(proof, files)
+    calls = []
+    dirs = []
+
+    def receive(root, rid, commit):
+        assert rid == proof["run_id"] and commit == sha
+        dirs.append(root)
+        folder = root / "frozen"
+        folder.mkdir()
+        for name in files:
+            (folder / name).write_text(raw, encoding="utf8")
+        return {}, "", files, proof, 123
+
+    def prep(root, *args):
+        kit = root / "kit"
+        kit.write_bytes(b"kit")
+        return kit, dict(sample_report["assembly"], kit=gate.pin(kit)["sha256"], notice=args[-1])
+
+    def exercise(kit, notice, tag, commit, legacy, group):
+        calls.append(group)
+        if len(calls) == 2:
+            raise app.GuestControlError("lost")
+        key = "git/0.1.3" if group == "git" else group
+        row = next(r for r in sample_report["rows"] if r["key"] == key)
+        row["kit"] = gate.pin(kit)["sha256"]
+        row["inputs"][:2] = [row["kit"], notice]
+        return row
+
+    def mock_git(args):
+        return {"rev-parse": b"HEAD" if "--abbrev-ref" in args else sha.encode(), "status": b""}[
+            args[1]
+        ]
+
+    monkeypatch.chdir(Path(local.__file__).resolve().parents[1])
+    monkeypatch.setattr(local.subprocess, "check_output", mock_git)
+    monkeypatch.setattr(local, "check_guest", lambda: None)
+    monkeypatch.setattr(local.release, "receive", receive)
+    monkeypatch.setattr(gate, "metadata", lambda *args: meta)
+    monkeypatch.setattr(gate, "snapshot", lambda *args: files)
+    monkeypatch.setattr(gate.verifier, "validate_proof", lambda *args: None)
+    monkeypatch.setattr(app, "prepare", prep)
+    monkeypatch.setattr(app, "fixture", lambda *args: True)
+    monkeypatch.setattr(app, "exercise", exercise)
+    monkeypatch.setattr(local, "retry", lambda *args: local.handoff.REASONS[0])
+    path = tmp_path / "receipt"
+    args: dict = dict(run_id=proof["run_id"], attempt=1, sha=sha, output=path, interactive=True)
+    local.run(**args)
+    assert calls[:4] == ["clean", "git", "git", "synthetic"]
+    assert len(calls) == len(gate.matrix(meta)) + 1
+    assert not dirs[0].exists()
+    assert local.handoff.decode(path.read_text("utf8"))["limits"]["retries"] == {
+        "git/0.1.3": local.handoff.REASONS[0]
+    }
+
+    def fail(*args, **kwargs):
+        raise ValueError("product")
+
+    monkeypatch.setattr(app, "exercise", fail)
+    path.unlink()
+    with pytest.raises(ValueError, match="product"):
+        local.run(**args)
+    assert not path.exists() and not dirs[1].exists()
