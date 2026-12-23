@@ -77,3 +77,9 @@ OpenSpec 严格校验、文档链接与围栏、秘密检查和 git diff --check
 已按 spec-driven 归档 [变更及任务清单](../openspec/changes/archive/2026-12-23-move-application-acceptance-to-local-sandbox/tasks.md)。四类产物齐全，21/21 项完成。归档前变更严格校验通过。[ci-release-evidence 主规范](../openspec/specs/ci-release-evidence/spec.md) 新增 1 项、修改 2 项，逐块核对 17 个增量场景一致，标题、用途及其余 9 项需求保持不变。归档目录含 .openspec.yaml，迁移前后 5 个文件的相对路径和 SHA-256 一致。归档后活动变更为 0，openspec validate --all --strict 通过 17 项，失败 0 项。仅执行本地文档与归档检查，未复跑来宾或远端工作流。
 
 **正式发布仍待验证。** 独立 Git 维护路径的验收方法摘要已变，须按新输入重新完成三个来源共六组真实断网恢复及维护者审阅。正式 v0.1.4 第四层须另获授权，从合格 main 启动新 A，用该批五件冻结原件在本地 Sandbox 实测，再由 B 核对回执并分别取得草稿、公开批准。此前本地演练与失败运行均不能替代正式批次。
+
+## 2026-12-23 · PR #86 首次晋级与夹具修正
+
+#85 合入 dev 前，第二层单元 335 项、组件 921 项通过。[#86 初次第三层运行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/51205195907) 451 项通过、1 项失败。test_pinned_powershell_roundtrip 的独立维护副本漏复制 release_control 引入的 ci_handoff 及 ci_package_gate，升级入口退出 1。按原清单隔离导入复现缺少 ci_handoff，补齐两文件后导入成功。仅修正测试副本，不改产品、断言或门禁。
+
+本地首轮已有环境未备齐离线依赖，21 项通过、1 项在夹具准备失败。另建私有 uv 0.12.9 与锁定环境，离线运行 tests/test_maintenance.py 全部 22 项通过（54.02 秒），全仓 Ruff 检查及格式通过。正式晋级仍以更新后的两层远端结果为准。
