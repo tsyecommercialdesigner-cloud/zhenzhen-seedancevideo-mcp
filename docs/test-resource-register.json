@@ -1998,5 +1998,16 @@
     "status": "removed",
     "release_condition": "After recording offline results",
     "cleanup": "Stopped three disposable guests and removed scratch assembly, runtime downloads, legacy checkout, environment and raw logs. Rescan found no guest or scratch directory."
+  },
+  {
+    "path": ".cache/upgradeCompatibility",
+    "purpose": "Offline mixed database, Git and package rollback, synthetic delivery, manual and diagnostics tests",
+    "version": "v0.1.4 successor (local)",
+    "task": "fix-maintenance-upgrade-compatibility",
+    "owner": "Agent",
+    "created": "2026-12-23",
+    "status": "removed",
+    "release_condition": "After documenting local checks",
+    "cleanup": "Removed pytest links, synthetic data, fixture repositories, snapshots and raw logs. Rescan found no task directory."
   }
 ]

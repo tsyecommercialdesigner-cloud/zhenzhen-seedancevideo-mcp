@@ -139,6 +139,8 @@ def main():
             ),
             "unsupported interpreter",
         )
+        from . import maintenance_state as state
+
         root = args.project_dir
         if args.mode.startswith("package-"):
             from . import package_install, package_transfer
@@ -202,17 +204,22 @@ def main():
                 supported = source.origin(root) and source.local_tag_matches(root, row)
             except ValueError:
                 supported = False
+            history = state.inspect_history()
+            valid = valid and history["status"] in ("observed", "no_database")
             done = current == getattr(args, "expected_commit", None) and version == MATRIX["target"]
             print(
                 json.dumps(
                     dict(
+                        history=history,
                         tools=reports,
                         maintenance=MATRIX["target"],
                         python=platform.python_version(),
                         platform=MATRIX["platform"],
                         restore_version=version if supported else None,
                         python_path=sys.executable,
-                        next_step="already installed"
+                        next_step=history["action"]
+                        if history["status"] in ("pending_admission", "unknown")
+                        else "already installed"
                         if done
                         else "upgrade preflight"
                         if valid and supported
@@ -232,9 +239,12 @@ def main():
         from .maintenance import execute_cli
 
         return execute_cli(args, reports)
-    except Exception:
+    except Exception as exc:
+        from . import maintenance_state as state
+
         print(
-            f"{args.mode.upper()}_FAILED step=1 current=unknown backup=none "
+            f"{args.mode.upper()}_FAILED reason={state.reason(exc)} step=1 "
+            "current=unknown backup=none "
             "restart=no action=check-installation-and-tools",
             file=sys.stderr,
         )
