@@ -1976,5 +1976,16 @@
     "status": "removed",
     "release_condition": "After recording regression results",
     "cleanup": "Removed 26 internal links and private tool, cache, fixture and environments. Rescan confirmed absence."
+  },
+  {
+    "path": "E:/zz-git014",
+    "purpose": "Git v0.1.0–v0.1.2 offline recovery rehearsal on cfd0de8d, disposable Windows Sandbox, private mirror, runtimes, cache, candidate and synthetic fixtures",
+    "version": "v0.1.4 / uv 0.12.8",
+    "task": "move-application-acceptance-to-local-sandbox",
+    "owner": "Agent",
+    "created": "2026-12-23",
+    "status": "removed",
+    "release_condition": "After saving sanitized results",
+    "cleanup": "Guest stopped after six recoveries. Removed the private mirror, downloads, builds, warm cache, guest inputs, scratch environments and raw results. Rescan confirmed no guest or staging directory. Preserved only sanitized evidence in docs/offline-sandbox-v0.1.4-cfd0de8d.json."
   }
 ]
