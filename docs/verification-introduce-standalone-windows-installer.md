@@ -132,3 +132,9 @@
 | [Windows 维护入口](../openspec/specs/windows-maintenance-launcher/spec.md) | 2 | 0 |
 
 **待验证**：真实第四层 A、同批 Windows Sandbox 断网实测及 B 接续，草稿与公开分别审批后的正式发布，公开后从固定地址只下载一个 EXE 并复验组装、安装和维护。当前仍沿用 v0.1.5 手册，未启用新发行目标。本次仅同步主规范、归档和更新记录，未新增运行或发行证据。
+
+## 2026-12-24 归档后补充验证（PR #105）
+
+- [x] 修正手册回填测试的隔离仓库。第三层运行 51493166743 首次执行 453 项通过、1 项失败。临时仓库遗漏 ci_check.branch_check 导入的 installer_release，导致范围停留在 unselected。仅补复制这一模块，未改动门禁或断言。
+- 本地独立运行 tests/test_ci_flow.py，修复前复现同一失败，修复后 1 项通过，覆盖错误手册被拒及有效回填依次通过 dev、main 文档检查。Ruff 检查及 393 个文件的格式检查通过。
+- 本次安装器变更由 Agent 使用的测试仓库 .cache/pr105before、.cache/pr105after 已在复验后移除并复扫。第四层、正式发布和公开后单 EXE 下载仍待验证。
