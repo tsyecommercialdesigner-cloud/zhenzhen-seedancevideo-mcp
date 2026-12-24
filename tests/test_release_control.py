@@ -567,6 +567,12 @@ def test_quality_workflow_and_rulesets():
         "draft",
         "publish",
     ]
+    control = next(
+        step["with"]
+        for step in jobs["regression"]["steps"]
+        if step.get("with", {}).get("path") == "control"
+    )
+    assert "installer" in control["sparse-checkout"].splitlines()
     assert release_gate["permissions"] == {}
     assert [k for k, v in jobs.items() if v["permissions"]["contents"] == "write"] == [
         "draft",
