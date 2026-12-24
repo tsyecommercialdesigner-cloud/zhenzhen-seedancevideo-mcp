@@ -164,10 +164,20 @@ func (ui console) chooseWithin(op string, hasD bool, fixed selection) (selection
 	action := map[string]string{"1": "联网准备或复验本地包，安装至空目录", "2": "准备升级，备份配置、任务库和产物，切换版本", "3": "只制作个人离线包，不修改应用", "4": "按原清单恢复中断操作", "5": "按原清单恢复原版，保留新增数据"}[op]
 	return selection{op, p, work, kind}, ui.ask(action+"。输入 YES 确认，其他输入取消：") == "YES"
 }
+
+// Windows PowerShell can prefix the first piped menu answer with a UTF-8 BOM.
+func (ui console) menuChoice(prompt string, first bool) string {
+	answer := ui.ask(prompt)
+	if first {
+		return strings.TrimPrefix(answer, "\ufeff")
+	}
+	return answer
+}
+
 func (ui console) run() {
-	for {
+	for first := true; ; first = false {
 		fmt.Fprintf(ui.out, "\nSeedance Windows x64 安装与维护 v%s\n%s\n", version, menu)
-		op := ui.ask("请选择：")
+		op := ui.menuChoice("请选择：", first)
 		if op == "" || op == "0" {
 			return
 		}

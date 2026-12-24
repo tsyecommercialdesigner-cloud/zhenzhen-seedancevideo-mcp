@@ -55,6 +55,20 @@ def local(root: Path, *args: str):
     )
 
 
+def _source_cache(root: Path, path: Path, tracked: set[str]) -> bool:
+    suffix = ".cpython-312.pyc"
+    if path.parent.name != "__pycache__" or not path.name.endswith(suffix):
+        return False
+    source = path.parent.parent / (path.name.removesuffix(suffix) + ".py")
+    if source.relative_to(root).as_posix() not in tracked or not path.is_file():
+        return False
+    while path != root:
+        if path.is_symlink() or path.is_junction():
+            return False
+        path = path.parent
+    return True
+
+
 def git_identity(root: Path, protected: tuple[Path, ...]):
     from .bootstrap import REPO
 
@@ -110,12 +124,14 @@ def git_identity(root: Path, protected: tuple[Path, ...]):
         and local(root, "rev-parse", "refs/tags/v" + ver + "^{commit}") == sha,
         "GIT_REVISION",
     )
+    entries = local(root, "ls-files", "-v").splitlines()
     check(
         not local(root, "status", "--porcelain", "--untracked-files=no")
         and not local(root, "ls-files", "--", ".env", ".venv")
-        and all(line.startswith("H ") for line in local(root, "ls-files", "-v").splitlines()),
+        and all(line.startswith("H ") for line in entries),
         "GIT_MODIFIED",
     )
+    tracked = {line[2:] for line in entries}
     for item in local(root, "ls-files", "--others", "-z").split("\0"):
         if not item:
             continue
@@ -123,6 +139,7 @@ def git_identity(root: Path, protected: tuple[Path, ...]):
         check(
             path.is_relative_to(root / ".venv")
             or path == root / ".env"
+            or (ver == "0.1.3" and _source_cache(root, path, tracked))
             or any(path.is_relative_to(p) for p in protected),
             "UNKNOWN_FILE",
         )
