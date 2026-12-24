@@ -65,3 +65,4 @@
 /releases/verification/*/*.json -text
 /installer/*.go text eol=lf
 /installer/go.mod text eol=lf
+/docs/offline-sandbox-v0.1.6.json text eol=lf

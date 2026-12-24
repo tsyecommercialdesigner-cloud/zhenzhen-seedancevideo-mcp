@@ -1,11 +1,11 @@
 {
   "repository": "tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp",
-  "target": "v0.1.5",
+  "target": "v0.1.6",
   "mode": "fresh",
   "conditions": {
-    "environment": "aff0c986a82a4b7bc72c013862ac7b4703d4d4d10af78e50411dc0c93d23107e",
-    "certificates": "4a0578c96fefb68b8d92fe5af9ddb2413ab25e47fec5a7b951f2de84f7d4df6d",
-    "proxy": "42c0feff12c139b68f385ffdfa340f893ef57958c80bf0ae4293732bebee35e3",
+    "environment": "a7224530cd560a6effd50e0678a1bf809c2dbc02eb997ab08c77384018b6f5eb",
+    "certificates": "9415a4e83aabc359f6eac9a89f6867b8985682ab7f73cc47ee3eae88792bb592",
+    "proxy": "fb28e1f7f24e18367cec179db8828314dc88964d1d2510789f92c0ef478c6881",
     "tools": "6287695e3c195a8b65bd84c839fd99680de1d09d49711e2a718e1359fe0f0bd6"
   },
   "risk_resolved": true,
@@ -17,23 +17,23 @@
   "wfp": "not_required",
   "code_review": "passed",
   "test": {
-    "commit": "62e50df82162dd87c95a024dbe28efc46d265b9a",
-    "tag": "v0.1.5",
-    "issued": 1798019626,
-    "expires": 1798624426,
-    "evidence_sha256": "334f178dad5a658c65bddb3f937342ba1f329abc78b7dab91bb08923a67b8a43",
+    "commit": "bc3aa89a46f4dbdb8bdaaf4e43d36807c6156194",
+    "tag": "v0.1.6",
+    "issued": 1798083886,
+    "expires": 1798688686,
+    "evidence_sha256": "a921b1ac287df5f796c7e8914ce66711e66c583cedd76b95d719961a98eb99e2",
     "method": "external-network-disconnected",
     "inputs": {
-      "environment": "aff0c986a82a4b7bc72c013862ac7b4703d4d4d10af78e50411dc0c93d23107e",
-      "certificates": "4a0578c96fefb68b8d92fe5af9ddb2413ab25e47fec5a7b951f2de84f7d4df6d",
-      "proxy": "42c0feff12c139b68f385ffdfa340f893ef57958c80bf0ae4293732bebee35e3",
-      "tools": "7fa8c9f6e5137fee1bc8f4975f065eb98fad40807867c7f461e8536b93584005",
+      "environment": "a7224530cd560a6effd50e0678a1bf809c2dbc02eb997ab08c77384018b6f5eb",
+      "certificates": "9415a4e83aabc359f6eac9a89f6867b8985682ab7f73cc47ee3eae88792bb592",
+      "proxy": "fb28e1f7f24e18367cec179db8828314dc88964d1d2510789f92c0ef478c6881",
+      "tools": "ab64a114adc8e93c550a6dc9775702773f8257eca93d72f518c52010d82e8fc3",
       "download": "4128767d07b5a660c13beafa88a77442b2ebadb32718c32f491c9dd2ec7ca1cc",
-      "upgrade": "d1959c1698c6ac29f857bd986c92730653db49dea1ea405b36fcfc3090a24908",
+      "upgrade": "fa658236d9cc1155e5485389863746e87dfa85c712c63b9ac8378cbf8e6b75a3",
       "recovery": "c679a4f8c8ddc86a02e5bed5e087d120433a138c8c3662a9f8c40973c397e5ff",
-      "commands": "646456afced73e84aefb1bf8bf1f5378c3a9a5f5b77c704e2d689fa5a32990a3",
-      "dependencies": "4c29e3493505bf22d9709208eee58e6f8026b2ed33bda0f5138225810867868c",
-      "method": "6106b2c044fadf74b63713b9b854d270ce78e6c5b4098ad245bf15e475a6699d"
+      "commands": "49ddd42474cfea1639d9c64f868bd1254d556b0d4e377ad8b112d8f11c6a68b8",
+      "dependencies": "1af60af94b73c9907579bf58a8f4cba059d33764c88d08063e1f35d3f461da42",
+      "method": "c7ae9ba329b962c9367b6278de49c895cd84c0597240002612b56c1956a6f655"
     },
     "cases": [
       {
@@ -62,5 +62,5 @@
       }
     ]
   },
-  "test_sha256": "e8f3a20f071d93698831eff5da14b8d053cba7ea7f91e228335f979062561376"
+  "test_sha256": "c1d30368b772e96df49ebe187086dd024eb054418d32aefe5cca9e4bed0458a6"
 }
