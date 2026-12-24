@@ -25,6 +25,7 @@ def test_manual_backfill_through_two_pr_checks(tmp_path):
         "check_manual",
         "ci_branch",
         "ci_platform",
+        "installer_release",
     ):
         shutil.copy(ROOT / "scripts" / f"{name}.py", tmp_path / "scripts")
     config = (
