@@ -1126,7 +1126,7 @@ def test_package_roundtrip_private_source(package, tmp_path, monkeypatch, fault)
         version="9.9.8",
         sha=start,
         schema=5,
-        assets=5,
+        assets=6,  # Synthetic 9.9.8 package after the standalone entry transition.
         digest=t.state.digest(receipt),
     )
     route = dict(
@@ -1276,3 +1276,39 @@ def test_package_roundtrip_private_source(package, tmp_path, monkeypatch, fault)
     assert (work / "isolated/app/python.exe").read_bytes() == b"broken target"
     assert expected == t.state.entries(t.paths_for(root))
     assert_business_state()
+
+
+@pytest.mark.component
+def test_installer_reads_only_sealed_matching_progress(package, tmp_path, monkeypatch, capsys):
+    import json
+
+    state = package("maintenance_state")
+    recovery = package("recovery")
+    state.home().mkdir()
+    project = tmp_path / "应用"
+    sha = "b" * 40
+    ident = ""
+    for n in range(4):
+        ident = state.save(
+            [],
+            dict(
+                root=str(project if n != 1 else tmp_path / "other"),
+                after=sha if n != 2 else "c" * 40,
+                items={},
+                route={"source": {"version": "0.1.3"}},
+            ),
+        )
+        folder = state.home() / ident
+        recovery.journal(folder, "publishing")
+        if n == 0:
+            (folder / "seal").write_bytes(b"invalid")
+    script = (
+        (ROOT / "installer/operations.go")
+        .read_text(encoding="utf8")
+        .split("const scanOperations = " + chr(96))[1]
+        .split(chr(96))[0]
+    )
+    monkeypatch.setattr(sys, "argv", ["scan", str(project), sha])
+    exec(script, {})
+    rows = json.loads(capsys.readouterr().out)
+    assert [(r["id"], r["phase"]) for r in rows] == [(ident, "publishing")]

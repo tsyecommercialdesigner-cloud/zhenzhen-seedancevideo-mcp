@@ -14,6 +14,7 @@ from pathlib import Path
 
 import ci_acceptance
 import ci_network_evidence as network
+import installer_release as setup
 from ci_operations import Launches, counts, member_env
 from ci_platform import require
 from release_control import PROOF, REPOSITORY, describe, digest
@@ -920,7 +921,9 @@ if __name__ == "__main__":
                 git(mirror, "tag", row["tag"], row["sha"])
             git(mirror, "tag", proof["tag"], proof["sha"])
             frozen_before = {f.name: digest(f) for f in folder.iterdir()}
-            require(set(frozen_before) == {*proof["files"], PROOF}, "Unexpected frozen set")
+            setup.outer(
+                folder, proof, {**proof["files"], PROOF: setup.pin((folder / PROOF).read_bytes())}
+            )
             installs = check_installations(folder, proof, root)
             run_matrix(mirror, folder, root)
             (folder.parent / "installations.json").write_text(json.dumps(installs))

@@ -34,6 +34,11 @@ def ancestry(before: str, after: str, chain: list[str]):
     check(before in parents, "ANCESTRY_INCOMPLETE")
 
 
+def package_assets(version: str) -> int:
+    # Count alone never admits a route. The reviewed row also pins SHA and receipt.
+    return 5 if tuple(map(int, version.split("."))) <= (0, 1, 5) else 6
+
+
 def route(meta: dict, source: dict):
     kind = source["kind"]
     check(
@@ -55,7 +60,10 @@ def route(meta: dict, source: dict):
             "HISTORICAL_IDENTITY",
         )
     else:
-        check(source["schema"] == 5 and source["assets"] == 5, "PACKAGE_IDENTITY")
+        check(
+            source["schema"] == 5 and source["assets"] == package_assets(source["version"]),
+            "PACKAGE_IDENTITY",
+        )
     check(hexid(source["digest"], 64), "SOURCE_DIGEST")
     target = dict(kind="package", version=meta["version"], sha=meta["commit"])
     rows = [row for row in meta["paths"] if row["source"] == source and row["target"] == target]

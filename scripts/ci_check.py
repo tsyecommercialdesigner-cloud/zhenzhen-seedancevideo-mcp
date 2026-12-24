@@ -69,6 +69,31 @@ def run_suite(tier, *, docs=False, record=None, junit=None):
 
 
 def branch_check(tier, base, target, *, lookup_dev=None, record=None, associated=True, junit=None):
+    from installer_release import check_changes, check_record
+
+    if (ROOT / ".git").exists() and all(len(ref) == 40 for ref in (base, target)):
+        check_changes(
+            subprocess.check_output(
+                [
+                    "git",
+                    "diff",
+                    "--name-status",
+                    "--no-renames",
+                    base,
+                    target,
+                    "--",
+                    "MANUAL.md",
+                    "releases/verification/",
+                ],
+                cwd=ROOT,
+                text=True,
+            )
+        )
+
+    directory = ROOT / "releases/verification"
+    if directory.exists():
+        for folder in directory.iterdir():
+            check_record(folder)
     ready = (ROOT / "scripts/check_manual.py").is_file()
     paths, reason = scope(tier, base, target, validator_ready=ready, source_verified=associated)
     if paths:

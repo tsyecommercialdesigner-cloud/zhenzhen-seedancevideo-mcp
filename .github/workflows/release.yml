@@ -127,13 +127,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           IDENTITY_SHA: ${{ needs.qualify.outputs.identity_sha }}
           PACKAGES_ID: ${{ steps.packages.outputs.artifact-id }}
-        run: python -E -s control/scripts/release_control.py freeze
+        run: |
+          python -E -s control/scripts/installer_release.py prepare
+          if ($LASTEXITCODE) { throw 'Installer toolchain' }
+          $env:PATH = "$env:RUNNER_TEMP/setup-sdk/go/bin;$env:PATH"
+          python -E -s control/scripts/release_control.py freeze
       - name: Upload qualification
         id: qualification
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: qualification-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/frozen/qualification.json
+          path: |
+            ${{ runner.temp }}/frozen/qualification.json
+            ${{ runner.temp }}/frozen/Seedance-Setup-*-win_amd64.exe
           if-no-files-found: error
 
   candidate:

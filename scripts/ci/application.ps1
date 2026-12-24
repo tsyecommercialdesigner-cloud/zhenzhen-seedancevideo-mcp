@@ -26,7 +26,16 @@ function Invoke-Member($name,$exe,$argv,$pattern,[bool]$refuse=$false) {
     $null=[IO.Directory]::CreateDirectory($folder)
     if ($argv[2] -ne '-m') {throw 'ENTRY'}
     $launch=@('-I','-B','C:\Input\guest_observer.py',$folder,'root')+$argv[3..($argv.Length-1)]
-    $out=(& $exe @launch 2>&1 | Out-String)
+    $op=@{install='1';upgrade='2';continued='4';rollback='5'}[$name]
+    if ($op -and (Test-Path C:\Input\setup.exe)) {
+        $exe='C:\Input\setup.exe'
+        $answers=@($op,'C:\MCP','YES')
+        if ($op -in '4','5') {$answers+='1'}
+        $answers+='STOP'
+        $out=($answers | & $exe --sandbox-rehearsal $KitHash | Where-Object {$_ -match '^\{'} | Select-Object -Last 1)
+    } else {
+        $out=(& $exe @launch 2>&1 | Out-String)
+    }
     $code=$LASTEXITCODE
     $ErrorActionPreference='Stop'
     Assert-Isolation
@@ -61,10 +70,17 @@ $Materials = Join-Path $BaseDir 'materials'
 $ToolDir = Join-Path $BaseDir 'tool'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $null=New-Item -ItemType Directory -Path $BaseDir
+if (Test-Path -LiteralPath 'C:\Input\setup.exe') {
+    $ToolDir=Join-Path $BaseDir 'recovery'
+    if ((Get-FileHash -LiteralPath 'C:\Input\setup.exe').Hash -ne $EntryHash) {throw 'EXE'}
+    'prepare' | & 'C:\Input\setup.exe' --sandbox-rehearsal $KitHash
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath (Join-Path $Materials 'notice.json')).Hash -ne $NoticeHash) {throw 'EXE_VERIFY'}
+} else {
 $Bootstrap='C:\Input\trusted.txt'
 if ((Get-FileHash -LiteralPath $Bootstrap).Hash -ne $EntryHash) { throw 'ENTRY' }
 $entry=[scriptblock]::Create([IO.File]::ReadAllText($Bootstrap))
 & $entry $Materials $NoticeHash $PackageTag $PackageCommit $ToolDir -Kit $Kit
+}
 $log.entry=$EntryHash
 $log.kit=$KitHash
 $ToolExe = Join-Path $ToolDir 'python.exe'
@@ -149,6 +165,7 @@ c.close()
         }
         $state=$upgrade|ConvertFrom-Json
         $log.backup=$state.backup
+        if ($Case -eq 'new-data') {[IO.File]::WriteAllText('C:\backup.id',$state.backup)}
         if ($state.commit -ne $PackageCommit) {throw 'target'}
     } else {throw 'case'}
     $null=Invoke-Member version $AppExe @('-I','-B','-m','zhenzhen_seedance_video','--version') ([regex]::Escape($PackageTag.Substring(1)))

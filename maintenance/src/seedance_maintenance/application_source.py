@@ -7,7 +7,7 @@ import tomllib
 from pathlib import Path
 
 from .application import verify_files
-from .application_routes import HISTORY, route
+from .application_routes import HISTORY, package_assets, route
 from .bootstrap import check, strict
 
 
@@ -159,7 +159,7 @@ def identify(root: Path, meta: dict, protected: tuple[Path, ...] = ()):
             version=old["version"],
             sha=old["commit"],
             schema=5,
-            assets=5,
+            assets=package_assets(old["version"]),
             digest=hashlib.sha256(raw).hexdigest(),
         )
     # Do not trust the receipt's file list before matching its hash to the target.

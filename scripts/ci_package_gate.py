@@ -3,6 +3,7 @@
 import re
 from zipfile import ZipFile
 
+import installer_release as setup
 from ci_acceptance import pin, verifier
 from ci_network_evidence import binding, check_counts, digest, equal
 from ci_platform import require
@@ -20,9 +21,11 @@ def snapshot(folder, proof):
     verifier.validate_proof(proof, proof["tag"], proof["sha"])
     require(verifier.strict((folder / verifier.PROOF).read_bytes()) == proof, "Proof changed")
     actual = {p.name: pin(p) for p in folder.iterdir() if p.is_file() and not p.is_symlink()}
-    require(len(list(folder.iterdir())) == 5, "Unexpected attachment")
     expected = {**proof["files"], verifier.PROOF: pin(folder / verifier.PROOF)}
-    require(len(expected) == 5 and actual == expected, "Frozen files changed")
+    require(
+        len(expected) == 5 and actual == setup.outer(folder, proof, expected),
+        "Frozen files changed",
+    )
     sums = (folder / verifier.SUMS).read_text("ascii").splitlines()
     require(
         len(sums) == 3
@@ -135,8 +138,18 @@ def validate(proof, meta, files, report):
         and assembly["instance"]
         and type(assembly["size"]) is int
         and 0 < assembly["size"] <= 125_000_000
-        and assembly["entry"] == meta["bootstrap"]["sha256"],
+        and assembly["entry"]
+        == (
+            files[setup.name(proof["version"])]["sha256"]
+            if setup.enabled(proof["version"])
+            else meta["bootstrap"]["sha256"]
+        ),
         "Assembly identity",
+    )
+    menu_stages: set[str] = (
+        {"install", "upgrade", "continued", "rollback"}
+        if setup.enabled(proof["version"])
+        else set()
     )
     instances = {assembly["instance"]}
     backups = set()
@@ -187,7 +200,8 @@ def validate(proof, meta, files, report):
             stage = item["stage"]
             require(
                 item["instance"] == instance
-                and item["command"] == "python.exe " + stage
+                and item["command"]
+                == ("setup.exe " if stage in menu_stages else "python.exe ") + stage
                 and item["isolated"] is True,
                 "Mixed guest",
             )

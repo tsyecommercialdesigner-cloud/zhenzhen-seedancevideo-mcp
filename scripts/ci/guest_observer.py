@@ -171,6 +171,9 @@ def observe(folder, token):
 if __name__ == "__main__":
     directory, identity, module = sys.argv[1:4]
     observe(Path(directory), identity)
+    if module == "seedance_maintenance.cli" and Path("C:/synthetic.pin").exists():
+        case = runpy.run_path(str(Path(__file__).with_name("guest_cases.py")))
+        case["application_source"].route = case["synthetic_route"]
     sys.argv = sys.argv[3:]
     if module == "fixture":
         runpy.run_path(str(Path(__file__).with_name("guest_cases.py")), run_name="__main__")
