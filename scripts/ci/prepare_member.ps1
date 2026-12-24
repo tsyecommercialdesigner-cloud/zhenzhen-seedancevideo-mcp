@@ -10,7 +10,7 @@ if (Test-Path -LiteralPath 'C:\Input\index.json') {
     if ($LASTEXITCODE) {throw 'EXE_PREPARE'}
     $requests=Get-Content -Raw -LiteralPath 'C:\Results\requests.json'|ConvertFrom-Json
     $kit=(Get-FileHash -LiteralPath 'C:\Results\kit.zip').Hash.ToLowerInvariant()
-    @{system=[Environment]::OSVersion.VersionString;transport=$requests;kit=$kit;entry=$EntryHash;notice=$NoticeHash} |
+    @{system=[Environment]::OSVersion.VersionString;transport=@($requests);kit=$kit;entry=$EntryHash;notice=$NoticeHash} |
         ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath C:\Results\assembly.json
     return
 }
