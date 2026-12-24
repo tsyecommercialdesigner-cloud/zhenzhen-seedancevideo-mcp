@@ -22,7 +22,7 @@ def wsb(*args):
     return p.stdout.decode("utf-8-sig").strip()
 
 
-def observations(root, stage):
+def observations(root, stage, *, menu=False):
     import re
 
     require(re.fullmatch("[a-z-]+", stage), "Invalid step")
@@ -31,13 +31,13 @@ def observations(root, stage):
         folder.is_dir() and not folder.is_symlink() and not folder.is_junction(),
         "Missing observations",
     )
-    expected = {"root"}
+    expected = {"root", "preflight"} if menu and stage == "upgrade" else {"root"}
     logs = {}
     native = 0
     counts = {k: dict(rest=0, graphql=0, offline=0) for k in ("member", "children", "denied")}
     for file in folder.iterdir():
         require(
-            re.fullmatch(r"(root|[a-f0-9]{32})[.]log", file.name)
+            re.fullmatch(r"(root|preflight|[a-f0-9]{32})[.]log", file.name)
             and not file.is_symlink()
             and file.stat().st_size < 65536,
             "Observation format",
@@ -50,7 +50,7 @@ def observations(root, stage):
                 require(item[6:] not in expected, "Reused observation")
                 expected.add(item[6:])
             elif item in ("rest", "graphql", "offline"):
-                counts["member" if file.stem == "root" else "children"][item] += 1
+                counts["member" if file.stem in ("root", "preflight") else "children"][item] += 1
                 counts["denied"][item] += 1
                 if item != "offline":
                     counts["member" if file.stem == "root" else "children"]["offline"] += 1
@@ -85,6 +85,7 @@ ENTRY = Path(__file__).with_name("application_bootstrap.ps1")
 
 def prepare(root, files, proof, notice_hash):
     """Run the real member bootstrap against read-only candidate inputs."""
+    import installer_release as setup
     from embedded_build import app
 
     results = root / "online"
@@ -96,6 +97,26 @@ def prepare(root, files, proof, notice_hash):
     shutil.copyfile(root / "notice.json", inputs / "notice.json")
     shutil.copyfile(ENTRY, inputs / "trusted.txt")
     entry = pin(ENTRY)["sha256"]
+    if setup.enabled(proof["version"]):
+        name = setup.name(proof["version"])
+        entry = files[name]["sha256"]
+        candidate = dict(
+            repository=proof["repository"],
+            tag=proof["tag"],
+            sha=proof["sha"],
+            platform="win_amd64",
+            status="candidate",
+            entry=name,
+            run_id=proof["run_id"],
+            attempt=1,
+            release_id=1,
+            publish_run=0,
+            publish_attempt=0,
+            launcher=files[name],
+            notice=pin(inputs / "notice.json"),
+            proof=files[verifier.PROOF],
+        )
+        (inputs / "index.json").write_text(json.dumps(candidate), encoding="utf8")
     args = [entry, notice_hash, proof["tag"], proof["sha"]]
     script = ENTRY.with_name("ci").joinpath("prepare_member.ps1").read_text("utf8")
     command = "& {\n" + script + "\n} " + " ".join("'" + s.replace("'", "''") + "'" for s in args)
@@ -153,12 +174,29 @@ def prepare(root, files, proof, notice_hash):
 def exercise(kit, notice, tag, commit, legacy=None, *, group=None):
     case = group or ("git" if legacy else "clean")
     script = Path(__file__).with_name("ci").joinpath("application.ps1").read_text(encoding="utf8")
+    # Keep the encoded command below the Windows limit. Preserve the Python here-string.
+    head, seed = script.split('$seed=@"', 1)
+    body, tail = seed.split('\n"@', 1)
+    script = (
+        "\n".join(line.lstrip() for line in head.split("\n"))
+        + '$seed=@"'
+        + body
+        + '\n"@'
+        + "\n".join(line.lstrip() for line in tail.split("\n"))
+    )
     values = [pin(kit)["sha256"], notice, tag, commit, case]
+    import installer_release as setup
+
+    entry = ENTRY
+    if setup.enabled(tag[1:]):
+        # The online guest can write its results directory, never the frozen entry.
+        entry = kit.parent.parent / "frozen" / setup.name(tag[1:])
+        require(entry.is_file() and not entry.is_symlink(), "Missing frozen launcher")
     command = (
         "& {\n"
         + script
         + "\n} "
-        + " ".join("'" + s.replace("'", "''") + "'" for s in [*values, pin(ENTRY)["sha256"]])
+        + " ".join("'" + s.replace("'", "''") + "'" for s in [*values, pin(entry)["sha256"]])
     )
     encoded = base64.b64encode(command.encode("utf-16le")).decode()
     require(len(encoded) < 32000, "Guest command too long")
@@ -168,7 +206,7 @@ def exercise(kit, notice, tag, commit, legacy=None, *, group=None):
         inputs.mkdir()
         results.mkdir()
         shutil.copyfile(kit, inputs / "kit.zip")
-        shutil.copyfile(ENTRY, inputs / "trusted.txt")
+        shutil.copyfile(entry, inputs / ("trusted.txt" if entry == ENTRY else "setup.exe"))
         for filename in ("guest_observer.py", "guest_cases.py"):
             shutil.copyfile(Path(__file__).with_name("ci") / filename, inputs / filename)
         if case == "legacy":
@@ -220,7 +258,7 @@ def exercise(kit, notice, tag, commit, legacy=None, *, group=None):
                 raise GuestControlError("Network control missing")
             for step in row["steps"]:
                 step.update(instance=identity)
-                step.update(observations(results, step["stage"]))
+                step.update(observations(results, step["stage"], menu=entry != ENTRY))
             if case in ("git", "synthetic", "resume", "new-data"):
                 row.update(source="fe4815c3bebcdc9b28a65788905b97d49b9bada1")
                 require(

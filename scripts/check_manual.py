@@ -682,6 +682,64 @@ def check_package_examples(text, blocks, report, tag, standalone):
         report("do not claim blanket package or package-to-package acceptance")
 
 
+def check_installer(text, version, approved=None):
+    """The release candidate may still lack a published setup digest."""
+    from installer_release import REPO, name
+
+    headings = re.findall(r"^## [1-6]\. (.+)$", text, re.M)
+    require(headings == ["下载", "安装", "配置", "升级", "维护", "使用"], "six setup topics")
+    intro = text.split("## 3. 配置", 1)[0]
+    require(
+        intro.count("/releases/download/") == 1
+        and "只下载这一个文件" in intro
+        and not re.search(r"(?i)\.ps1\b|notice\.json|\{version\}|\{sha256\}", intro),
+        "single installer download",
+    )
+    exe = name(version)
+    url = f"https://github.com/{REPO}/releases/download/v{version}/{exe}"
+    require(
+        f"[{exe}]({url})" in text and f"certutil -hashfile {exe} SHA256" in text,
+        "fixed setup version and source required",
+    )
+    require(
+        all(item == exe for item in re.findall(r"Seedance-Setup-[\w.-]+\.exe", text)),
+        "mixed installer versions",
+    )
+    require(
+        all(
+            item in text
+            for item in (
+                "1 首次安装",
+                "2 升级",
+                "3 制作离线包",
+                "4 恢复中断操作",
+                "5 回滚",
+                "6 只读检查",
+                "0 退出",
+                "SmartScreen",
+                "独立凭据",
+                "停机",
+                "供应商",
+                "原操作序号",
+                "历史 CLI",
+                "完整包间升级待验证",
+            )
+        ),
+        "setup menu or support boundaries",
+    )
+    for i in range(4):
+        origin = f"Git v0.1.{i}"
+        action = "原目录升级" if i < 3 else "迁入完整包"
+        require(f"| {origin} | {action} | {origin} |" in text, "wrong restore version")
+    if approved is None:
+        require("待确认" in text and "独立 SHA-256 对照为 `待确认`" in text, "pending publication")
+    else:
+        require(
+            re.fullmatch("[0-9a-f]{64}", approved) and f"独立 SHA-256 对照为 `{approved}`" in text,
+            "unverified setup checksum",
+        )
+
+
 def validate(root: Path, manual=None, loader=None, expected=None):
     manual = manual or root / "MANUAL.md"
     clean_path(root, manual)
@@ -701,6 +759,19 @@ def validate(root: Path, manual=None, loader=None, expected=None):
     def report(rule, line=1):
         errors.append(f"MANUAL.md:{line}: {rule}")
 
+    if not loader and (root / "installer/targets.json").is_file():
+        from installer_release import check_record, enabled
+
+        if enabled(project["version"]):
+            folder = root / "releases/verification" / tag
+            approved = None
+            if folder.is_dir():
+                check_record(folder)
+                approved = json.loads((folder / "index.json").read_bytes())["launcher"]["sha256"]
+            # Static records land in a separate PR before the public guide.
+            if "独立 SHA-256 对照为 `待确认`" in text:
+                approved = None
+            check_installer(text, project["version"], approved)
     # Tagged historical copies retain the original layout.
     standalone = tag in ("v0.1.4", "v0.1.5") and (not loader or DOCS in text)
     try:

@@ -2020,5 +2020,16 @@
     "status": "removed",
     "release_condition": "After collecting sanitized offline evidence",
     "cleanup": "Stopped the disposable guest, detached S: and removed task-local mirror, packages, dependency caches, virtual environments, test links and logs. Rescan found no guest, drive mapping or task directory."
+  },
+  {
+    "path": ".cache/setupFix, dist/setupFix, .cache/setup, dist/installer-smoke, .venv, .pytest_cache, .ruff_cache, .cache/test-runs (feature worktree only); TEMP/TestV015Payload*, TEMP/setupTrial* (test-owned instances)",
+    "purpose": "Private Go 1.27.5 and uv 0.12.9, menu recovery and candidate regressions, isolated tests, old release copies, synthetic EXE, installations, probes and package builds",
+    "version": "v0.1.5 baseline and local simulations",
+    "task": "introduce-standalone-windows-installer",
+    "owner": "Agent",
+    "created": "2026-12-24",
+    "status": "removed",
+    "release_condition": "After local evidence recorded",
+    "cleanup": "Removed local SDKs, copies, links, isolated environments and logs. Rescan found no test processes or paths. Source worktree, published originals and shared caches retained."
   }
 ]

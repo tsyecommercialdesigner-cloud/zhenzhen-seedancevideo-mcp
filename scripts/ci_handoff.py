@@ -8,6 +8,7 @@ import zipfile
 
 import ci_package_gate as gate
 import ci_platform as ci
+import installer_release as setup
 import quality_gate
 from ci_network_evidence import equal
 from ci_platform import require
@@ -62,7 +63,8 @@ def encode(data):
 
 def expected(proof, meta, files, retries) -> dict:
     require(
-        len(files) == 5
+        len(files) == 5 + int(setup.enabled(proof["version"]))
+        and (not setup.enabled(proof["version"]) or setup.name(proof["version"]) in files)
         and all(isinstance(f["sha256"], str) and len(f["sha256"]) == 64 for f in files.values()),
         "Missing frozen files",
     )
@@ -192,7 +194,12 @@ def fetch(repo, rid, sha, root):
     require(len(hand["packages"]) == 4 and len(set(hand["packages"])) == 4, "Wrong package set")
     for key, dest, names in (
         ("regression", reports, ["regression.json"]),
-        ("qualification", folder, ["qualification.json"]),
+        (
+            "qualification",
+            folder,
+            ["qualification.json"]
+            + ([setup.name(hand["version"])] if setup.enabled(hand.get("version", "")) else []),
+        ),
         ("packages", folder, hand["packages"]),
     ):
         require(

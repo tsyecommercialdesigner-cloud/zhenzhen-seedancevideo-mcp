@@ -142,3 +142,12 @@ v0.1.3 已按 Schema 5 正式发布，见[发行验收记录](../MANUAL.md#验�
 - **runtime_basis** 固定为 member-only-python.org，official 绑定 CPython 官方原包版本、平台、ABI、地址、长度和摘要。成员本人取材，项目五件及内层不得代发官方原包、解释器或 VC DLL。
 - **dependencies_basis** 引用[服务锁](../scripts/embedded/service.lock.json)、[工具锁](../scripts/embedded/tool.lock.json)及[核对记录](verification-introduce-complete-application-distribution.md)中适用的版本。保留两套依赖的版权、许可证、NOTICE 和子组件所需源码等材料，特别注意 pywin32 的子目录。清单的许可字段不能替代随包文件。
 - **reviewed_inputs** 在上述事实确认且候选四份锁固定后计算。更新登记时复查来源及打包保留逻辑，摘要绑定官方输入及四份锁。不得把演练值填为正式批准。
+
+
+### Windows x64 独立安装入口
+
+- 准备候选时在 `installer/targets.json` 的 versions 数组追加受审版本（不含 v），同步维护矩阵、锁、版本与[六主题入口模板](windows-installer-member.md)。用实际版本替换模板版本字段。公开前独立摘要和结果填“待确认”，禁止推荐未核对的入口。v0.1.5 及以前保持原附件集合与操作。新目标缺少启用记录时 A 停止。
+- A 在原三件包、清单及 Schema 5 证明冻结后，用 https://go.dev/dl/go1.27.5.windows-amd64.zip（SHA-256 见 `scripts/installer_release.py`）局部构建。仅用标准库，关闭 cgo。工作站用同版 SDK 在 installer 下执行 `go test ./...` 与 `go vet ./...`，再用 `installer_release.build` 向工作区 dist 的独立批次目录输出单文件。证明保持原五件含义，资格附件与 EXE 同批上传，外层六件随回执交给 B。
+- 本地获授权后沿用既有 Sandbox 控制。仅来宾系统身份可从固定映射读取候选。入口执行候选制包和断网复验，后续脚本观测原维护工具各操作，另核对菜单实际写入、原版恢复和工具缺失场景。不得用模拟记录证明公开渠道。B 只接续有效原件，草稿与公开各自审批。
+- 公开后在空的 `releases/verification/v<版本>/` 生成静态文件。按原参数调用 `scripts/audit_public_release.py`，输出参数指向该目录的 notice.json，传入实际 B 的 `--publish-run`。检查 index.json 与 notice.json 成对、原始字节不变，单独经 dev 和 main 常规 PR，禁止混入手册回填。冲突时停止推荐，按授权整对撤回，禁止原地替换或改动已发布资产。
+- 从受保护 main 匿名复验入口，核对实际附件摘要、升级及回滚路径，再按同版两项切换条件决定回填位置。A 要求在无账号、无维护者副本的环境按公开步骤独立完成首次安装和各适用升级；B 要求从同一标签生成授权本地副本并按实际路径通过安全与版本检查、保留原记录。两者均通过才仅更新本地副本，否则保留独立的公开手册回填。核验记录属于运行输入，分支检查不查询 Release。保留历史脚本备用路径，遇到系统拦截时停止。
