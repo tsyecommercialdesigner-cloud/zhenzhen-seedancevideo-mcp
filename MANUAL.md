@@ -2,9 +2,9 @@
 
 ## 1. 下载
 
-**v0.1.5 待发布，请勿提前执行。v0.1.4 用户暂不升级。**
+**v0.1.5 已发布。v0.1.4 用户暂不升级。**
 
-发布后请从维护者独立渠道确认完整提交及各项摘要。
+本页已填入正式版的完整提交和摘要。请通过维护者提供的独立渠道核对。
 
 **Windows x64**　已有 Git v0.1.0–v0.1.2 请直接到第 4 节。完整包用系统自带的 64 位 Windows PowerShell 5.1，Git 源码安装或原目录升级用 PowerShell 7。正在恢复中断的升级？直接看[维护](#5-维护)，不要重新安装。
 
@@ -59,16 +59,16 @@ Git 源码安装请跳至[共用参数准备](#共用参数准备)，旧版 Git 
 **制作新包需要两份原件。** 它们均不在 GitHub Release 的五个附件中。将文件原样保存到 A 输出的维护目录，显示扩展名，避免多出 .txt。
 
 1. **notice.json**　向发给你本手册的维护者索取“v0.1.5 发布核验块原件 notice.json”。请对方以文件发送，勿复制聊天正文或另存 JSON。缺件请先停止，不能用 qualification.json 替代。
-2. **application_bootstrap.ps1**　右键[下载固定标签的包外指令](https://raw.githubusercontent.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/v0.1.5/scripts/application_bootstrap.ps1)，选择“链接另存为”。无法访问时向同一维护者索取原件。不要直接运行下载的脚本。
+2. **application_bootstrap.ps1**　右键[下载固定提交的包外指令](https://raw.githubusercontent.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/ac53b902e6850a93aae55798b98c6c6038d4cd1d/scripts/application_bootstrap.ps1)，选择“链接另存为”。无法访问时向同一维护者索取原件。不要直接运行下载的脚本。
 
 **已有自用 ZIP**　仅需 ZIP、独立保存的 ZIP 摘要和上述包外指令，跳过 B。
 
-**新包和已有包都要执行下面的校验段。** 正式发布后从维护者获取完整提交和摘要。先通过独立可信渠道核对完整提交和两个摘要（见[验收记录](#验收记录)），不从 ZIP 取值。缺证、撤回或策略禁止时停止，不放宽执行策略。
+**新包和已有包都要执行下面的校验段。** 先通过独立可信渠道核对完整提交和两个摘要（见[验收记录](#验收记录)），不从 ZIP 取值。缺证、撤回或策略禁止时停止，不放宽执行策略。
 
 ```powershell
-$PackageCommit = (Read-Host '独立确认目标完整提交 SHA').Trim().ToLowerInvariant()
-$NoticeHash = (Read-Host '独立确认核验块 SHA-256').Trim().ToLowerInvariant()
-$EntryHash = (Read-Host '独立确认包外指令 SHA-256').Trim().ToLowerInvariant()
+$PackageCommit = 'ac53b902e6850a93aae55798b98c6c6038d4cd1d'
+$NoticeHash = '3022cb71c14b271fc7e78316952dd38d80488f1479658feb129b68353b975753'
+$EntryHash = 'a499c9012a2afc2e58490132d698ed9c16250d6bd1297471ac1dd79ef2f3bb5e'
 $TrustedEntry = $null
 $system = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
 if ([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName -ne $system) { throw 'SYSTEM_POWERSHELL_REQUIRED' }
@@ -442,7 +442,7 @@ $BootstrapSize = 18930
 $Python = uv --no-config python find --system --offline --no-python-downloads 3.12.14
 if ($LASTEXITCODE -or !$Python) { throw '需要本地 Python 3.12.14' }
 $Notice = Join-Path $KitDir 'notice.json'
-$TrustedHash = (Read-Host '独立确认核验块 SHA-256').Trim().ToLowerInvariant()
+$TrustedHash = '3022cb71c14b271fc7e78316952dd38d80488f1479658feb129b68353b975753'
 if (!(Test-Path -LiteralPath $Notice -PathType Leaf)) { throw "请向维护者索取 v0.1.5 notice.json 原件并放到 $Notice" }
 if (![IO.Path]::IsPathFullyQualified($Notice) -or $TrustedHash -cnotmatch '^[0-9a-f]{64}$') { throw '输入无效' }
 $Check = @'
@@ -762,9 +762,33 @@ v0.1.1 旧工具仍需已认证的 gh，见[当时手册](https://github.com/tsy
 
 ## 验收记录
 
-### v0.1.5 候选
+### v0.1.5 正式版
 
-正式发布、完整提交、核验块和附件摘要待确认。Git 三个来源的直接升级与回滚、Git v0.1.3 迁入及原版回滚、完整包安装均待本版验收。正式包间升级及其原版回滚仍待验证。本版未验证实际 Host，未调用真实供应商。
+[正式发行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.5) 于 2026-12-24 08:24:58（UTC+8）公开，发行编号 495421254。标签 v0.1.5 指向完整提交 `ac53b902e6850a93aae55798b98c6c6038d4cd1d`。
+
+请从维护者取得 notice.json 原件。包外组装指令为同一提交的 scripts/application_bootstrap.ps1。以下两项不在五件发行附件内。
+
+| 材料 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| notice.json | 1670 | 3022cb71c14b271fc7e78316952dd38d80488f1479658feb129b68353b975753 |
+| 包外组装指令 | 23324 | a499c9012a2afc2e58490132d698ed9c16250d6bd1297471ac1dd79ef2f3bb5e |
+
+**发布前**　第三层 51313530021 通过 454 项。[阶段 A](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/51315600073) 通过 1,840 项测试、源码包及 wheel 安装、两套 uv 下三个来源的六组升级回滚。独立断网演练覆盖 Git v0.1.0–v0.1.2 原版回滚和中断恢复。同批冻结材料的 11 个场景符合预期，Git v0.1.3 迁入场景因控制台中断重测一次，迁入与原版回滚通过，数据保留。包间升级、续办和新增数据保护为合成演练。[阶段 B](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/51472015547) 经草稿和公开两次审批。
+
+**公开后**　五件公开附件与冻结批次一致。使用正式核验块、公开附件和 Python 官方 3.14.11 嵌入式原包重新组装。断网 Windows Sandbox 内首次安装、版本检查和本地协议探针通过，重复安装被拒绝。联网对照在断开前、断网时、恢复后分别为可达、不可达、可达。公开材料的 Git 迁入和回滚尚未复验。正式包间升级及其原版回滚仍待验证。本版未验证实际 Host，未调用真实供应商。
+
+下表前五项为发行附件，最后一项为同提交的引导文件。
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| SHA256SUMS.txt | 329 | 25e1324afddcf68975e8acde42ec0f98eafc09fba7b5175a879fa672536d4844 |
+| qualification.json | 3545 | 670ce028b6e89c2d48e905009308e62b03faa2a535e1604830e510bc2c06d5c1 |
+| seedance-maintenance-0.1.5-win_amd64.zip | 46577942 | 63755e96b26ce40965606786d840d05688a75f7131ef7b0a802c699ea81aecef |
+| zhenzhen_seedancevideo_mcp-0.1.5-py3-none-any.whl | 118437 | 2f94f989608bbb23ddc3bf7f36bc575c01bf00cb401a373899714d4852180daf |
+| zhenzhen_seedancevideo_mcp-0.1.5.tar.gz | 533888 | 892b1a3307a1edceb0da3e1627759583f551c7ac70a2c561cde69fb206ff0984 |
+| bootstrap.py | 18930 | f5441988cf00b44f8706942c5f439efdd16f6877c857c0f13f005317d0399b71 |
+
+标签内手册保留发布前状态。公开安装升级全路径和本地实施副本隔离两项条件尚未同时通过，继续公开回填。请勿将旧版核验值用于本版。
 
 ### v0.1.4 正式版
 
