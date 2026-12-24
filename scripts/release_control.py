@@ -15,6 +15,7 @@ import ci_acceptance as acceptance
 import ci_handoff as handoff
 import ci_package_gate as gate
 import ci_platform as ci
+import installer_release as setup
 import quality_gate
 from ci_platform import require
 
@@ -247,8 +248,9 @@ def verify_frozen(data, folder, env):
         expected["regression_job"] == job["id"] and json.loads(proof.read_bytes()) == expected,
         "Invalid frozen evidence",
     )
-    files = expected["files"]
+    files = dict(expected["files"])
     files[PROOF] = dict(sha256=digest(proof), size=proof.stat().st_size)
+    files = setup.outer(folder, expected, files)
     require(
         {p.name for p in folder.iterdir()} == set(files)
         and all(p.is_file() and not p.is_symlink() for p in folder.iterdir()),
@@ -499,6 +501,7 @@ def main(stage, env):
             notes=notes,
             proof_sha=env["PROOF_SHA"],
             packages=list(files),
+            version=identity["tag"][1:],
             packages_id=ci.natural(env["PACKAGES_ID"]),
             qualification_id=ci.natural(env["QUALIFICATION_ID"]),
             regression_id=ci.natural(env["REGRESSION_ID"]),
@@ -518,6 +521,8 @@ def main(stage, env):
         path.write_text(
             json.dumps(proof, sort_keys=True, indent=2) + "\n", encoding="utf8", newline="\n"
         )
+        if setup.enabled(data["version"]):
+            setup.build(folder, proof)
         output(proof_sha=digest(path))
         return
     raise ValueError("Unexpected stage")

@@ -143,3 +143,27 @@ def test_old_git_crlf_and_local_changes(tmp_path, monkeypatch):
     project.write_bytes(project.read_bytes() + b"# changed\r\n")
     with pytest.raises(ValueError, match="GIT_MODIFIED"):
         src.git_identity(tmp_path, ())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("version,count", [("0.1.5", 5), ("1.2.3", 6)])
+def test_reviewed_package_count(version, count):
+    start = "c" * 40
+    end, edge = commit(start)
+    for assets in (5, 6):
+        source = dict(
+            kind="package", version=version, sha=start, schema=5, assets=assets, digest="e" * 64
+        )
+        row = dict(
+            source=source,
+            restore=source,
+            target=dict(kind="package", version="2.0.0", sha=end),
+            chain=[edge],
+            data="unchanged",
+        )
+        meta = dict(format="application-v2", paths=[row], version="2.0.0", commit=end)
+        if assets == count:
+            assert routes.route(meta, source) == row
+        else:
+            with pytest.raises(ValueError):
+                routes.route(meta, source)

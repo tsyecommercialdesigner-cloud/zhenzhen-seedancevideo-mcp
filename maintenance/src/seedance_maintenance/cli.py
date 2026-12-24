@@ -30,7 +30,13 @@ def parser():
     local.add_argument("--materials", type=Path, required=True)
     for name in ("tag", "expected-commit", "trusted-sha256"):
         local.add_argument("--" + name, required=True)
-    for mode in ("package-doctor", "package-upgrade", "package-resume", "package-rollback"):
+    for mode in (
+        "package-verify",
+        "package-doctor",
+        "package-upgrade",
+        "package-resume",
+        "package-rollback",
+    ):
         cmd_parser = commands.add_parser(mode, allow_abbrev=False)
         cmd_parser.add_argument("--project-dir", type=Path, required=True)
         if mode in ("package-resume", "package-rollback"):
@@ -39,7 +45,7 @@ def parser():
             cmd_parser.add_argument("--materials", type=Path, required=True)
             for name in ("tag", "expected-commit", "trusted-sha256"):
                 cmd_parser.add_argument("--" + name, required=True)
-        if mode != "package-doctor":
+        if mode not in ("package-verify", "package-doctor"):
             cmd_parser.add_argument("--hosts-stopped", action="store_true", required=True)
     for cmd in ("doctor", "upgrade", "rollback"):
         c = commands.add_parser(cmd, allow_abbrev=False)
@@ -159,6 +165,9 @@ def main():
                     verified = package_install.official(
                         args.materials, args.tag, args.expected_commit, args.trusted_sha256
                     )
+                    if args.mode == "package-verify":
+                        print(json.dumps({"result": "MATERIALS_OK"}))
+                        return 0
                     if args.mode == "package-doctor":
                         record = package_transfer.doctor(root, verified[2])
                         print(json.dumps(record))

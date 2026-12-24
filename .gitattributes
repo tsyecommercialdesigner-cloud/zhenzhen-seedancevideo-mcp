@@ -62,3 +62,6 @@
 /scripts/ci/guest_cases.py text eol=lf
 /scripts/ci/guest_observer.py text eol=lf
 /docs/offline-sandbox-v0.1.5-62e50df8.json text eol=lf
+/releases/verification/*/*.json -text
+/installer/*.go text eol=lf
+/installer/go.mod text eol=lf

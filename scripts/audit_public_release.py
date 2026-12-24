@@ -12,6 +12,7 @@ import ci_acceptance as acceptance
 import ci_handoff as handoff
 import ci_package_gate as gate
 import ci_platform as ci
+import installer_release as setup
 import release_control as release
 from ci_platform import require
 
@@ -91,7 +92,7 @@ def audit(folder, rid, notes, publish_run=None):
     require(release.proof_for(data, folder, p["artifact_id"]) == p, "Candidate changed")
     pin = acceptance.pin(proof_path)
     files = {**p["files"], verifier.PROOF: pin}
-    require(set(files) == {f.name for f in folder.iterdir()}, "Extra attachment")
+    files = setup.outer(folder, p, files)
     remote = release.verify_remote(p, notes, files, rid, False)
     require(remote["published_at"], "Unpublished")
     for name, expected in files.items():
@@ -123,6 +124,19 @@ if __name__ == "__main__":
         audit(a.frozen, a.release_id, a.notes.read_text(encoding="utf8"), a.publish_run),
         sort_keys=True,
     ).encode()
+    block = acceptance.verifier.strict(raw)
+    version = block["tag"][1:]
+    if setup.enabled(version):
+        require(
+            a.output.name == "notice.json"
+            and a.output.parent.name == block["tag"]
+            and not any(a.output.parent.iterdir()),
+            "Use an empty target version directory",
+        )
+        files = setup.outer(a.frozen, {"version": version}, block["assets"])
+        result = setup.public_index(block, raw, files, a.publish_run)
+        with (a.output.parent / "index.json").open("xb") as stream:
+            stream.write(json.dumps(result, sort_keys=True).encode())
     with a.output.open("xb") as stream:
         stream.write(raw)
     print("Verified notice SHA256", hashlib.sha256(raw).hexdigest())
