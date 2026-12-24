@@ -81,6 +81,7 @@ jobs:
           sparse-checkout: |
             scripts
             maintenance/src/seedance_maintenance
+            installer
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ inputs.target_sha }}
