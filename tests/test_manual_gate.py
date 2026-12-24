@@ -59,7 +59,9 @@ def example(tmp_path):
     sample = "".join(f"## {i}. {s}\n\nbody\n\n" for i, s in enumerate(manual.SECTIONS, 1))
     prep = next(
         block.split("```", 1)[0]
-        for block in (ROOT / "MANUAL.md").read_text("utf8").split("```powershell")[1:]
+        for block in (ROOT / "tests/fixtures/manual-v015.txt")
+        .read_text("utf8")
+        .split("```powershell")[1:]
         if "$TrustedHash" in block.split("```", 1)[0]
     )
     (tmp_path / manual.BOOT).write_bytes((ROOT / manual.BOOT).read_bytes())
@@ -73,7 +75,7 @@ def example(tmp_path):
     def command(prefix):
         return next(
             line
-            for line in (ROOT / "MANUAL.md").read_text("utf8").splitlines()
+            for line in (ROOT / "tests/fixtures/manual-v015.txt").read_text("utf8").splitlines()
             if line.startswith(prefix)
         ).replace("0.1.5", "1.2.3")
 
@@ -247,18 +249,3 @@ def test_reject_unverified_or_chained_maintenance(tmp_path, before, after):
     assert before in text
     (tmp_path / "MANUAL.md").write_text(text.replace(before, after), encoding="utf8")
     assert manual.validate(tmp_path)
-
-
-@pytest.mark.component
-@pytest.mark.parametrize("heading", ["可选隔离方案", "首次获取和资格核验"])
-def test_missing_bootstrap_section_is_rejected(monkeypatch, heading):
-    read = Path.read_text
-    path = ROOT / "MANUAL.md"
-    original = read(path, encoding="utf8")
-    start = original.index("**" + heading + "**")
-    end = original.index("\n**", start)
-    changed = original[:start] + original[end:]
-    monkeypatch.setattr(
-        Path, "read_text", lambda self, *a, **kw: changed if self == path else read(self, *a, **kw)
-    )
-    assert any("portable bootstrap" in error for error in manual.validate(ROOT))

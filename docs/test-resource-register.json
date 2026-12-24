@@ -2031,5 +2031,16 @@
     "status": "removed",
     "release_condition": "After local evidence recorded",
     "cleanup": "Removed local SDKs, copies, links, isolated environments and logs. Rescan found no test processes or paths. Source worktree, published originals and shared caches retained."
+  },
+  {
+    "path": "D:/gitHubReleased/zhenzhenSeedanceVideoMcp/v0.1.6/gitSandbox; .cache/{manual1,manual2,manual3,setup-sdk,gocache} and test logs; dist/ship016",
+    "purpose": "Independent Git Sandbox, simulated artifacts, manual checks and private Go SDK",
+    "version": "v0.1.6",
+    "task": "release-v016",
+    "owner": "Agent",
+    "created": "2026-12-24",
+    "status": "removed",
+    "release_condition": "After collecting independent recovery evidence",
+    "cleanup": "Stopped disposable guests. Removed private mirror, cache, test links, build outputs and logs. Rescan confirmed no guest or task directories."
   }
 ]
