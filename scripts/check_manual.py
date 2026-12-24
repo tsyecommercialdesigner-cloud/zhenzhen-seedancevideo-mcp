@@ -192,8 +192,13 @@ def asset_names(version):
 
 
 def check_delivery(folder, version):
-    """Inspect the proposed five public files without extraction."""
+    """Check the five proof inputs and the additional EXE for enabled versions."""
+    from installer_release import enabled
+    from installer_release import name as setup_name
+
     names = asset_names(version)
+    if enabled(version):
+        names.add(setup_name(version))
     require({f.name for f in folder.iterdir()} == names, "missing or unexpected assets")
 
     def inspect_zip(raw, nested=False):
@@ -759,10 +764,18 @@ def validate(root: Path, manual=None, loader=None, expected=None):
     def report(rule, line=1):
         errors.append(f"MANUAL.md:{line}: {rule}")
 
-    if not loader and (root / "installer/targets.json").is_file():
+    setup = False
+    if loader and git(
+        root, "ls-tree", "refs/tags/" + tag + "^{commit}", "--", "installer/targets.json"
+    ):
+        setup = project["version"] in json.loads(data("installer/targets.json"))["versions"]
+        if setup:
+            check_installer(text, project["version"])
+    elif not loader and (root / "installer/targets.json").is_file():
         from installer_release import check_record, enabled
 
-        if enabled(project["version"]):
+        setup = enabled(project["version"])
+        if setup:
             folder = root / "releases/verification" / tag
             approved = None
             if folder.is_dir():
@@ -845,6 +858,20 @@ def validate(root: Path, manual=None, loader=None, expected=None):
         report("provide matching Codex, Claude and DSH installation paths")
     for number in powershell_errors(blocks):
         report("repair PowerShell syntax", number)
+    if setup:
+        if not package_enabled or source_tags(data, tag) != [f"v0.1.{i}" for i in range(3)]:
+            report("check setup source matrix")
+        if not all(
+            item in text
+            for item in (
+                CLI,
+                "zhenzhen_seedance_video.protocol_probe",
+                "Get-CimInstance Win32_Process",
+                "ZHENZHEN_SEEDANCE_API_KEY",
+            )
+        ):
+            report("restore setup checks and configuration")
+        return errors
     if package_enabled:
         check_package_examples(text, blocks, report, tag, standalone)
     commands = "\n".join(block["text"] for block in blocks)

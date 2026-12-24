@@ -17,7 +17,7 @@ import check_manual as m  # noqa: E402
 import ci_acceptance  # noqa: E402
 
 pytestmark = pytest.mark.documentation
-TEXT = (ROOT / "MANUAL.md").read_text("utf8")
+TEXT = (ROOT / "tests/fixtures/manual-v015.txt").read_text("utf8")
 TAG = "v0.1.5"
 
 
@@ -42,6 +42,34 @@ def fixture_notice(commit, bootstrap_hash):
         files=files,
     )
     return ci_acceptance.notice(proof, pin, 1, bootstrap_hash)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def legacy_project(tmp_path_factory):
+    """Keep the old script-based delivery contract independent of the new EXE guide."""
+    original = ROOT
+    root = tmp_path_factory.mktemp("legacy")
+    for name in (
+        ".gitignore",
+        "README.md",
+        "pyproject.toml",
+        "uv.lock",
+        m.BOOT,
+        "maintenance/pyproject.toml",
+        "maintenance/uv.lock",
+        "maintenance/src/seedance_maintenance/cli.py",
+        "maintenance/src/seedance_maintenance/matrix.json",
+        "src/zhenzhen_seedance_video/protocol_probe.py",
+        *set(re.findall(r"/(docs/[^)#]+)", TEXT)),
+    ):
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((original / name).read_bytes().replace(b"0.1.6", b"0.1.5"))
+    (root / "MANUAL.md").write_text(TEXT, encoding="utf8")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sys.modules[__name__], "ROOT", root)
+        assert not m.validate(root)
+        yield
 
 
 @pytest.mark.component
@@ -186,11 +214,11 @@ def test_reminder(tool):
         event = dict(
             hook_event_name="PreToolUse" if tool == "Write" else "PostToolUse",
             tool_name=tool,
-            cwd=str(ROOT),
+            cwd=str(Path(m.__file__).parents[1]),
             tool_input=dict(file_path=path, patch=f"*** Update File: {path}"),
         )
         out = subprocess.check_output(
-            [sys.executable, ROOT / "scripts/hooks/guard_manual_write.py"],
+            [sys.executable, Path(m.__file__).parent / "hooks/guard_manual_write.py"],
             input=json.dumps(event).encode(),
         )
         if not label:
@@ -343,9 +371,11 @@ def test_reparse_and_links(tmp_path, monkeypatch):
 
 
 @pytest.mark.contract
-def test_delivery(tmp_path):
+def test_delivery(tmp_path, monkeypatch):
     import tarfile
     import zipfile
+
+    import installer_release
 
     tmp_path = tmp_path / "upload"
     tmp_path.mkdir()
@@ -359,6 +389,14 @@ def test_delivery(tmp_path):
             z.writestr("record", "fixture")
     with tarfile.open(tmp_path / "zhenzhen_seedancevideo_mcp-1.2.3.tar.gz", "w:gz") as archive:
         archive.add(tmp_path / "qualification.json", arcname="public.json")
+    with monkeypatch.context() as patch:
+        patch.setattr(installer_release, "enabled", lambda version: version == "1.2.3")
+        with pytest.raises(m.ManualError):
+            m.check_delivery(tmp_path, "1.2.3")
+        exe = tmp_path / installer_release.name("1.2.3")
+        exe.write_bytes(b"fixture")
+        m.check_delivery(tmp_path, "1.2.3")
+        exe.unlink()
     m.check_delivery(tmp_path, "1.2.3")
     with zipfile.ZipFile(zip_path, "a") as z:
         z.writestr("renamed", m.RECORD)
@@ -747,3 +785,18 @@ foreach ($case in 'empty','python -m unrelated backend','python -m zhenzhen_seed
     subprocess.run(
         ["pwsh", "-NoProfile", "-NonInteractive", "-File", script], check=True, timeout=30
     )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("heading", ["可选隔离方案", "首次获取和资格核验"])
+def test_missing_bootstrap_section_is_rejected(monkeypatch, heading):
+    read = Path.read_text
+    path = ROOT / "MANUAL.md"
+    original = TEXT
+    start = original.index("**" + heading + "**")
+    end = original.index("\n**", start)
+    changed = original[:start] + original[end:]
+    monkeypatch.setattr(
+        Path, "read_text", lambda self, *a, **kw: changed if self == path else read(self, *a, **kw)
+    )
+    assert any("portable bootstrap" in error for error in m.validate(ROOT))

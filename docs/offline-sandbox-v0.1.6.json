@@ -1,0 +1,174 @@
+{
+  "target": "v0.1.6",
+  "base": "cec851bce25497e38ca65f65db09fbbb47857404",
+  "simulation": "bc3aa89a46f4dbdb8bdaaf4e43d36807c6156194",
+  "tree": "65e1b9ebfda5adf1ebc4ac9fb5c11c23f7c9cfe5",
+  "code_pin": "d02ab9a7de8dc8114acf59d6c97a5a4c51e355228f16a5929af0485676747828",
+  "inputs": {
+    "environment": "a7224530cd560a6effd50e0678a1bf809c2dbc02eb997ab08c77384018b6f5eb",
+    "certificates": "9415a4e83aabc359f6eac9a89f6867b8985682ab7f73cc47ee3eae88792bb592",
+    "proxy": "fb28e1f7f24e18367cec179db8828314dc88964d1d2510789f92c0ef478c6881",
+    "tools": "ab64a114adc8e93c550a6dc9775702773f8257eca93d72f518c52010d82e8fc3",
+    "download": "4128767d07b5a660c13beafa88a77442b2ebadb32718c32f491c9dd2ec7ca1cc",
+    "upgrade": "fa658236d9cc1155e5485389863746e87dfa85c712c63b9ac8378cbf8e6b75a3",
+    "recovery": "c679a4f8c8ddc86a02e5bed5e087d120433a138c8c3662a9f8c40973c397e5ff",
+    "commands": "49ddd42474cfea1639d9c64f868bd1254d556b0d4e377ad8b112d8f11c6a68b8",
+    "dependencies": "1af60af94b73c9907579bf58a8f4cba059d33764c88d08063e1f35d3f461da42",
+    "method": "c7ae9ba329b962c9367b6278de49c895cd84c0597240002612b56c1956a6f655"
+  },
+  "conditions": {
+    "environment": "a7224530cd560a6effd50e0678a1bf809c2dbc02eb997ab08c77384018b6f5eb",
+    "certificates": "9415a4e83aabc359f6eac9a89f6867b8985682ab7f73cc47ee3eae88792bb592",
+    "proxy": "fb28e1f7f24e18367cec179db8828314dc88964d1d2510789f92c0ef478c6881",
+    "tools": "6287695e3c195a8b65bd84c839fd99680de1d09d49711e2a718e1359fe0f0bd6"
+  },
+  "profile": {
+    "environment": "Windows Sandbox 0.8.114.0 Windows build 26100 x64",
+    "certificates": "Controller uses pip bundled certifi for HTTPS dependency HEAD, uv default TLS, no certificate checks disabled.",
+    "proxy": "WinHTTP direct, scoped dependency proxy, DNS IPv4, guest-only NIC disabled across restoration and original probe.",
+    "tools": {
+      "python": "3.12.14",
+      "git": "2.50.0.windows.1",
+      "pwsh": "7.7.0",
+      "uv": "0.12.8",
+      "uv_sha256": "69a60e42e824019a3e97577670e58f76652ed98f0b16f75ec46981012459929e",
+      "uvx_sha256": "2df0e1aa18a20290aecdd09d1c25d44ee07518116bb8d169011bcab8dad9bf2a"
+    }
+  },
+  "method": "external-network-disconnected",
+  "network": "Checked www.microsoft.com:443, guest adapter and default route before disconnection and after reconnection. None reachable/active before recovery or after the explicit original probe. Host network untouched.",
+  "coverage": "Independent Git exercise only. Local maintenance wheel bundle, synthetic release and API quota failure, real Git revisions and synthetic data. Initial uv setup pulled missing h11 via proxy. Online preparation used prewarmed private dependency caches and UV_OFFLINE for seeded sync. Recovery used original manifest with a fresh external cache; no seeding during recovery. Application and proxy scope, no system-wide audit.",
+  "bundle_sha256": "d65d0d002173fd242bf025bcfe485857774cf66711efd03cda3315b28daec0c8",
+  "harness_sha256": {
+    "ex.py": "2d382e596be1f97fd833702c241fde709b02a939ca5041d2296b56f11ac80873",
+    "run.ps1": "162f878e659feefbb9a5ee78e546580dad1b79e67fde10a39eaecbf29d4c3b62",
+    "host.py": "b2e7a010e596fe7aa62650753aee2663c6b593e406347c446559ddde0c0430ea"
+  },
+  "cases": [
+    {
+      "source": "v0.1.0",
+      "original": "7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16",
+      "route": "interrupted",
+      "manifest_sha256": "15bc0db44179ca8f16b094d10cfde7dbc7a36b1b126100e9b5efe9305dae1cad",
+      "online": 1798083345,
+      "pre": 1798083352,
+      "lock": "b75cc3db7ef46cd96ffbbc7209c417d1ea8b5eeb120bfe08a41cfd0228aa1b9c",
+      "post": 1798083381,
+      "restored": 1798083387,
+      "git_lock": "336d6d955a8c16451420bcb47f93ff3e923a6f6f031b18ff3d40dc8a498c2e2d",
+      "rollback": "passed",
+      "protocol": "passed",
+      "data": "preserved",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    },
+    {
+      "source": "v0.1.0",
+      "original": "7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16",
+      "route": "normal",
+      "manifest_sha256": "a971dc0cabe0c9c3fbd95d5f0848d38ef97160efed010ab20de4f988d93b7194",
+      "online": 1798083425,
+      "pre": 1798083431,
+      "lock": "b75cc3db7ef46cd96ffbbc7209c417d1ea8b5eeb120bfe08a41cfd0228aa1b9c",
+      "post": 1798083468,
+      "restored": 1798083474,
+      "git_lock": "336d6d955a8c16451420bcb47f93ff3e923a6f6f031b18ff3d40dc8a498c2e2d",
+      "rollback": "passed",
+      "protocol": "passed",
+      "data": "preserved",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    },
+    {
+      "source": "v0.1.1",
+      "original": "bcf986a5bccbaec911de29421358c7f9abbe1086",
+      "route": "interrupted",
+      "manifest_sha256": "5a655fa62aab7584c74b64841d480e9ce786740062c68ad75dc584cd57b2de89",
+      "online": 1798083527,
+      "pre": 1798083533,
+      "lock": "c751bb85854610b9508e8fd4923b55e151eed06d2d8a6264a6461136ce101189",
+      "post": 1798083561,
+      "restored": 1798083567,
+      "git_lock": "05a4c1adc0d96b8f7e67d2dc5fea441206ca28236f9d88aed73b4cb36926c51f",
+      "rollback": "passed",
+      "protocol": "passed",
+      "data": "preserved",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    },
+    {
+      "source": "v0.1.1",
+      "original": "bcf986a5bccbaec911de29421358c7f9abbe1086",
+      "route": "normal",
+      "manifest_sha256": "803fbf33a4363c859d52c019e671f029f73f7d1ae0ef36bd42114238a40a0838",
+      "online": 1798083605,
+      "pre": 1798083611,
+      "lock": "c751bb85854610b9508e8fd4923b55e151eed06d2d8a6264a6461136ce101189",
+      "post": 1798083649,
+      "restored": 1798083654,
+      "git_lock": "05a4c1adc0d96b8f7e67d2dc5fea441206ca28236f9d88aed73b4cb36926c51f",
+      "rollback": "passed",
+      "protocol": "passed",
+      "data": "preserved",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    },
+    {
+      "source": "v0.1.2",
+      "original": "fdcedaf7bcb8658d5b64b8e0d1b1b4cd48ffaeeb",
+      "route": "interrupted",
+      "manifest_sha256": "bded4dcd64a8ed54fec181d99a6bdf2a49b88854b8e89782746eccaf46fac107",
+      "online": 1798083749,
+      "pre": 1798083757,
+      "lock": "63be6f03df28feb0950c0f8483ba4818e75811ac0158c4fbfc9ee4fc2114a619",
+      "post": 1798083788,
+      "restored": 1798083794,
+      "git_lock": "b24b1d94bb6f99e77294c0ca8cdcbfa21cd239451531a6c37e6cc9d7ae0bedbe",
+      "rollback": "passed",
+      "protocol": "passed",
+      "data": "preserved",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    },
+    {
+      "source": "v0.1.2",
+      "original": "fdcedaf7bcb8658d5b64b8e0d1b1b4cd48ffaeeb",
+      "route": "normal",
+      "manifest_sha256": "9ceb9cbd5478ef45c5e699a991b18d27aa942572de7823b1aaeac0b04c99de64",
+      "online": 1798083836,
+      "pre": 1798083842,
+      "lock": "63be6f03df28feb0950c0f8483ba4818e75811ac0158c4fbfc9ee4fc2114a619",
+      "post": 1798083881,
+      "restored": 1798083886,
+      "git_lock": "b24b1d94bb6f99e77294c0ca8cdcbfa21cd239451531a6c37e6cc9d7ae0bedbe",
+      "rollback": "passed",
+      "protocol": "passed",
+      "data": "preserved",
+      "member_api_attempts": {
+        "rest": 0,
+        "graphql": 0
+      },
+      "offline_requests": 0
+    }
+  ],
+  "online_tunnels": {
+    "v0.1.0": 3,
+    "v0.1.1": 2,
+    "v0.1.2": 2
+  }
+}
