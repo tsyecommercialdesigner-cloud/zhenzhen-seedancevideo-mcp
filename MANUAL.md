@@ -1,10 +1,10 @@
 # 成员安装与维护手册
 
-**v0.1.6 待发布。** 独立入口下载和摘要仍待确认。请等维护者公布正式摘要和实测结果后再操作。已有 v0.1.4 或 v0.1.5 安装请保留原版，暂不升级。
+**v0.1.6 已发布。** 已验证通过现有代理制作离线包，再在断网电脑上首次安装。测试中直接联网取材失败，遇到相同情况请先检查网络和代理。已有 v0.1.4 或 v0.1.5 安装请保留原版，暂不升级。
 
 ## 1. 下载
 
-从维护者确认的手册下载 [Seedance-Setup-0.1.6-win_amd64.exe](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/download/v0.1.6/Seedance-Setup-0.1.6-win_amd64.exe)。只下载这一个文件。独立 SHA-256 对照为 `待确认`。
+从维护者确认的手册下载 [Seedance-Setup-0.1.6-win_amd64.exe](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/download/v0.1.6/Seedance-Setup-0.1.6-win_amd64.exe)。只下载这一个文件。独立 SHA-256 对照为 `3116f00fb52f2fc4a9c1ef5f5e7d77164b5b64edf92721efd334b5d9b8e1c433`。
 
 启动前用系统文件哈希工具核对下载项。也可在下载目录运行只读命令 `certutil -hashfile Seedance-Setup-0.1.6-win_amd64.exe SHA256`，逐位比较，无需输入散列。缺少对照、版本或摘要不符、SmartScreen 或策略阻止时，停止并联系维护者，不要关闭防护。
 
@@ -315,9 +315,24 @@ if ($SeedanceProcesses.Count) {
 
 ## 验收记录
 
-### v0.1.6 待发布
+### v0.1.6 正式版
 
-正式提交、发行附件、单 EXE 公开下载、首次安装、各来源升级及离线回滚均待确认。未验证实际 Host 或供应商。以下记录仅适用于对应历史版本。
+[正式发行](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/releases/tag/v0.1.6) 于 2026-12-24 15:33:39（UTC+8）公开，发行编号 495772052。标签 v0.1.6 指向完整提交 `57bd1e7d3117f0aaa251b9a3eda631aa72b8d816`。公开核验文件和本次手册回填在发布后合入，不在标签内。
+
+**公开后实测**　两次干净 Windows Sandbox 均可匿名下载单个 EXE，摘要一致，但直接联网准备材料失败，具体失败请求未定位。使用工作站已有代理，在隔离目录用公开 EXE 选 3 制包成功。另开无 Git、uv、Python 或 GitHub 凭据的 Sandbox，断网核对个人包、独立凭据和 EXE，选 1 使用本地包首次安装，版本与本地协议检查通过，网络对照恢复。未用公开附件逐条复验升级和回滚，未验证实际 Host 或真实供应商。
+
+**发布前验收**　[阶段 A](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/51527543042) 冻结六件附件。Git v0.1.0 至 v0.1.2 的独立断网演练覆盖中断恢复与原版回滚。同批 Sandbox 组装首次失败，从头重试后 11 项符合预期，包括断网首次安装、Git v0.1.3 迁入及原版回滚，配置、任务库、素材和产物保留。包间升级仅做合成演练。[阶段 B](https://github.com/tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp/actions/runs/51536230230) 经草稿和公开两次审批。六件公开附件下载核对一致。
+
+| 发行附件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `Seedance-Setup-0.1.6-win_amd64.exe` | 11028992 | `3116f00fb52f2fc4a9c1ef5f5e7d77164b5b64edf92721efd334b5d9b8e1c433` |
+| `SHA256SUMS.txt` | 329 | `f31700b088d5245354681a49b7ac67c1c7f09d29d3986da8b16a171f1019ded1` |
+| `qualification.json` | 3545 | `5841934d7c53065edd06e619b5389222498ea80a3057b2951ef8dc2e17867ded` |
+| `seedance-maintenance-0.1.6-win_amd64.zip` | 46583039 | `c005c9bfd924008c18a723e46afbe3f0f1faa6104583f0620a1f5030ac304a47` |
+| `zhenzhen_seedancevideo_mcp-0.1.6-py3-none-any.whl` | 118438 | `73d5e847484e9ae35e5e82bc76a905ec19b97cf7c0430d21a7ee9cb2e59d315f` |
+| `zhenzhen_seedancevideo_mcp-0.1.6.tar.gz` | 539404 | `38b34eed247208533584120c95d69f98c685795fc8a59496049bb08bb2fdaa97` |
+
+以下记录仅适用于对应历史版本。
 
 ### v0.1.5 正式版
 
