@@ -31,9 +31,9 @@
       "download": "4128767d07b5a660c13beafa88a77442b2ebadb32718c32f491c9dd2ec7ca1cc",
       "upgrade": "fa658236d9cc1155e5485389863746e87dfa85c712c63b9ac8378cbf8e6b75a3",
       "recovery": "c679a4f8c8ddc86a02e5bed5e087d120433a138c8c3662a9f8c40973c397e5ff",
-      "commands": "49ddd42474cfea1639d9c64f868bd1254d556b0d4e377ad8b112d8f11c6a68b8",
+      "commands": "54c4852ce2e550f27719b940bc96f21ad876658f34da0dc6af11355825f4add1",
       "dependencies": "1af60af94b73c9907579bf58a8f4cba059d33764c88d08063e1f35d3f461da42",
-      "method": "b1de79750b4fe9868bf0d86551984feb1fdd7852bc8b380bb458cd176348aab1"
+      "method": "ae8e7503abba838fecfb4f62aed1e7c70ec00669907cde4ad641df1a0ddaeeab"
     },
     "cases": [
       {
@@ -62,5 +62,5 @@
       }
     ]
   },
-  "test_sha256": "3f59b11977459027760e238602f6f5fe592d5153f382176ada7bd6d3813f3915"
+  "test_sha256": "3fb995e9f0e4064b89f379ac90bb51f651c8f5e76fec217ee6b88135da28979e"
 }

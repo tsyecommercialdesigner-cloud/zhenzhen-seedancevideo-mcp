@@ -161,3 +161,19 @@ func TestRetainWithoutTarget(t *testing.T) {
 		t.Fatal("unexpected replacement")
 	}
 }
+
+func TestFirstMenuBOM(t *testing.T) {
+	for _, op := range []string{"3", "prepare", "1", "2", "4", "5"} {
+		for _, prefix := range []string{"", "\ufeff"} {
+			input := prefix + op + "\r\n\ufeffYES\r\n\ufeff2\r\n"
+			ui := console{bufio.NewScanner(strings.NewReader(input)), &bytes.Buffer{}}
+			if ui.menuChoice("", true) != op || ui.ask("") != "\ufeffYES" || ui.menuChoice("", false) != "\ufeff2" {
+				t.Fatal("only the initial menu answer may lose a single BOM")
+			}
+		}
+	}
+	ui := console{bufio.NewScanner(strings.NewReader("\ufeff\ufeff3\n")), &bytes.Buffer{}}
+	if ui.menuChoice("", true) != "\ufeff3" {
+		t.Fatal("unexpected normalization of multiple BOMs")
+	}
+}

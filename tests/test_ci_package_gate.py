@@ -606,3 +606,18 @@ def test_local_cli_and_environment_retry(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="product"):
         local.run(**args)
     assert not path.exists() and not dirs[1].exists()
+
+
+@pytest.mark.component
+def test_windows_powershell_preserves_installer_request_array():
+    import subprocess
+
+    script = Path(__file__).resolve().parents[1] / "scripts/ci/prepare_member.ps1"
+    line = next(row.strip() for row in script.read_text("utf8").splitlines() if "kit=$kit;" in row)
+    assert line.endswith("|")
+    names = ["qualification.json", "SHA256SUMS.txt", "maintenance.zip", "python.zip"]
+    command = f"$requests='{json.dumps(names)}' | ConvertFrom-Json; {line} ConvertTo-Json"
+    result = subprocess.check_output(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command], timeout=30
+    )
+    assert json.loads(result)["transport"] == names

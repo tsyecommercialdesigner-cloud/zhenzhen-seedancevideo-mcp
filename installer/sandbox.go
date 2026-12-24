@@ -31,7 +31,7 @@ func (ui console) sandbox(expected string) error {
 func (ui console) rehearse(s selection, exe []byte, expected, kit string) error {
 	var e error
 	fmt.Fprintln(ui.out, "仅限候选演练", menu)
-	op := ui.ask("演练操作：")
+	op := ui.menuChoice("演练操作：", true)
 	stages := map[string]string{"1": "install", "2": "upgrade", "4": "continued", "5": "rollback"}
 	if op != "prepare" && op != "3" {
 		if stages[op] == "" {

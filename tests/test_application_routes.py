@@ -107,7 +107,10 @@ def test_old_git_crlf_and_local_changes(tmp_path, monkeypatch):
     (tmp_path / "uv.lock").write_bytes(b"version = 1\r\n")
     project = tmp_path / "pyproject.toml"
     project.write_bytes(b'[project]\r\nversion = "0.1.3"\r\n')
-    git("add", "uv.lock", "pyproject.toml")
+    source = tmp_path / "src/package/__init__.py"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"")
+    git("add", "uv.lock", "pyproject.toml", "src")
     git(
         "-c",
         "user.name=Fixture",
@@ -121,6 +124,22 @@ def test_old_git_crlf_and_local_changes(tmp_path, monkeypatch):
     sha = git("rev-parse", "HEAD")
     monkeypatch.setitem(src.HISTORY, "0.1.3", (5, 5, sha))
     assert src.git_identity(tmp_path, ())["sha"] == sha
+    cache = source.parent / "__pycache__"
+    cache.mkdir()
+    pyc = cache / "__init__.cpython-312.pyc"
+    pyc.write_bytes(b"generated")
+    assert src.git_identity(tmp_path, ())["sha"] == sha
+    assert pyc.read_bytes() == b"generated"
+    for name in ("other.cpython-312.pyc", "__init__.cpython-311.pyc", "__init__.pyc"):
+        extra = cache / name
+        extra.touch()
+        with pytest.raises(ValueError, match="UNKNOWN_FILE"):
+            src.git_identity(tmp_path, ())
+        extra.unlink()
+    with monkeypatch.context() as mock:
+        mock.setattr(Path, "is_symlink", lambda self: self == pyc)
+        with pytest.raises(ValueError, match="UNKNOWN_FILE"):
+            src.git_identity(tmp_path, ())
     unknown = tmp_path / "other.txt"
     unknown.write_bytes(b"keep")
     with pytest.raises(ValueError, match="UNKNOWN_FILE"):
