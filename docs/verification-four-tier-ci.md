@@ -143,6 +143,6 @@ dev 的唯一检查来自[旧 PR 运行](https://github.com/tsyecommercialdesign
 
 ## 2026-12-17 · 旧版无维护入口时的升级与回滚复验
 
-按[手册](../MANUAL.md#升级与回滚)使用两份官方 Git 克隆。旧安装固定到 v0.1.0.dev4（9f2d0f2f86896b0c439c4646adeea090fdf2996a），不向其中复制工具。维护副本用 `git clone --no-checkout` 获取，核对 origin、v0.1.0 标签、HEAD 和干净工作树后使用锁定依赖。Windows PowerShell 7 环境使用 uv 0.12.9、Python 3.12.14 和已有离线依赖缓存，Git 和 GitHub 资格核验联网。有效策略 RemoteSigned，两入口均为 NotSigned，仅有默认数据流。未解除阻止或改变策略，未实测带互联网标记、AllSigned 或组织拦截。
+按[手册](../MANUAL.md#4-升级)使用两份官方 Git 克隆。旧安装固定到 v0.1.0.dev4（9f2d0f2f86896b0c439c4646adeea090fdf2996a），不向其中复制工具。维护副本用 `git clone --no-checkout` 获取，核对 origin、v0.1.0 标签、HEAD 和干净工作树后使用锁定依赖。Windows PowerShell 7 环境使用 uv 0.12.9、Python 3.12.14 和已有离线依赖缓存，Git 和 GitHub 资格核验联网。有效策略 RemoteSigned，两入口均为 NotSigned，仅有默认数据流。未解除阻止或改变策略，未实测带互联网标记、AllSigned 或组织拦截。
 
 独立 LOCALAPPDATA、占位密钥、local 模式。正式入口各十步完成，退出码均为 0。UPGRADE_OK 指向 v0.1.0（7b1535a2e2ab4898ec70b93b4f7b3dd49b782b16），回滚使用本次 manifest.json，ROLLBACK_OK 返回原提交和相同备份 ID。升级前、升级后和回滚后均核对 HEAD、版本、锁定环境及 31 个包依赖，协议探针均为 `protocol=2025-11-25 tools=26 resources=0 templates=0 prompts=0 local=ok`。三次比对 .env、含一条已结算模拟任务的 SQLite 库、初始化标记和模拟视频，四份 SHA-256 一致。未接入实际 Host 或供应商。历史探针偶发失败及产物集合待核实状态不变。
