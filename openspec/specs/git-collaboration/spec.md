@@ -72,7 +72,7 @@
 
 #### Scenario: 批量清理历史分支
 - **WHEN** 集中清理历史功能分支
-- **THEN** 先按[分支备份与恢复要求](../engineering-practices/spec.md#requirement-功能分支备份与恢复)核验清单和恢复结果。执行后复查本地与远端实际分支、保留提交和工作区，部分失败时按实际结果报告。
+- **THEN** 先按[分支备份与恢复要求](../engineering-practices/spec.md#requirement-功能分支备份与恢复)核验清单和恢复结果。执行后复查本地与远端实际分支、保留提交和工作区，部分失败时按实际结果报告。后续销毁备份须另按[项目备份保留与最终释放](../engineering-practices/spec.md#requirement-项目备份保留与最终释放)判断，不能凭分支已删直接释放备份。
 
 ### Requirement: 长期分支按需同步
 项目 SHALL 分别检查 main 与 dev 的提交历史和实际内容差异，不把 SHA 一致作为日常开发、合并或发布验收的硬条件。长期 dev → main 默认使用 merge commit 保留祖先关系；main 存在 dev 尚未包含的实际变更时 SHALL 及时回同步。正式发布后可按需快进对齐，但不是每次合并后的必做步骤。
