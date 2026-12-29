@@ -58,6 +58,10 @@
 ### Requirement: 长期分支按需同步
 项目 SHALL 分别检查 main 与 dev 的提交历史和实际内容差异，不把 SHA 一致作为日常开发、合并或发布验收的硬条件。长期 dev → main 默认使用 merge commit 保留祖先关系；main 存在 dev 尚未包含的实际变更时 SHALL 及时回同步。正式发布后可按需快进对齐，但不是每次合并后的必做步骤。
 
+#### Scenario: 本地工作区跟随各自上游
+- **WHEN** 开发收尾或发布回填后执行[本地工作区同步](../engineering-practices/spec.md#requirement-项目工作区同步与临时工作树管理)
+- **THEN** 空闲根目录默认检出最新 `dev`。本地 `dev` 只跟随 `origin/dev`，本地 `main` 只跟随 `origin/main`。此操作不包含将 dev 对齐到 main、更新远端分支或绕过 PR 的授权。
+
 #### Scenario: 仅合并历史不同
 - **WHEN** dev → main 合并后仅多出合并提交，相关文件内容一致
 - **THEN** 记录差异性质，继续从 dev 开发，不为 SHA 不同强制同步或重跑完整 CI/CD；验证复用仍按工程规范核对相关输入。
