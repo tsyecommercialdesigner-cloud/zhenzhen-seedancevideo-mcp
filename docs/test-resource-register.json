@@ -2064,5 +2064,27 @@
     "status": "removed",
     "release_condition": "After evidence collection or interruption",
     "cleanup": "2026-12-19: Restored guest DNS, stopped test relays, disposed of the Sandbox and removed pubtest013, downloads, tools, relay buffers and logs. Rescan confirmed no remaining guest or test directory. Retained deliveries/v0.1.3-public-notice.json and rechecked its SHA-256. See docs/verification-public-v0.1.3.md."
+  },
+  {
+    "path": ".cache/simplify-manual-and-local-deployment/{.cache,.venv,.pytest_cache,.ruff_cache}",
+    "purpose": "Isolated manual, simulated release, builds, tests",
+    "version": "v0.1.3",
+    "task": "simplify-manual-and-local-deployment",
+    "owner": "Agent",
+    "created": "2026-12-21",
+    "status": "removed",
+    "release_condition": "After local checks",
+    "cleanup": "Removed isolated clones, simulated records, backups, packages, test caches and environment; rescan clean. Retained active development worktree. Verification follow-up: .verify-six under this worktree (pytest and synthetic Git fixtures) removed after review and verified absent. The previously retained worktree was removed during workspace cleanup on 2026-12-29. Confirmed absent when restoring the archive."
+  },
+  {
+    "path": ".cache/simplify-manual-and-local-deployment/{.fix34,.cache/uv}",
+    "purpose": "3.4 and 4.3 synthetic release, manual checks and regression fixtures",
+    "version": "v0.1.3",
+    "task": "simplify-manual-and-local-deployment",
+    "owner": "Agent",
+    "created": "2026-12-21",
+    "status": "removed",
+    "release_condition": "After focused regression and verification record",
+    "cleanup": "Removed 98 fixture symlinks, isolated Git repositories, simulated copies, packages, build and test caches. Rescan clean. Kept active worktree and shared Python environment. The previously retained worktree was removed during workspace cleanup on 2026-12-29. Confirmed absent when restoring the archive."
   }
 ]
