@@ -115,19 +115,20 @@ def branch_check(tier, base, target, *, lookup_dev=None, record=None, associated
             omitted=sorted(LAYERS["release"] - LAYERS[tier])
             + (["non-documentation cases"] if paths else []),
         )
-    required = not paths
-    if paths:
-        required = "MANUAL.md" in paths
-    else:
+    # The manual validator also checks README navigation on the documentation path.
+    required = bool(paths)
+    if not paths:
         try:
             changes = subprocess.check_output(
                 ["git", "diff", "--name-only", "--no-renames", "-z", base, target, "--"],
                 stderr=subprocess.PIPE,
             )
             required = not changes or any(
-                path.startswith(
+                path in (b"README.md", b"scripts/hooks/guard_manual_write.py")
+                or path.startswith(
                     (
                         b"MANUAL.md",
+                        b".local/manuals/",
                         b"maintenance/",
                         b"openspec/specs/manual-writing/",
                         b"openspec/specs/engineering-practices/",
