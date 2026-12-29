@@ -3,6 +3,7 @@
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -84,6 +85,46 @@ def test_install_prose_scope(release_repo, precheck, name, command):
     git("commit", "-am", "installation instructions")
     head = git("rev-parse", "HEAD")
     assert [precheck(base, head, tier) for tier in ("dev", "main")] == [False, False]
+
+
+@pytest.mark.parametrize(
+    "name,addition,light,required",
+    [
+        ("README.md", "See the manual.", True, True),
+        ("README.md", "winget install Python.Python.3.12", False, True),
+        ("scripts/hooks/guard_manual_write.py", "# updated guard", False, True),
+        (".local/manuals/example/MANUAL.md", "Local copy", False, True),
+        ("runtime.py", "# unrelated", False, False),
+    ],
+)
+def test_manual_validator_triggers(
+    release_repo, tmp_path, monkeypatch, name, addition, light, required
+):
+    git, _, _ = release_repo
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import ci_check
+
+    monkeypatch.setattr(ci_check, "ROOT", tmp_path)
+    monkeypatch.setattr(ci_check, "run_suite", lambda *args, **kwargs: 0)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/check_manual.py").write_text("raise SystemExit(7)")
+    path = tmp_path / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if name == "README.md":
+        path.write_text("# README\n")
+        git("add", name)
+    base = git("write-tree")
+    with path.open("a", encoding="utf8") as stream:
+        stream.write(addition + "\n")
+    git("add", "-f", name)
+    target = git("write-tree")
+    for tier in ("dev", "main"):
+        record = SimpleNamespace(data={})
+        code = ci_check.branch_check(tier, base, target, record=record)
+        assert record.data["scope"] == ("documentation" if light else "regular")
+        assert record.data["manual_required"] is required
+        assert record.data.get("manual_exit") == (7 if required else None)
+        assert code == (7 if required else 0)
 
 
 def test_published_merge_source_manual_only_is_lightweight(release_repo, precheck):
