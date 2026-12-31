@@ -1,0 +1,283 @@
+schema_version: '1.0'
+synthetic: false
+provider:
+  id: api-seedance-nz
+  base_url: https://api.seedance.nz
+series:
+  id: seedance-2.0-series
+  name: Seedance 2.0
+contract:
+  format: openapi
+  oas_version: 3.1.0
+  version: 1.1.0
+  file: openapi.yaml
+verification:
+  last_verified_at: '2026-12-16'
+  coverage: partial
+  sources:
+  - id: live-observed
+    repository: tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp
+    run_id: live-observed
+    channel: apiSeedanceNz
+    contract_version_at_test: null
+    contract_revision_at_test: null
+    notes: 历史资料标记模型规则 seedance-contract-2026-11-13.1，未记录当时 OAS 提交和版本。脱敏夹具快照 b55f394471baf9e0cb31c100ac4c558011d13054。
+  - id: last-frame-observed
+    repository: tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp
+    run_id: last-frame-observed
+    channel: apiSeedanceNz
+    contract_version_at_test: null
+    contract_revision_at_test: null
+    notes: 历史资料标记模型规则 seedance-contract-2026-11-13.1，未记录当时 OAS 提交和版本。脱敏夹具快照 b55f394471baf9e0cb31c100ac4c558011d13054。
+  - id: generation-queue-observed
+    repository: tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp
+    run_id: generation-queue-observed
+    channel: apiSeedanceNz
+    contract_version_at_test: null
+    contract_revision_at_test: null
+    notes: 历史资料标记模型规则 seedance-contract-2026-11-13.1，未记录当时 OAS 提交和版本。脱敏夹具快照 b55f394471baf9e0cb31c100ac4c558011d13054。
+  - id: fast-multi-queue-observed
+    repository: tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp
+    run_id: fast-multi-queue-observed
+    channel: apiSeedanceNz
+    contract_version_at_test: null
+    contract_revision_at_test: null
+    notes: 历史资料标记模型规则 seedance-contract-2026-11-13.1，未记录当时 OAS 提交和版本。脱敏夹具快照 b55f394471baf9e0cb31c100ac4c558011d13054。
+  - id: optimization-queue-observed
+    repository: tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp
+    run_id: optimization-queue-observed
+    channel: apiSeedanceNz
+    contract_version_at_test: null
+    contract_revision_at_test: null
+    notes: 历史资料标记模型规则 seedance-contract-2026-11-13.1，未记录当时 OAS 提交和版本。脱敏夹具快照 b55f394471baf9e0cb31c100ac4c558011d13054。
+  - id: failure-observed
+    repository: tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp
+    run_id: failure-observed
+    channel: apiSeedanceNz
+    contract_version_at_test: null
+    contract_revision_at_test: null
+    notes: 历史资料标记模型规则 seedance-contract-2026-11-13.1，未记录当时 OAS 提交和版本。脱敏夹具快照 b55f394471baf9e0cb31c100ac4c558011d13054。
+models:
+- id: seedance-2.0-standard-t2v
+  cases: []
+- id: seedance-2.0-standard-i2v
+  cases: []
+- id: seedance-2.0-standard-multi
+  cases:
+  - V12
+- id: seedance-2.0-fast-t2v
+  cases: []
+- id: seedance-2.0-fast-i2v
+  cases: []
+- id: seedance-2.0-fast-multi
+  cases:
+  - V-FAIL
+- id: seedance-2.0-mini-t2v
+  cases:
+  - V01
+  - V02
+  - V13
+- id: seedance-2.0-mini-i2v
+  cases:
+  - V06
+- id: seedance-2.0-mini-multi
+  cases: []
+- id: seedance-2.0-global-standard-t2v
+  cases: []
+- id: seedance-2.0-global-standard-i2v
+  cases: []
+- id: seedance-2.0-global-standard-multi
+  cases: []
+- id: seedance-2.0-global-fast-t2v
+  cases: []
+- id: seedance-2.0-global-fast-i2v
+  cases:
+  - V11
+- id: seedance-2.0-global-fast-multi
+  cases: []
+- id: seedance-2.0-global-mini-t2v
+  cases: []
+- id: seedance-2.0-global-mini-i2v
+  cases: []
+- id: seedance-2.0-global-mini-multi
+  cases: []
+cases:
+- id: V01
+  file: examples/v01.json
+  evidence:
+    path: tests/fixtures/provider/live-observed/query-success-usage.json
+    sha256: f7cf8dcd03911ad4f73a3447891b2555fd49566705cf5fa150d04930e6835e51
+  source: live-observed
+  capability: text-to-video
+  verified_at: '2026-11-13'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 1
+    resolution: 480p
+    seconds: 4
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: pass
+    query:
+    - request: pass
+      response: pass
+    - request: pass
+      response: pass
+- id: V02
+  file: examples/v02.json
+  evidence:
+    path: tests/fixtures/provider/last-frame-observed/query-success-last-frame.json
+    sha256: 25a319a92effb62cc9e49b490ac88f6395f94e81b1fbc59c8e40da6b8f3576d8
+  source: last-frame-observed
+  capability: last-frame
+  verified_at: '2026-11-14'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 2
+    resolution: 480p
+    seconds: 4
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: pass
+    query:
+    - request: pass
+      response: pass
+    - request: pass
+      response: pass
+- id: V06
+  file: examples/v06.json
+  evidence:
+    path: tests/fixtures/provider/generation-queue-observed/regular-success.json
+    sha256: 1dec45b5609a5e35f6d5ac39cdf9e6c8543246d97b0882f6545a07f71f0b5db3
+  source: generation-queue-observed
+  capability: image-to-video
+  verified_at: '2026-11-14'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 6
+    resolution: 480p
+    seconds: 4
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: unknown
+      response_schema: pass
+    query:
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass
+- id: V11
+  file: examples/v11.json
+  evidence:
+    path: tests/fixtures/provider/fast-multi-queue-observed/fast-success.json
+    sha256: 8f69a3b49cfb05a1e2a61a23b1bdebc7661a745591e57158b59b60e2ca752c44
+  source: fast-multi-queue-observed
+  capability: image-to-video
+  verified_at: '2026-11-14'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 11
+    resolution: 480p
+    seconds: 4
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: unknown
+      response_schema: pass
+    query:
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass
+- id: V12
+  file: examples/v12.json
+  evidence:
+    path: tests/fixtures/provider/fast-multi-queue-observed/multi-success.json
+    sha256: 0e69f99af13a14f63cd3ee8acd669d715cff09709314687c58ffcbe313c5ca9b
+  source: fast-multi-queue-observed
+  capability: multimodal
+  verified_at: '2026-11-14'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 12
+    resolution: 480p
+    seconds: 4
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: unknown
+      response_schema: pass
+    query:
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass
+- id: V13
+  file: examples/v13.json
+  evidence:
+    path: tests/fixtures/provider/optimization-queue-observed/optimized-success.json
+    sha256: ab7e4c2d9fca481aa27f870048128957385d63f464778eb0dac2a9f815869f44
+  source: optimization-queue-observed
+  capability: prompt-optimization
+  verified_at: '2026-11-14'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 13
+    resolution: 480p
+    seconds: 4
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: unknown
+      response_schema: pass
+    query:
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass
+- id: V-FAIL
+  file: examples/v-fail.json
+  evidence:
+    path: tests/fixtures/provider/failure-observed/query-failure.json
+    sha256: e1428c4b59440aa4fa5f4fffe69d6eabea0b47c04c35a10b6d872ef439a8b66b
+  source: failure-observed
+  capability: incident-query
+  verified_at: '2026-12-16'
+  request_source: not_captured
+  outcome: failed
+  parameters: {}
+  validity: current
+  expectations:
+    query:
+    - request: pass
+      response: unknown
+      response_schema: pass

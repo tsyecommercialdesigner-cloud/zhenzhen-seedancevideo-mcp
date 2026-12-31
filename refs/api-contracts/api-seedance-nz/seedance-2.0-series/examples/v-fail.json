@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "synthetic": false,
+  "case": "V-FAIL",
+  "provider": "api-seedance-nz",
+  "series": "seedance-2.0-series",
+  "channel": "apiSeedanceNz",
+  "source": "failure-observed",
+  "capability": "incident-query",
+  "verified_at": "2026-12-16",
+  "request_source": "not_captured",
+  "outcome": "failed",
+  "query": [
+    {
+      "response_scope": "excerpt",
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V-FAIL"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V-FAIL",
+          "status": "FAILURE",
+          "progress": "100%",
+          "fail_reason": "The input image may contain sensitive information, please replace it and try again. | 输入图像可能包含敏感信息，请您更换后重试",
+          "usage": {
+            "amount": 0,
+            "currency": "¥"
+          },
+          "result_url": "The input image may contain sensitive information, please replace it and try again. | 输入图像可能包含敏感信息，请您更换后重试",
+          "data": {
+            "model": "seedance-2.0-fast-multi",
+            "status": "failed",
+            "error": {
+              "code": "1501",
+              "message": "The input image may contain sensitive information, please replace it and try again. | 输入图像可能包含敏感信息，请您更换后重试"
+            },
+            "id": "example-V-FAIL"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/failure-observed/query-failure.json"
+    }
+  ],
+  "verification": {
+    "task_created": true,
+    "generation_accepted": null,
+    "original_received": false,
+    "original_count": 0,
+    "actual_cost": {
+      "amount": 0,
+      "currency": "CNY"
+    },
+    "notes": "现场仅查已知任务。错误 1501，输入图片被拒，result_url 为错误文字，实扣 0，未取件。仅留响应节选。原始请求体未留存。"
+  }
+}

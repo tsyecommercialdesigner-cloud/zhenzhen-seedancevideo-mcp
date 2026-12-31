@@ -1,0 +1,129 @@
+{
+  "change": "backfill-seedance-api-evidence",
+  "mode": "reuse",
+  "conclusion": "两个系列复用 12 个历史案例，11 个成功、1 个失败。38 条响应节选、12 份终态摘要及已有实扣已离线核对。未发起新调用或发送证据。",
+  "limitations": "仅覆盖历史组合及留存阶段。未捕获真实出站体，部分 HTTP 状态码未知。当前可用性、完整产物集合、国际版 403 原因、退款到账及未测参数边界待核实。",
+  "redaction_reviewed": true,
+  "packages": [
+    {
+      "provider": "api-seedance-nz",
+      "series": "seedance-2.0-series",
+      "baseline": "OpenAPI 3.1.0 / 1.1.0 @ d7b2081b672a3dea8fffaff88a397e8da07b1df0（离线对照，实测时版本未知）",
+      "run": "live-observed",
+      "cases": [
+        "V01"
+      ],
+      "feedback": "pending",
+      "owner": "项目维护者",
+      "follow_up": "backfill-seedance-api-evidence",
+      "reason": "仅核实中央仓库本地快照，待核对中央 main 正式提交和同批案例。"
+    },
+    {
+      "provider": "api-seedance-nz",
+      "series": "seedance-2.0-series",
+      "baseline": "OpenAPI 3.1.0 / 1.1.0 @ d7b2081b672a3dea8fffaff88a397e8da07b1df0（离线对照，实测时版本未知）",
+      "run": "last-frame-observed",
+      "cases": [
+        "V02"
+      ],
+      "feedback": "pending",
+      "owner": "项目维护者",
+      "follow_up": "backfill-seedance-api-evidence",
+      "reason": "仅核实中央仓库本地快照，待核对中央 main 正式提交和同批案例。"
+    },
+    {
+      "provider": "api-seedance-nz",
+      "series": "seedance-2.0-series",
+      "baseline": "OpenAPI 3.1.0 / 1.1.0 @ d7b2081b672a3dea8fffaff88a397e8da07b1df0（离线对照，实测时版本未知）",
+      "run": "generation-queue-observed",
+      "cases": [
+        "V06"
+      ],
+      "feedback": "pending",
+      "owner": "项目维护者",
+      "follow_up": "backfill-seedance-api-evidence",
+      "reason": "仅核实中央仓库本地快照，待核对中央 main 正式提交和同批案例。"
+    },
+    {
+      "provider": "api-seedance-nz",
+      "series": "seedance-2.0-series",
+      "baseline": "OpenAPI 3.1.0 / 1.1.0 @ d7b2081b672a3dea8fffaff88a397e8da07b1df0（离线对照，实测时版本未知）",
+      "run": "fast-multi-queue-observed",
+      "cases": [
+        "V11",
+        "V12"
+      ],
+      "feedback": "pending",
+      "owner": "项目维护者",
+      "follow_up": "backfill-seedance-api-evidence",
+      "reason": "仅核实中央仓库本地快照，待核对中央 main 正式提交和同批案例。"
+    },
+    {
+      "provider": "api-seedance-nz",
+      "series": "seedance-2.0-series",
+      "baseline": "OpenAPI 3.1.0 / 1.1.0 @ d7b2081b672a3dea8fffaff88a397e8da07b1df0（离线对照，实测时版本未知）",
+      "run": "optimization-queue-observed",
+      "cases": [
+        "V13"
+      ],
+      "feedback": "pending",
+      "owner": "项目维护者",
+      "follow_up": "backfill-seedance-api-evidence",
+      "reason": "仅核实中央仓库本地快照，待核对中央 main 正式提交和同批案例。"
+    },
+    {
+      "provider": "api-seedance-nz",
+      "series": "seedance-2.0-series",
+      "baseline": "OpenAPI 3.1.0 / 1.1.0 @ d7b2081b672a3dea8fffaff88a397e8da07b1df0（离线对照，实测时版本未知）",
+      "run": "failure-observed",
+      "cases": [
+        "V-FAIL"
+      ],
+      "feedback": "pending",
+      "owner": "项目维护者",
+      "follow_up": "backfill-seedance-api-evidence",
+      "reason": "仅核实中央仓库本地快照，待核对中央 main 正式提交和同批案例。"
+    },
+    {
+      "provider": "api-seedance-nz",
+      "series": "seedance-2.5-series",
+      "baseline": "OpenAPI 3.1.0 / 1.1.0 @ d7b2081b672a3dea8fffaff88a397e8da07b1df0（离线对照，实测时版本未知）",
+      "run": "contracts-observed",
+      "cases": [
+        "V04"
+      ],
+      "feedback": "pending",
+      "owner": "项目维护者",
+      "follow_up": "backfill-seedance-api-evidence",
+      "reason": "仅核实中央仓库本地快照，待核对中央 main 正式提交和同批案例。"
+    },
+    {
+      "provider": "api-seedance-nz",
+      "series": "seedance-2.5-series",
+      "baseline": "OpenAPI 3.1.0 / 1.1.0 @ d7b2081b672a3dea8fffaff88a397e8da07b1df0（离线对照，实测时版本未知）",
+      "run": "generation-queue-observed",
+      "cases": [
+        "V07",
+        "V08"
+      ],
+      "feedback": "pending",
+      "owner": "项目维护者",
+      "follow_up": "backfill-seedance-api-evidence",
+      "reason": "仅核实中央仓库本地快照，待核对中央 main 正式提交和同批案例。"
+    },
+    {
+      "provider": "api-seedance-nz",
+      "series": "seedance-2.5-series",
+      "baseline": "OpenAPI 3.1.0 / 1.1.0 @ d7b2081b672a3dea8fffaff88a397e8da07b1df0（离线对照，实测时版本未知）",
+      "run": "global-queue-observed",
+      "cases": [
+        "V09",
+        "V10"
+      ],
+      "feedback": "pending",
+      "owner": "项目维护者",
+      "follow_up": "backfill-seedance-api-evidence",
+      "reason": "仅核实中央仓库本地快照，待核对中央 main 正式提交和同批案例。"
+    }
+  ]
+}

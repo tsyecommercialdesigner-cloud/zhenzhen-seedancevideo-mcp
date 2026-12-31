@@ -1,0 +1,212 @@
+schema_version: '1.0'
+synthetic: false
+provider:
+  id: api-seedance-nz
+  base_url: https://api.seedance.nz
+series:
+  id: seedance-2.5-series
+  name: Seedance 2.5
+contract:
+  format: openapi
+  oas_version: 3.1.0
+  version: 1.1.0
+  file: openapi.yaml
+verification:
+  last_verified_at: '2026-11-14'
+  coverage: partial
+  sources:
+  - id: contracts-observed
+    repository: tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp
+    run_id: contracts-observed
+    channel: apiSeedanceNz
+    contract_version_at_test: null
+    contract_revision_at_test: null
+    notes: 历史资料标记模型规则 seedance-contract-2026-11-13.1，未记录当时 OAS 提交和版本。脱敏夹具快照 b55f394471baf9e0cb31c100ac4c558011d13054。
+  - id: generation-queue-observed
+    repository: tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp
+    run_id: generation-queue-observed
+    channel: apiSeedanceNz
+    contract_version_at_test: null
+    contract_revision_at_test: null
+    notes: 历史资料标记模型规则 seedance-contract-2026-11-13.1，未记录当时 OAS 提交和版本。脱敏夹具快照 b55f394471baf9e0cb31c100ac4c558011d13054。
+  - id: global-queue-observed
+    repository: tsyecommercialdesigner-cloud/zhenzhen-seedancevideo-mcp
+    run_id: global-queue-observed
+    channel: apiSeedanceNz
+    contract_version_at_test: null
+    contract_revision_at_test: null
+    notes: 历史资料标记模型规则 seedance-contract-2026-11-13.1，未记录当时 OAS 提交和版本。脱敏夹具快照 b55f394471baf9e0cb31c100ac4c558011d13054。
+models:
+- id: seedance-2.5-standard-t2v
+  cases:
+  - V04
+  - V07
+- id: seedance-2.5-standard-i2v
+  cases: []
+- id: seedance-2.5-standard-multi
+  cases: []
+- id: seedance-2.5-global-standard-t2v
+  cases:
+  - V09
+- id: seedance-2.5-global-standard-i2v
+  cases: []
+- id: seedance-2.5-global-standard-multi
+  cases: []
+- id: seedance-2.5-standard-draft-to-video
+  cases:
+  - V08
+- id: seedance-2.5-global-standard-draft-to-video
+  cases:
+  - V10
+- id: seedance-2.5-flash-t2v
+  cases: []
+- id: seedance-2.5-flash-i2v
+  cases: []
+- id: seedance-2.5-flash-multi
+  cases: []
+- id: seedance-2.5-global-flash-t2v
+  cases: []
+- id: seedance-2.5-global-flash-i2v
+  cases: []
+- id: seedance-2.5-global-flash-multi
+  cases: []
+- id: seedance-2.5-lowprice
+  cases: []
+cases:
+- id: V04
+  file: examples/v04.json
+  evidence:
+    path: tests/fixtures/provider/contracts-observed/query-draft-3-response.json
+    sha256: b7a4e44839c53d9fa9a6979f40b8908b99324253f269e5d4440e5dec1d7255d4
+  source: contracts-observed
+  capability: draft
+  verified_at: '2026-11-14'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 4
+    resolution: 480p
+    seconds: 4
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: pass
+    query:
+    - request: pass
+      response: pass
+    - request: pass
+      response: pass
+    - request: pass
+      response: pass
+- id: V07
+  file: examples/v07.json
+  evidence:
+    path: tests/fixtures/provider/generation-queue-observed/draft-success.json
+    sha256: dba5b61cc3dd21f3d4482ce5e0760ac648261e0fcaa806ea94a9f60b7c6ae083
+  source: generation-queue-observed
+  capability: draft
+  verified_at: '2026-11-14'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 7
+    resolution: 480p
+    seconds: 4
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: unknown
+      response_schema: pass
+    query:
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass
+- id: V08
+  file: examples/v08.json
+  evidence:
+    path: tests/fixtures/provider/generation-queue-observed/final-success.json
+    sha256: 1ac67078f649392b5dc6c14b260ee04d9065ff70b2793196e9a1ca5237b2b514
+  source: generation-queue-observed
+  capability: draft-to-video
+  verified_at: '2026-11-14'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 8
+    resolution: native1080p
+    draft_case: V07
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: unknown
+      response_schema: pass
+    query:
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass
+- id: V09
+  file: examples/v09.json
+  evidence:
+    path: tests/fixtures/provider/global-queue-observed/draft-success.json
+    sha256: 02cafa5e9babf4f08289a4c6867bfce24cea1fcd8fe1beb2e2b0f6754024caca
+  source: global-queue-observed
+  capability: draft
+  verified_at: '2026-11-14'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 9
+    resolution: 480p
+    seconds: 4
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: unknown
+      response_schema: pass
+    query:
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass
+- id: V10
+  file: examples/v10.json
+  evidence:
+    path: tests/fixtures/provider/global-queue-observed/final-success.json
+    sha256: 2c839235a7a4f0d80f7d21d43968c5326b56dff96de8bff01b31e82c69a1db18
+  source: global-queue-observed
+  capability: draft-to-video
+  verified_at: '2026-11-14'
+  request_source: not_captured
+  outcome: success
+  parameters:
+    ledger_ordinal: 10
+    resolution: native1080p
+    draft_case: V09
+  validity: current
+  expectations:
+    submit:
+      request: unknown
+      response: unknown
+      response_schema: pass
+    query:
+    - request: pass
+      response: unknown
+      response_schema: pass
+    - request: pass
+      response: unknown
+      response_schema: pass

@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.0",
+  "synthetic": false,
+  "case": "V01",
+  "provider": "api-seedance-nz",
+  "series": "seedance-2.0-series",
+  "channel": "apiSeedanceNz",
+  "source": "live-observed",
+  "capability": "text-to-video",
+  "verified_at": "2026-11-13",
+  "request_source": "not_captured",
+  "outcome": "success",
+  "submit": {
+    "response_scope": "excerpt",
+    "http_status": 200,
+    "endpoint": "POST /v1/video/generations",
+    "response": {
+      "id": "example-V01",
+      "task_id": "example-V01",
+      "model": "seedance-2.0-mini-t2v",
+      "status": "queued",
+      "object": "video"
+    },
+    "evidence_file": "tests/fixtures/provider/live-observed/submit-queued.json"
+  },
+  "query": [
+    {
+      "response_scope": "excerpt",
+      "http_status": 200,
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V01"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V01",
+          "status": "IN_PROGRESS",
+          "progress": "50%",
+          "fail_reason": "",
+          "data": {
+            "model": "seedance-2.0-mini-t2v",
+            "status": "processing",
+            "content": {},
+            "id": "example-V01"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/live-observed/query-in-progress.json"
+    },
+    {
+      "response_scope": "excerpt",
+      "http_status": 200,
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V01"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V01",
+          "status": "SUCCESS",
+          "progress": "100%",
+          "fail_reason": "",
+          "usage": {
+            "amount": 0.8028,
+            "currency": "¥"
+          },
+          "result_url": "https://example.invalid/redacted-video.mp4",
+          "data": {
+            "model": "seedance-2.0-mini-t2v",
+            "status": "succeeded",
+            "content": {
+              "video_url": "https://example.invalid/redacted-video.mp4"
+            },
+            "id": "example-V01"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/live-observed/query-success-usage.json"
+    }
+  ],
+  "verification": {
+    "task_created": true,
+    "generation_accepted": true,
+    "original_received": false,
+    "original_count": 0,
+    "actual_cost": {
+      "amount": 0.8028,
+      "currency": "CNY"
+    },
+    "notes": "国内 2.0 Mini 文生，4 秒、480p、1:1，直接提交和查询，未下载。仅留响应节选。原始请求体未留存。"
+  }
+}
