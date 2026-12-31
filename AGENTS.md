@@ -9,6 +9,8 @@
 
 ## OpenSpec Workflow
 
+- 变更涉及外部 API 时按[实测回流规范](openspec/specs/api-evidence/spec.md)和[检查步骤](openspec/specs/api-evidence/guide.md)在验收、归档前分别运行 `scripts/check-api-evidence.ps1` 的 acceptance、archive 检查。失败停止相应步骤。离线验证不授权收费或跨仓发送。
+
 - 本项目使用 OpenSpec 2.0 Skills。
 - 先定位当前 change；目标不明确时先澄清。
 - 使用 openspec status 和 openspec instructions 获取当前状态、指引与真实输出路径。
