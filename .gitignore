@@ -106,3 +106,5 @@ Desktop.ini
 
 # Private, version-specific implementation records
 /.local/manuals/
+
+/.local/api-acceptance/
