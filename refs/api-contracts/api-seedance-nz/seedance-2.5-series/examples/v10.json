@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0",
+  "synthetic": false,
+  "case": "V10",
+  "provider": "api-seedance-nz",
+  "series": "seedance-2.5-series",
+  "channel": "apiSeedanceNz",
+  "source": "global-queue-observed",
+  "capability": "draft-to-video",
+  "verified_at": "2026-11-14",
+  "request_source": "not_captured",
+  "outcome": "success",
+  "submit": {
+    "response_scope": "excerpt",
+    "endpoint": "POST /v1/video/generations",
+    "response": {
+      "id": "example-V10",
+      "task_id": "example-V10",
+      "model": "seedance-2.5-global-standard-draft-to-video",
+      "status": "queued",
+      "object": "video"
+    },
+    "evidence_file": "tests/fixtures/provider/global-queue-observed/final-submit.json"
+  },
+  "query": [
+    {
+      "response_scope": "excerpt",
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V10"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V10",
+          "status": "IN_PROGRESS",
+          "progress": "50%",
+          "fail_reason": "",
+          "data": {
+            "model": "seedance-2.5-global-standard-draft-to-video",
+            "status": "processing",
+            "content": {},
+            "id": "example-V10"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/global-queue-observed/final-in-progress.json"
+    },
+    {
+      "response_scope": "excerpt",
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V10"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V10",
+          "status": "SUCCESS",
+          "progress": "100%",
+          "fail_reason": "",
+          "usage": {
+            "amount": 15.933802,
+            "currency": "¥"
+          },
+          "result_url": "https://example.invalid/material.mp4",
+          "data": {
+            "model": "seedance-2.5-global-standard-draft-to-video",
+            "status": "succeeded",
+            "content": {
+              "video_url": "https://example.invalid/material.mp4"
+            },
+            "id": "example-V10"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/global-queue-observed/final-success.json"
+    }
+  ],
+  "verification": {
+    "task_created": true,
+    "generation_accepted": true,
+    "original_received": true,
+    "original_count": 1,
+    "actual_cost": {
+      "amount": 15.933802,
+      "currency": "CNY"
+    },
+    "notes": "#9 转成片，native1080p、MP4，取得 HEVC 1440×1440。仅留响应节选。原始请求体未留存。"
+  }
+}

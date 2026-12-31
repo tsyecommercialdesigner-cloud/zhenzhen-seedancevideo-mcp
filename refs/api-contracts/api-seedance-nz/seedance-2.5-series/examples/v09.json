@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "synthetic": false,
+  "case": "V09",
+  "provider": "api-seedance-nz",
+  "series": "seedance-2.5-series",
+  "channel": "apiSeedanceNz",
+  "source": "global-queue-observed",
+  "capability": "draft",
+  "verified_at": "2026-11-14",
+  "request_source": "not_captured",
+  "outcome": "success",
+  "submit": {
+    "response_scope": "excerpt",
+    "endpoint": "POST /v1/video/generations",
+    "response": {
+      "id": "example-V09",
+      "task_id": "example-V09",
+      "model": "seedance-2.5-global-standard-t2v",
+      "status": "queued",
+      "object": "video"
+    },
+    "evidence_file": "tests/fixtures/provider/global-queue-observed/draft-submit.json"
+  },
+  "query": [
+    {
+      "response_scope": "excerpt",
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V09"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V09",
+          "status": "IN_PROGRESS",
+          "progress": "50%",
+          "fail_reason": "",
+          "data": {
+            "model": "seedance-2.5-global-standard-t2v",
+            "status": "processing",
+            "content": {},
+            "id": "example-V09"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/global-queue-observed/draft-in-progress.json"
+    },
+    {
+      "response_scope": "excerpt",
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V09"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V09",
+          "status": "SUCCESS",
+          "progress": "100%",
+          "fail_reason": "",
+          "usage": {
+            "amount": 2.877682,
+            "currency": "¥"
+          },
+          "result_url": "https://example.invalid/material.mp4",
+          "data": {
+            "model": "seedance-2.5-global-standard-t2v",
+            "status": "succeeded",
+            "content": {
+              "draft": true,
+              "draft_task_id": "example-V09",
+              "video_url": "https://example.invalid/material.mp4"
+            },
+            "id": "example-V09"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/global-queue-observed/draft-success.json"
+    }
+  ],
+  "verification": {
+    "task_created": true,
+    "generation_accepted": true,
+    "original_received": true,
+    "original_count": 1,
+    "actual_cost": {
+      "amount": 2.877682,
+      "currency": "CNY"
+    },
+    "notes": "国际 2.5 Standard 文生样片，4 秒、480p、1:1。仅留响应节选。原始请求体未留存。"
+  }
+}
