@@ -1,0 +1,120 @@
+{
+  "schema_version": "1.0",
+  "synthetic": false,
+  "case": "V04",
+  "provider": "api-seedance-nz",
+  "series": "seedance-2.5-series",
+  "channel": "apiSeedanceNz",
+  "source": "contracts-observed",
+  "capability": "draft",
+  "verified_at": "2026-11-14",
+  "request_source": "not_captured",
+  "outcome": "success",
+  "submit": {
+    "response_scope": "excerpt",
+    "http_status": 200,
+    "endpoint": "POST /v1/video/generations",
+    "response": {
+      "id": "example-V04",
+      "task_id": "example-V04",
+      "model": "seedance-2.5-standard-t2v",
+      "status": "queued",
+      "object": "video"
+    },
+    "evidence_file": "tests/fixtures/provider/contracts-observed/submit-draft-response.json"
+  },
+  "query": [
+    {
+      "response_scope": "excerpt",
+      "http_status": 200,
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V04"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V04",
+          "status": "IN_PROGRESS",
+          "progress": "50%",
+          "fail_reason": "",
+          "data": {
+            "model": "seedance-2.5-standard-t2v",
+            "status": "processing",
+            "content": {},
+            "id": "example-V04"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/contracts-observed/query-draft-1-response.json"
+    },
+    {
+      "response_scope": "excerpt",
+      "http_status": 200,
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V04"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V04",
+          "status": "IN_PROGRESS",
+          "progress": "50%",
+          "fail_reason": "",
+          "data": {
+            "model": "seedance-2.5-standard-t2v",
+            "status": "processing",
+            "content": {},
+            "id": "example-V04"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/contracts-observed/query-draft-2-response.json"
+    },
+    {
+      "response_scope": "excerpt",
+      "http_status": 200,
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V04"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V04",
+          "status": "SUCCESS",
+          "progress": "100%",
+          "fail_reason": "",
+          "usage": {
+            "amount": 2.688892,
+            "currency": "¥"
+          },
+          "result_url": "https://example.invalid/material.mp4",
+          "data": {
+            "model": "seedance-2.5-standard-t2v",
+            "status": "succeeded",
+            "content": {
+              "draft": true,
+              "draft_task_id": "example-V04",
+              "video_url": "https://example.invalid/material.mp4"
+            },
+            "id": "example-V04"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/contracts-observed/query-draft-3-response.json"
+    }
+  ],
+  "verification": {
+    "task_created": true,
+    "generation_accepted": true,
+    "original_received": true,
+    "original_count": 1,
+    "actual_cost": {
+      "amount": 2.688892,
+      "currency": "CNY"
+    },
+    "notes": "国内 2.5 Standard 文生样片，4 秒、480p，直接取证。仅留响应节选。原始请求体未留存。"
+  }
+}

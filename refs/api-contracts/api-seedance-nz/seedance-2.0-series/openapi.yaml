@@ -1,0 +1,3905 @@
+openapi: 3.1.0
+info:
+  title: Seedance 2.0 API
+  version: 1.1.0
+  description: |
+    国内与 Global 各有 Standard、Fast、Mini 三档。按有无参考视频区分 Token 单价。1080p、2k 和 4k 超分另按输出秒数计费。图生视频使用 images。
+
+    本地图片、视频和音频先逐件用 [上传接口](../../upload/openapi.yaml)（POST /v1/files/upload）换取 24 小时有效的公网直链。保留完整签名参数，确保任务期间可访问。上传单文件最多 50 MB，音频支持 MP3、WAV、FLAC，图片支持 JPG、JPEG、PNG、WebP，视频支持 MP4、AVI、MOV、MKV。还须同时符合模型的限制。
+
+    用同一 API Key 提交和查询。保存返回的 id 或 task_id，赋给 TASK_ID，每 3–5 秒轮询对应路径，成功后及时转存。提交超时先检查 X-Task-Id 并查询，避免重复扣费。查询超时可继续查原任务。
+
+    [查询零售价](https://api.seedance.nz/api/pricing/fixed-retail?model=seedance-2.0-standard-t2v) 时将 model 换为目标 ID。按实际用量结算的型号请以终态金额为准。示例仅说明请求和响应结构。
+
+    按下方路径提交，轮询时在同一路径后追加 /{task_id}。通用视频接口保留用于管理原有任务。
+
+    **视频任务**  `POST /v1/video/generations`
+
+    - [`seedance-2.0-standard-t2v`](https://api.seedance.nz/pricing/seedance-2.0-standard-t2v)  文生视频
+    - [`seedance-2.0-standard-i2v`](https://api.seedance.nz/pricing/seedance-2.0-standard-i2v)  首帧图生视频，尾帧可选
+    - [`seedance-2.0-standard-multi`](https://api.seedance.nz/pricing/seedance-2.0-standard-multi)  多模态参考视频
+    - [`seedance-2.0-fast-t2v`](https://api.seedance.nz/pricing/seedance-2.0-fast-t2v)  文生视频
+    - [`seedance-2.0-fast-i2v`](https://api.seedance.nz/pricing/seedance-2.0-fast-i2v)  首帧图生视频，尾帧可选
+    - [`seedance-2.0-fast-multi`](https://api.seedance.nz/pricing/seedance-2.0-fast-multi)  多模态参考视频
+    - [`seedance-2.0-mini-t2v`](https://api.seedance.nz/pricing/seedance-2.0-mini-t2v)  文生视频
+    - [`seedance-2.0-mini-i2v`](https://api.seedance.nz/pricing/seedance-2.0-mini-i2v)  首帧图生视频，尾帧可选
+    - [`seedance-2.0-mini-multi`](https://api.seedance.nz/pricing/seedance-2.0-mini-multi)  多模态参考视频
+    - [`seedance-2.0-global-standard-t2v`](https://api.seedance.nz/pricing/seedance-2.0-global-standard-t2v)  文生视频
+    - [`seedance-2.0-global-standard-i2v`](https://api.seedance.nz/pricing/seedance-2.0-global-standard-i2v)  首帧图生视频，尾帧可选
+    - [`seedance-2.0-global-standard-multi`](https://api.seedance.nz/pricing/seedance-2.0-global-standard-multi)  多模态参考视频
+    - [`seedance-2.0-global-fast-t2v`](https://api.seedance.nz/pricing/seedance-2.0-global-fast-t2v)  文生视频
+    - [`seedance-2.0-global-fast-i2v`](https://api.seedance.nz/pricing/seedance-2.0-global-fast-i2v)  首帧图生视频，尾帧可选
+    - [`seedance-2.0-global-fast-multi`](https://api.seedance.nz/pricing/seedance-2.0-global-fast-multi)  多模态参考视频
+    - [`seedance-2.0-global-mini-t2v`](https://api.seedance.nz/pricing/seedance-2.0-global-mini-t2v)  文生视频
+    - [`seedance-2.0-global-mini-i2v`](https://api.seedance.nz/pricing/seedance-2.0-global-mini-i2v)  首帧图生视频，尾帧可选
+    - [`seedance-2.0-global-mini-multi`](https://api.seedance.nz/pricing/seedance-2.0-global-mini-multi)  多模态参考视频
+
+    多模态可用 @Image 1 和 @Video 1 指代素材。metadata.content 必填。content 覆盖顶层 images。音视频数组混用时的合并规则未公开，建议仅用 content。国内版按人民币结算，Global 按美元折算。
+externalDocs:
+  description: Seedance 2.0 模型说明
+  url: https://api.seedance.nz/docs/seedance-2-0.html
+servers:
+  - url: https://api.seedance.nz
+security:
+  - bearerAuth: []
+paths:
+  /v1/video/generations:
+    post:
+      summary: 提交视频任务
+      operationId: createSeedance20GenerationTask
+      description: |-
+        异步提交。示例会创建真实任务，可能产生费用。请替换示例素材和标识。
+
+        可选的[提示词优化](https://api.seedance.nz/docs/prompt-enhancement.html)在生成前单独计费。生成失败不退已完成的优化费，优化失败不提交生成。只在声明支持该参数的分支启用。
+
+        ```bash
+        curl -sS "https://api.seedance.nz/v1/video/generations" \
+          -H "Authorization: Bearer $SEEDANCE_API_KEY" \
+          -H "Content-Type: application/json" \
+          --data-binary '{"model": "seedance-2.0-standard-t2v", "prompt": "清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。", "metadata": {"resolution": "720p"}, "seconds": "5"}'
+        ```
+      parameters:
+        - $ref: '#/components/parameters/UserAgent'
+        - name: Idempotency-Key
+          in: header
+          description: 网关提示词优化支持同键复用已有任务。结果未知时优先按原任务 ID 查询。
+          schema:
+            type: string
+      requestBody:
+        $ref: '#/components/requestBodies/GenerationTaskInput'
+      responses:
+        "200":
+          description: 已受理。保存任务标识，轮询直到终态。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+              example:
+                id: task_example_001
+                model: seedance-2.0-standard-t2v
+                status: queued
+                task_id: task_example_001
+          links:
+            poll:
+              operationId: getSeedance20GenerationTask
+              parameters:
+                task_id: $response.body#/id
+              description: 如仅返回 task_id，改用 task_id。
+          headers:
+            X-Prompt-Enhanced:
+              description: 提示词优化成功时返回 true。
+              schema:
+                type: boolean
+            X-Prompt-Enhancement-Quota:
+              description: 本次优化扣除的额度。
+              schema:
+                type: string
+        "400":
+          description: 参数无效或缺少必填项。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestError'
+              example:
+                code: invalid_request
+                message: model is required
+        "401":
+          description: 请检查 Bearer 密钥及访问权限。
+        "403":
+          description: 入口可能返回非 JSON 的 1010 错误。请设置明确的 User-Agent。
+        "503":
+          description: 模型不存在或暂无可用渠道。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelError'
+        "502":
+          description: 提示词优化失败。
+        "504":
+          description: 提示词优化超时。
+  /v1/video/generations/{task_id}:
+    get:
+      summary: 查询视频任务
+      operationId: getSeedance20GenerationTask
+      description: |-
+        优先按专属页读取嵌套响应。兼容扁平样例时读取顶层 status，成功取 metadata.url，失败取 error。code 为 success 或进度达到 100% 均不能单独证明任务成功。失败时 result_url 可能含错误文本，切勿下载。
+
+        每 3–5 秒轮询一次，按 data.status 判断任务状态。媒体生成成功时取 data.result_url，失败时读 data.fail_reason。最终实扣见 data.usage。
+
+        ```bash
+        curl -sS "https://api.seedance.nz/v1/video/generations/$TASK_ID" \
+          -H "Authorization: Bearer $SEEDANCE_API_KEY"
+        ```
+      parameters:
+        - $ref: '#/components/parameters/UserAgent'
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            description: 使用自己账户的标识。
+            minLength: 1
+          example: task_example_001
+      responses:
+        "200":
+          description: 查询成功。HTTP 200 也可能表示任务尚未完成或已失败。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+              examples:
+                running:
+                  summary: 处理中
+                  value:
+                    data:
+                      task_id: task_example_001
+                      status: IN_PROGRESS
+                    code: success
+                success:
+                  summary: 已完成
+                  value:
+                    data:
+                      task_id: task_example_001
+                      status: SUCCESS
+                      result_url: https://cdn.example.com/result.mp4
+                      progress: 100%
+                      usage:
+                        amount: 1.5
+                        currency: CNY
+                    code: success
+                failure:
+                  summary: 任务失败
+                  value:
+                    data:
+                      task_id: task_example_001
+                      status: FAILURE
+                      fail_reason: 请更换输入图片后重试
+                      result_url: 请更换输入图片后重试
+                      data:
+                        status: failed
+                        error:
+                          code: '1501'
+                          message: 请更换输入图片后重试
+                      usage:
+                        amount: 0
+                        currency: CNY
+                    code: success
+                flatCompleted:
+                  summary: 扁平结构兼容示例
+                  value:
+                    id: task_example_001
+                    model: seedance-2.0-standard-t2v
+                    object: video
+                    progress: 100
+                    status: completed
+                    metadata:
+                      url: https://cdn.example.com/result.mp4
+        "401":
+          description: 缺少有效凭据。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - error
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      type:
+                        type: string
+              example:
+                error:
+                  code: ''
+                  message: 未认证
+                  type: authentication_error
+        "403":
+          description: 入口可能返回非 JSON 的 1010 错误。请设置明确的 User-Agent。
+        "400":
+          description: 收据中任务不存在。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    const: task_not_exist
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+              example:
+                code: task_not_exist
+                message: 任务不存在
+                data: null
+  /v1/videos:
+    get:
+      summary: 分页列出自己的视频任务
+      operationId: listSeedance20Video
+      parameters:
+        - $ref: '#/components/parameters/UserAgent'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum:
+              - desc
+              - asc
+            default: desc
+        - name: after
+          in: query
+          schema:
+            type: string
+            description: 上一页最后一项的 id。
+      responses:
+        "200":
+          description: 分页结果可能包含其他系列。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    const: list
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VideoTask'
+                    minItems: 0
+                  first_id:
+                    type: string
+                  last_id:
+                    type: string
+                  has_more:
+                    type: boolean
+        "401":
+          description: 请检查 Bearer 密钥及访问权限。
+        "403":
+          description: 入口可能返回非 JSON 的 1010 错误。请设置明确的 User-Agent。
+      description: |+
+        通用视频接口的历史任务。新任务使用 GET /v1/video/generations/{task_id} 查询。
+
+  /v1/videos/{task_id}:
+    get:
+      summary: 查询视频任务
+      operationId: getSeedance20VideoTask
+      description: |-
+        通用视频接口的历史任务。新任务使用 GET /v1/video/generations/{task_id} 查询。
+
+        成功后读取 metadata.url，失败查看 error.code 和 error.message。结算位于 usage。
+
+        ```bash
+        curl -sS "https://api.seedance.nz/v1/videos/$TASK_ID" \
+          -H "Authorization: Bearer $SEEDANCE_API_KEY"
+        ```
+      parameters:
+        - $ref: '#/components/parameters/UserAgent'
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            description: 使用自己账户的标识。
+            minLength: 1
+          example: task_example_001
+      responses:
+        "200":
+          description: 查询成功。HTTP 200 也可能表示任务尚未完成或已失败。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoTask'
+              examples:
+                running:
+                  summary: 处理中
+                  value:
+                    id: task_example_001
+                    status: in_progress
+                    progress: 50
+                success:
+                  summary: 已完成
+                  value:
+                    id: task_example_001
+                    status: completed
+                    progress: 100
+                    metadata:
+                      url: https://cdn.example.com/result.mp4
+                failure:
+                  summary: 任务失败
+                  value:
+                    id: task_example_001
+                    status: failed
+                    error:
+                      code: video_generation_failed
+                      message: 生成失败
+        "401":
+          description: 请检查 Bearer 密钥及访问权限。
+        "403":
+          description: 入口可能返回非 JSON 的 1010 错误。请设置明确的 User-Agent。
+    delete:
+      summary: 删除已完成或失败的任务
+      operationId: deleteSeedance20Video
+      description: |-
+        通用视频接口的历史任务。新任务使用 GET /v1/video/generations/{task_id} 查询。
+
+        删除后无法再查询、列出或下载，扣费记录保留。
+      parameters:
+        - $ref: '#/components/parameters/UserAgent'
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            description: 使用自己账户的标识。
+            minLength: 1
+          example: task_example_001
+      responses:
+        "200":
+          description: 删除完成。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    description: 使用自己账户的标识。
+                    minLength: 1
+                  object:
+                    type: string
+                    const: video.deleted
+                  deleted:
+                    type: boolean
+                    const: true
+        "401":
+          description: 请检查 Bearer 密钥及访问权限。
+        "403":
+          description: 入口可能返回非 JSON 的 1010 错误。请设置明确的 User-Agent。
+  /v1/videos/{task_id}/content:
+    get:
+      summary: 下载已完成的视频
+      operationId: downloadSeedance20Video
+      parameters:
+        - $ref: '#/components/parameters/UserAgent'
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            description: 使用自己账户的标识。
+            minLength: 1
+          example: task_example_001
+      responses:
+        "200":
+          description: 视频文件。
+          content:
+            video/*:
+              schema: {}
+        "401":
+          description: 请检查 Bearer 密钥及访问权限。
+        "403":
+          description: 入口可能返回非 JSON 的 1010 错误。请设置明确的 User-Agent。
+      description: |+
+        通用视频接口的历史任务。新任务使用 GET /v1/video/generations/{task_id} 查询。
+
+  /api/pricing/fixed-retail:
+    get:
+      summary: 查询公开零售价格
+      operationId: getSeedance20RetailPrices
+      security: []
+      description: 可逗号分隔多个模型 ID。未列出价格不代表免费。单价不含账户分组折扣，复杂计费以提交前报价和任务最终结算为准。示例仅示意响应结构。
+      parameters:
+        - in: query
+          name: model
+          description: 传入本系列模型 ID，保留大小写。
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ModelId'
+            minItems: 1
+          required: true
+          style: form
+          explode: false
+          example:
+            - seedance-2.0-standard-t2v
+      responses:
+        "200":
+          description: 按模型和参数组合返回可用价格。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetailPrices'
+              example:
+                success: true
+                data:
+                  currency: CNY
+                  models: {}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: 使用服务商控制台创建的 API Key。
+      scheme: bearer
+  parameters:
+    UserAgent:
+      name: User-Agent
+      in: header
+      description: 建议使用明确的客户端标识，避免部分 HTTP 库的默认值被拦截。
+      schema:
+        type: string
+      example: my-app/1.0
+  requestBodies:
+    GenerationTaskInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GenerationRequest'
+          examples:
+            Seedance20StandardT2v:
+              summary: seedance-2.0-standard-t2v
+              value:
+                model: seedance-2.0-standard-t2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+            Seedance20StandardI2v:
+              summary: seedance-2.0-standard-i2v
+              value:
+                model: seedance-2.0-standard-i2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+                images:
+                  - https://cdn.example.com/actor.png
+            Seedance20StandardMulti:
+              summary: seedance-2.0-standard-multi
+              value:
+                model: seedance-2.0-standard-multi
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                  content:
+                    - type: image_url
+                      image_url:
+                        url: https://cdn.example.com/actor.png
+                seconds: '5'
+            Seedance20FastT2v:
+              summary: seedance-2.0-fast-t2v
+              value:
+                model: seedance-2.0-fast-t2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+            Seedance20FastI2v:
+              summary: seedance-2.0-fast-i2v
+              value:
+                model: seedance-2.0-fast-i2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+                images:
+                  - https://cdn.example.com/actor.png
+            Seedance20FastMulti:
+              summary: seedance-2.0-fast-multi
+              value:
+                model: seedance-2.0-fast-multi
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                  content:
+                    - type: image_url
+                      image_url:
+                        url: https://cdn.example.com/actor.png
+                seconds: '5'
+            Seedance20MiniT2v:
+              summary: seedance-2.0-mini-t2v
+              value:
+                model: seedance-2.0-mini-t2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+            Seedance20MiniI2v:
+              summary: seedance-2.0-mini-i2v
+              value:
+                model: seedance-2.0-mini-i2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+                images:
+                  - https://cdn.example.com/actor.png
+            Seedance20MiniMulti:
+              summary: seedance-2.0-mini-multi
+              value:
+                model: seedance-2.0-mini-multi
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                  content:
+                    - type: image_url
+                      image_url:
+                        url: https://cdn.example.com/actor.png
+                seconds: '5'
+            Seedance20GlobalStandardT2v:
+              summary: seedance-2.0-global-standard-t2v
+              value:
+                model: seedance-2.0-global-standard-t2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+            Seedance20GlobalStandardI2v:
+              summary: seedance-2.0-global-standard-i2v
+              value:
+                model: seedance-2.0-global-standard-i2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+                images:
+                  - https://cdn.example.com/actor.png
+            Seedance20GlobalStandardMulti:
+              summary: seedance-2.0-global-standard-multi
+              value:
+                model: seedance-2.0-global-standard-multi
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                  content:
+                    - type: image_url
+                      image_url:
+                        url: https://cdn.example.com/actor.png
+                seconds: '5'
+            Seedance20GlobalFastT2v:
+              summary: seedance-2.0-global-fast-t2v
+              value:
+                model: seedance-2.0-global-fast-t2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+            Seedance20GlobalFastI2v:
+              summary: seedance-2.0-global-fast-i2v
+              value:
+                model: seedance-2.0-global-fast-i2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+                images:
+                  - https://cdn.example.com/actor.png
+            Seedance20GlobalFastMulti:
+              summary: seedance-2.0-global-fast-multi
+              value:
+                model: seedance-2.0-global-fast-multi
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                  content:
+                    - type: image_url
+                      image_url:
+                        url: https://cdn.example.com/actor.png
+                seconds: '5'
+            Seedance20GlobalMiniT2v:
+              summary: seedance-2.0-global-mini-t2v
+              value:
+                model: seedance-2.0-global-mini-t2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+            Seedance20GlobalMiniI2v:
+              summary: seedance-2.0-global-mini-i2v
+              value:
+                model: seedance-2.0-global-mini-i2v
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                seconds: '5'
+                images:
+                  - https://cdn.example.com/actor.png
+            Seedance20GlobalMiniMulti:
+              summary: seedance-2.0-global-mini-multi
+              value:
+                model: seedance-2.0-global-mini-multi
+                prompt: 清晨的海岸上，白色帆船缓缓驶过灯塔，镜头平稳推进。
+                metadata:
+                  resolution: 720p
+                  content:
+                    - type: image_url
+                      image_url:
+                        url: https://cdn.example.com/actor.png
+                seconds: '5'
+  schemas:
+    Seedance20StandardT2v:
+      type: object
+      description: 文生视频。
+      required:
+        - model
+        - prompt
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-standard-t2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+                - native1080p
+                - native4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - not:
+            anyOf:
+              - required:
+                  - image
+              - required:
+                  - images
+              - required:
+                  - input_reference
+        - properties:
+            metadata:
+              not:
+                anyOf:
+                  - required:
+                      - content
+                  - required:
+                      - video_url
+                  - required:
+                      - audio_urls
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-standard-t2v · 文生视频
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-standard-t2v
+        description: 模型专属页 · API
+    Seedance20StandardI2v:
+      type: object
+      description: 首帧图生视频，尾帧可选。
+      required:
+        - model
+        - prompt
+        - images
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-standard-i2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        images:
+          type: array
+          description: 先首帧后尾帧。JPG、JPEG、PNG 或 WebP，每张最多 30 MB。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 2
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+                - native1080p
+                - native4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - properties:
+            metadata:
+              not:
+                required:
+                  - content
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - not:
+            required:
+              - image
+        - not:
+            required:
+              - input_reference
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-standard-i2v · 首帧图生视频，尾帧可选
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-standard-i2v
+        description: 模型专属页 · API
+    Seedance20StandardMulti:
+      type: object
+      description: 多模态参考视频。
+      required:
+        - model
+        - prompt
+        - metadata
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-standard-multi
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          required:
+            - content
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+                - native1080p
+                - native4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            content:
+              type: array
+              description: 多模态有序素材，必填。独立图片、视频、音频数组不能替代此项。图像 JPG、JPEG、PNG 或 WebP 每张最多 30 MB，MP4 每段最多 50 MB，MP3 或 WAV 每段最多 50 MB。上限为 9 张图、3 段视频、3 段音频。专属页注明 content 覆盖顶层 images。
+              items:
+                oneOf:
+                  - type: object
+                    required:
+                      - type
+                      - image_url
+                    properties:
+                      type:
+                        type: string
+                        const: image_url
+                      image_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - video_url
+                    properties:
+                      type:
+                        type: string
+                        const: video_url
+                      video_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - audio_url
+                    properties:
+                      type:
+                        type: string
+                        const: audio_url
+                      audio_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+              minItems: 1
+              maxItems: 15
+              allOf:
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - image_url
+                  minContains: 0
+                  maxContains: 9
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - video_url
+                  minContains: 0
+                  maxContains: 3
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - audio_url
+                  minContains: 0
+                  maxContains: 3
+            video_url:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            audio_urls:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+        images:
+          type: array
+          description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 9
+      title: seedance-2.0-standard-multi · 多模态参考视频
+      allOf:
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-standard-multi
+        description: 模型专属页 · API
+    Seedance20FastT2v:
+      type: object
+      description: 文生视频。
+      required:
+        - model
+        - prompt
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-fast-t2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - not:
+            anyOf:
+              - required:
+                  - image
+              - required:
+                  - images
+              - required:
+                  - input_reference
+        - properties:
+            metadata:
+              not:
+                anyOf:
+                  - required:
+                      - content
+                  - required:
+                      - video_url
+                  - required:
+                      - audio_urls
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-fast-t2v · 文生视频
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-fast-t2v
+        description: 模型专属页 · API
+    Seedance20FastI2v:
+      type: object
+      description: 首帧图生视频，尾帧可选。
+      required:
+        - model
+        - prompt
+        - images
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-fast-i2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        images:
+          type: array
+          description: 先首帧后尾帧。JPG、JPEG、PNG 或 WebP，每张最多 30 MB。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 2
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - properties:
+            metadata:
+              not:
+                required:
+                  - content
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - not:
+            required:
+              - image
+        - not:
+            required:
+              - input_reference
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-fast-i2v · 首帧图生视频，尾帧可选
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-fast-i2v
+        description: 模型专属页 · API
+    Seedance20FastMulti:
+      type: object
+      description: 多模态参考视频。
+      required:
+        - model
+        - prompt
+        - metadata
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-fast-multi
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          required:
+            - content
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            content:
+              type: array
+              description: 多模态有序素材，必填。独立图片、视频、音频数组不能替代此项。图像 JPG、JPEG、PNG 或 WebP 每张最多 30 MB，MP4 每段最多 50 MB，MP3 或 WAV 每段最多 15 MB。上限为 9 张图、3 段视频、3 段音频。专属页注明 content 覆盖顶层 images。
+              items:
+                oneOf:
+                  - type: object
+                    required:
+                      - type
+                      - image_url
+                    properties:
+                      type:
+                        type: string
+                        const: image_url
+                      image_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - video_url
+                    properties:
+                      type:
+                        type: string
+                        const: video_url
+                      video_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - audio_url
+                    properties:
+                      type:
+                        type: string
+                        const: audio_url
+                      audio_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+              minItems: 1
+              maxItems: 15
+              allOf:
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - image_url
+                  minContains: 0
+                  maxContains: 9
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - video_url
+                  minContains: 0
+                  maxContains: 3
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - audio_url
+                  minContains: 0
+                  maxContains: 3
+            video_url:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            audio_urls:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+        images:
+          type: array
+          description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 9
+      title: seedance-2.0-fast-multi · 多模态参考视频
+      allOf:
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-fast-multi
+        description: 模型专属页 · API
+    Seedance20MiniT2v:
+      type: object
+      description: 文生视频。
+      required:
+        - model
+        - prompt
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-mini-t2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - not:
+            anyOf:
+              - required:
+                  - image
+              - required:
+                  - images
+              - required:
+                  - input_reference
+        - properties:
+            metadata:
+              not:
+                anyOf:
+                  - required:
+                      - content
+                  - required:
+                      - video_url
+                  - required:
+                      - audio_urls
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-mini-t2v · 文生视频
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-mini-t2v
+        description: 模型专属页 · API
+    Seedance20MiniI2v:
+      type: object
+      description: 首帧图生视频，尾帧可选。
+      required:
+        - model
+        - prompt
+        - images
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-mini-i2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        images:
+          type: array
+          description: 先首帧后尾帧。JPG、JPEG、PNG 或 WebP，每张最多 30 MB。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 2
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - properties:
+            metadata:
+              not:
+                required:
+                  - content
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - not:
+            required:
+              - image
+        - not:
+            required:
+              - input_reference
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-mini-i2v · 首帧图生视频，尾帧可选
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-mini-i2v
+        description: 模型专属页 · API
+    Seedance20MiniMulti:
+      type: object
+      description: 多模态参考视频。
+      required:
+        - model
+        - prompt
+        - metadata
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-mini-multi
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          required:
+            - content
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            content:
+              type: array
+              description: 多模态有序素材，必填。独立图片、视频、音频数组不能替代此项。图像 JPG、JPEG、PNG 或 WebP 每张最多 30 MB，MP4 每段最多 50 MB，MP3 或 WAV 每段最多 50 MB。上限为 9 张图、3 段视频、3 段音频。专属页注明 content 覆盖顶层 images。
+              items:
+                oneOf:
+                  - type: object
+                    required:
+                      - type
+                      - image_url
+                    properties:
+                      type:
+                        type: string
+                        const: image_url
+                      image_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - video_url
+                    properties:
+                      type:
+                        type: string
+                        const: video_url
+                      video_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - audio_url
+                    properties:
+                      type:
+                        type: string
+                        const: audio_url
+                      audio_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+              minItems: 1
+              maxItems: 15
+              allOf:
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - image_url
+                  minContains: 0
+                  maxContains: 9
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - video_url
+                  minContains: 0
+                  maxContains: 3
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - audio_url
+                  minContains: 0
+                  maxContains: 3
+            video_url:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            audio_urls:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+        images:
+          type: array
+          description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 9
+      title: seedance-2.0-mini-multi · 多模态参考视频
+      allOf:
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-mini-multi
+        description: 模型专属页 · API
+    Seedance20GlobalStandardT2v:
+      type: object
+      description: 文生视频。
+      required:
+        - model
+        - prompt
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-global-standard-t2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+                - native1080p
+                - native4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - not:
+            anyOf:
+              - required:
+                  - image
+              - required:
+                  - images
+              - required:
+                  - input_reference
+        - properties:
+            metadata:
+              not:
+                anyOf:
+                  - required:
+                      - content
+                  - required:
+                      - video_url
+                  - required:
+                      - audio_urls
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-global-standard-t2v · 文生视频
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-global-standard-t2v
+        description: 模型专属页 · API
+    Seedance20GlobalStandardI2v:
+      type: object
+      description: 首帧图生视频，尾帧可选。
+      required:
+        - model
+        - prompt
+        - images
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-global-standard-i2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        images:
+          type: array
+          description: 先首帧后尾帧。JPG、JPEG、PNG 或 WebP，每张最多 30 MB。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 2
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+                - native1080p
+                - native4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - properties:
+            metadata:
+              not:
+                required:
+                  - content
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - not:
+            required:
+              - image
+        - not:
+            required:
+              - input_reference
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-global-standard-i2v · 首帧图生视频，尾帧可选
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-global-standard-i2v
+        description: 模型专属页 · API
+    Seedance20GlobalStandardMulti:
+      type: object
+      description: 多模态参考视频。
+      required:
+        - model
+        - prompt
+        - metadata
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-global-standard-multi
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          required:
+            - content
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+                - native1080p
+                - native4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            content:
+              type: array
+              description: 多模态有序素材，必填。独立图片、视频、音频数组不能替代此项。图像 JPG、JPEG、PNG 或 WebP 每张最多 30 MB，MP4 每段最多 50 MB，MP3 或 WAV 每段最多 50 MB。上限为 9 张图、3 段视频、3 段音频。专属页注明 content 覆盖顶层 images。
+              items:
+                oneOf:
+                  - type: object
+                    required:
+                      - type
+                      - image_url
+                    properties:
+                      type:
+                        type: string
+                        const: image_url
+                      image_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - video_url
+                    properties:
+                      type:
+                        type: string
+                        const: video_url
+                      video_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - audio_url
+                    properties:
+                      type:
+                        type: string
+                        const: audio_url
+                      audio_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+              minItems: 1
+              maxItems: 15
+              allOf:
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - image_url
+                  minContains: 0
+                  maxContains: 9
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - video_url
+                  minContains: 0
+                  maxContains: 3
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - audio_url
+                  minContains: 0
+                  maxContains: 3
+            video_url:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            audio_urls:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+        images:
+          type: array
+          description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 9
+      title: seedance-2.0-global-standard-multi · 多模态参考视频
+      allOf:
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-global-standard-multi
+        description: 模型专属页 · API
+    Seedance20GlobalFastT2v:
+      type: object
+      description: 文生视频。
+      required:
+        - model
+        - prompt
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-global-fast-t2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - not:
+            anyOf:
+              - required:
+                  - image
+              - required:
+                  - images
+              - required:
+                  - input_reference
+        - properties:
+            metadata:
+              not:
+                anyOf:
+                  - required:
+                      - content
+                  - required:
+                      - video_url
+                  - required:
+                      - audio_urls
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-global-fast-t2v · 文生视频
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-global-fast-t2v
+        description: 模型专属页 · API
+    Seedance20GlobalFastI2v:
+      type: object
+      description: 首帧图生视频，尾帧可选。
+      required:
+        - model
+        - prompt
+        - images
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-global-fast-i2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        images:
+          type: array
+          description: 先首帧后尾帧。JPG、JPEG、PNG 或 WebP，每张最多 30 MB。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 2
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - properties:
+            metadata:
+              not:
+                required:
+                  - content
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - not:
+            required:
+              - image
+        - not:
+            required:
+              - input_reference
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-global-fast-i2v · 首帧图生视频，尾帧可选
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-global-fast-i2v
+        description: 模型专属页 · API
+    Seedance20GlobalFastMulti:
+      type: object
+      description: 多模态参考视频。
+      required:
+        - model
+        - prompt
+        - metadata
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-global-fast-multi
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          required:
+            - content
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            content:
+              type: array
+              description: 多模态有序素材，必填。独立图片、视频、音频数组不能替代此项。图像 JPG、JPEG、PNG 或 WebP 每张最多 30 MB，MP4 每段最多 50 MB，MP3 或 WAV 每段最多 50 MB。上限为 9 张图、3 段视频、3 段音频。专属页注明 content 覆盖顶层 images。
+              items:
+                oneOf:
+                  - type: object
+                    required:
+                      - type
+                      - image_url
+                    properties:
+                      type:
+                        type: string
+                        const: image_url
+                      image_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - video_url
+                    properties:
+                      type:
+                        type: string
+                        const: video_url
+                      video_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - audio_url
+                    properties:
+                      type:
+                        type: string
+                        const: audio_url
+                      audio_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+              minItems: 1
+              maxItems: 15
+              allOf:
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - image_url
+                  minContains: 0
+                  maxContains: 9
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - video_url
+                  minContains: 0
+                  maxContains: 3
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - audio_url
+                  minContains: 0
+                  maxContains: 3
+            video_url:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            audio_urls:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+        images:
+          type: array
+          description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 9
+      title: seedance-2.0-global-fast-multi · 多模态参考视频
+      allOf:
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-global-fast-multi
+        description: 模型专属页 · API
+    Seedance20GlobalMiniT2v:
+      type: object
+      description: 文生视频。
+      required:
+        - model
+        - prompt
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-global-mini-t2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - not:
+            anyOf:
+              - required:
+                  - image
+              - required:
+                  - images
+              - required:
+                  - input_reference
+        - properties:
+            metadata:
+              not:
+                anyOf:
+                  - required:
+                      - content
+                  - required:
+                      - video_url
+                  - required:
+                      - audio_urls
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-global-mini-t2v · 文生视频
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-global-mini-t2v
+        description: 模型专属页 · API
+    Seedance20GlobalMiniI2v:
+      type: object
+      description: 首帧图生视频，尾帧可选。
+      required:
+        - model
+        - prompt
+        - images
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-global-mini-i2v
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        images:
+          type: array
+          description: 先首帧后尾帧。JPG、JPEG、PNG 或 WebP，每张最多 30 MB。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 2
+        metadata:
+          type: object
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+      allOf:
+        - properties:
+            metadata:
+              not:
+                required:
+                  - content
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - not:
+            required:
+              - image
+        - not:
+            required:
+              - input_reference
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      title: seedance-2.0-global-mini-i2v · 首帧图生视频，尾帧可选
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-global-mini-i2v
+        description: 模型专属页 · API
+    Seedance20GlobalMiniMulti:
+      type: object
+      description: 多模态参考视频。
+      required:
+        - model
+        - prompt
+        - metadata
+      properties:
+        model:
+          type: string
+          enum:
+            - seedance-2.0-global-mini-multi
+        prompt:
+          type: string
+          description: 描述画面、动作和镜头。
+          minLength: 1
+          pattern: \S
+          maxLength: 20480
+        seconds:
+          type: string
+          description: 整秒，使用十进制字符串。自动时长请省略本字段并传 metadata.duration=-1。
+          enum:
+            - '4'
+            - '5'
+            - '6'
+            - '7'
+            - '8'
+            - '9'
+            - '10'
+            - '11'
+            - '12'
+            - '13'
+            - '14'
+            - '15'
+        metadata:
+          type: object
+          required:
+            - content
+          properties:
+            resolution:
+              type: string
+              enum:
+                - 480p
+                - 720p
+                - 1080p
+                - 2k
+                - 4k
+            ratio:
+              type: string
+              enum:
+                - adaptive
+                - "16:9"
+                - "9:16"
+                - "1:1"
+                - "4:3"
+                - "3:4"
+                - "21:9"
+            generate_audio:
+              type: boolean
+              default: true
+            seed:
+              type: number
+              description: 随机种子。专属页未说明整数限制、范围或省略时的默认值。
+            return_last_frame:
+              type: boolean
+            content:
+              type: array
+              description: 多模态有序素材，必填。独立图片、视频、音频数组不能替代此项。图像 JPG、JPEG、PNG 或 WebP 每张最多 30 MB，MP4 每段最多 50 MB，MP3 或 WAV 每段最多 50 MB。上限为 9 张图、3 段视频、3 段音频。专属页注明 content 覆盖顶层 images。
+              items:
+                oneOf:
+                  - type: object
+                    required:
+                      - type
+                      - image_url
+                    properties:
+                      type:
+                        type: string
+                        const: image_url
+                      image_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - video_url
+                    properties:
+                      type:
+                        type: string
+                        const: video_url
+                      video_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+                  - type: object
+                    required:
+                      - type
+                      - audio_url
+                    properties:
+                      type:
+                        type: string
+                        const: audio_url
+                      audio_url:
+                        type: object
+                        required:
+                          - url
+                        properties:
+                          url:
+                            type: string
+                            description: 公开可访问的素材直链。
+                            format: uri
+                            pattern: ^https?://
+              minItems: 1
+              maxItems: 15
+              allOf:
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - image_url
+                  minContains: 0
+                  maxContains: 9
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - video_url
+                  minContains: 0
+                  maxContains: 3
+                - contains:
+                    required:
+                      - type
+                    properties:
+                      type:
+                        enum:
+                          - audio_url
+                  minContains: 0
+                  maxContains: 3
+            video_url:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            audio_urls:
+              type: array
+              description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+              items:
+                type: string
+                format: uri
+                pattern: ^https?://
+              minItems: 1
+              maxItems: 3
+            duration:
+              type: integer
+              description: 自动时长使用数字 -1，同时省略 seconds。
+              const: -1
+        enhance_prompt:
+          type: boolean
+          description: 启用网关提示词优化，另行计费。
+          default: false
+        enhance_style:
+          type: string
+          description: 风格 ID。启用优化时生效，空字符串不指定风格。关闭优化时忽略。
+        images:
+          type: array
+          description: 参数表列出的辅助素材 URL 数组。请在 metadata.content 中按实际顺序组织引用，不重复计入同一素材。
+          items:
+            type: string
+            format: uri
+            pattern: ^https?://
+          minItems: 1
+          maxItems: 9
+      title: seedance-2.0-global-mini-multi · 多模态参考视频
+      allOf:
+        - if:
+            required:
+              - enhance_style
+          then:
+            required:
+              - enhance_prompt
+        - if:
+            required:
+              - enhance_prompt
+            properties:
+              enhance_prompt:
+                enum:
+                  - true
+          then:
+            required:
+              - prompt
+        - if:
+            required:
+              - metadata
+            properties:
+              metadata:
+                required:
+                  - duration
+                properties:
+                  duration:
+                    const: -1
+          then:
+            not:
+              required:
+                - seconds
+      externalDocs:
+        url: https://api.seedance.nz/pricing/seedance-2.0-global-mini-multi
+        description: 模型专属页 · API
+    ModelId:
+      type: string
+      description: 各操作仅接受相应请求分支列出的 ID。
+      enum:
+        - seedance-2.0-standard-t2v
+        - seedance-2.0-standard-i2v
+        - seedance-2.0-standard-multi
+        - seedance-2.0-fast-t2v
+        - seedance-2.0-fast-i2v
+        - seedance-2.0-fast-multi
+        - seedance-2.0-mini-t2v
+        - seedance-2.0-mini-i2v
+        - seedance-2.0-mini-multi
+        - seedance-2.0-global-standard-t2v
+        - seedance-2.0-global-standard-i2v
+        - seedance-2.0-global-standard-multi
+        - seedance-2.0-global-fast-t2v
+        - seedance-2.0-global-fast-i2v
+        - seedance-2.0-global-fast-multi
+        - seedance-2.0-global-mini-t2v
+        - seedance-2.0-global-mini-i2v
+        - seedance-2.0-global-mini-multi
+    Usage:
+      type: object
+      description: 最终结算后才返回实扣金额和币种。生成失败且完成退款时金额为 0。已完成的提示词优化另行计费。
+      properties:
+        amount:
+          type: number
+          description: 结算后的实际扣费金额，失败且已全额退款时为 0。
+        currency:
+          type: string
+          description: 按原值读取。收据和页面可见 ¥ 或 CNY。
+    RequestError:
+      type: object
+      properties:
+        code:
+          type: string
+          description: 错误代码。
+        message:
+          type: string
+          description: 错误说明。
+    ModelError:
+      type: object
+      properties:
+        error:
+          $ref: '#/components/schemas/RequestError'
+    VideoTask:
+      type: object
+      required:
+        - id
+        - status
+      properties:
+        id:
+          type: string
+          description: 使用自己账户的标识。
+          minLength: 1
+        object:
+          type: string
+          const: video
+        model:
+          type: string
+        status:
+          type: string
+          enum:
+            - queued
+            - in_progress
+            - completed
+            - failed
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        created_at:
+          type: integer
+          description: Unix 秒。
+        completed_at:
+          type: integer
+          description: Unix 秒。
+        metadata:
+          type: object
+          properties:
+            url:
+              type: string
+              description: 成功时为临时视频直链，排队或生成中可能为空字符串。
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+        usage:
+          $ref: '#/components/schemas/Usage'
+    RetailPrices:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          properties:
+            currency:
+              type: string
+              description: 价格表币种。
+            models:
+              type: object
+              description: 以提交时的模型 ID 为键。没有匹配档位可为空对象。
+              properties: {}
+              additionalProperties:
+                type: object
+                properties:
+                  unit:
+                    type: string
+                    description: request 表示按次，second 表示按秒。
+                  cells:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        params:
+                          type: object
+                          description: 档位条件。键名可能含点号，例如 metadata.resolution。
+                          properties: {}
+                          additionalProperties: true
+                        price_cny:
+                          type: number
+                          description: 该档人民币零售价。
+                    minItems: 0
+    Submission:
+      type: object
+      properties:
+        id:
+          type: string
+          description: 任务 ID，原样用于查询。
+          minLength: 1
+        task_id:
+          type: string
+          description: 任务 ID，原样用于查询。
+          minLength: 1
+        status:
+          type: string
+          description: 提交阶段状态，例如 queued。终态请读取查询响应中的 data.status。
+        model:
+          $ref: '#/components/schemas/ModelId'
+        created_at:
+          type: integer
+          description: 创建时间，Unix 秒。
+        object:
+          type: string
+          description: 收据中的任务类型。
+          const: video
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+      anyOf:
+        - required:
+            - task_id
+        - required:
+            - id
+    Task:
+      type: object
+      required:
+        - status
+      properties:
+        task_id:
+          type: string
+          description: 任务 ID，原样用于查询。
+          minLength: 1
+        status:
+          type: string
+          description: NOT_START、SUBMITTED 表示排队，IN_PROGRESS 表示生成中，SUCCESS 和 FAILURE 为终态。部分说明将成功和失败写为 completed 和 failed，兼容两种终态。
+          enum:
+            - NOT_START
+            - SUBMITTED
+            - IN_PROGRESS
+            - SUCCESS
+            - FAILURE
+            - completed
+            - failed
+        progress:
+          type: string
+          description: 进度百分比，例如 100%。
+        result_url:
+          type: string
+          description: 成功后取视频直链。失败收据中可能为错误文本，禁止下载。
+        fail_reason:
+          type: string
+          description: 失败原因。
+        usage:
+          $ref: '#/components/schemas/Usage'
+        data:
+          type: object
+          description: 收据中的上游详情。身份、状态与外层冲突时先核实。内层用量不能替代外层结算金额。
+          properties:
+            id:
+              type: string
+            model:
+              type: string
+            status:
+              type: string
+              description: 上游状态，可见 processing、succeeded、failed。排队时可能省略。
+            content:
+              type: object
+              properties:
+                video_url:
+                  type: string
+                  description: 视频直链。
+                last_frame_url:
+                  type: string
+                  description: 可选尾帧。
+            error:
+              type: object
+              description: 上游失败详情。请勿将错误消息作为下载地址。
+              properties:
+                code:
+                  type: string
+                message:
+                  type: string
+            usage:
+              type: object
+              description: 上游 Token 统计，与 data.usage 的实扣金额分开。
+              properties:
+                completion_tokens:
+                  type: integer
+                total_tokens:
+                  type: integer
+        properties:
+          type: object
+          properties:
+            origin_model_name:
+              type: string
+      allOf:
+        - if:
+            required:
+              - status
+            properties:
+              status:
+                enum:
+                  - SUCCESS
+                  - completed
+          then:
+            properties:
+              result_url:
+                type: string
+                format: uri
+                pattern: ^https?://
+    GenerationRequest:
+      oneOf:
+        - $ref: '#/components/schemas/Seedance20StandardT2v'
+        - $ref: '#/components/schemas/Seedance20StandardI2v'
+        - $ref: '#/components/schemas/Seedance20StandardMulti'
+        - $ref: '#/components/schemas/Seedance20FastT2v'
+        - $ref: '#/components/schemas/Seedance20FastI2v'
+        - $ref: '#/components/schemas/Seedance20FastMulti'
+        - $ref: '#/components/schemas/Seedance20MiniT2v'
+        - $ref: '#/components/schemas/Seedance20MiniI2v'
+        - $ref: '#/components/schemas/Seedance20MiniMulti'
+        - $ref: '#/components/schemas/Seedance20GlobalStandardT2v'
+        - $ref: '#/components/schemas/Seedance20GlobalStandardI2v'
+        - $ref: '#/components/schemas/Seedance20GlobalStandardMulti'
+        - $ref: '#/components/schemas/Seedance20GlobalFastT2v'
+        - $ref: '#/components/schemas/Seedance20GlobalFastI2v'
+        - $ref: '#/components/schemas/Seedance20GlobalFastMulti'
+        - $ref: '#/components/schemas/Seedance20GlobalMiniT2v'
+        - $ref: '#/components/schemas/Seedance20GlobalMiniI2v'
+        - $ref: '#/components/schemas/Seedance20GlobalMiniMulti'
+      description: 按 model 选择一个请求分支。
+    NestedTaskResponse:
+      type: object
+      required:
+        - data
+      properties:
+        code:
+          type: string
+          description: 接口处理结果。生成是否成功由 data.status 判断。
+        data:
+          $ref: '#/components/schemas/Task'
+    TaskResponse:
+      oneOf:
+        - $ref: '#/components/schemas/NestedTaskResponse'
+        - $ref: '#/components/schemas/FlatTaskResponse'
+      description: 专属页使用嵌套结构。另兼容[验收资料第 5 节](../../../../ref/api.seedance.nz/seedanceApiReference/contract.md)的扁平样例，仅用于资料包覆盖的型号，不代表逐款实测。
+    FlatTaskResponse:
+      type: object
+      description: 文档及用户兼容样例。历史实测查询采用嵌套结构。
+      required:
+        - id
+        - model
+        - status
+      properties:
+        id:
+          type: string
+          minLength: 1
+        model:
+          type: string
+          enum:
+            - seedance-2.0-standard-t2v
+            - seedance-2.0-standard-i2v
+            - seedance-2.0-standard-multi
+            - seedance-2.0-fast-t2v
+            - seedance-2.0-fast-i2v
+            - seedance-2.0-fast-multi
+            - seedance-2.0-mini-t2v
+            - seedance-2.0-mini-i2v
+            - seedance-2.0-mini-multi
+            - seedance-2.0-global-standard-t2v
+            - seedance-2.0-global-standard-i2v
+            - seedance-2.0-global-standard-multi
+            - seedance-2.0-global-fast-t2v
+            - seedance-2.0-global-fast-i2v
+            - seedance-2.0-global-fast-multi
+            - seedance-2.0-global-mini-t2v
+            - seedance-2.0-global-mini-i2v
+            - seedance-2.0-global-mini-multi
+        object:
+          type: string
+          const: video
+        status:
+          type: string
+          enum:
+            - queued
+            - in_progress
+            - completed
+            - failed
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        created_at:
+          type: integer
+        completed_at:
+          type: integer
+        metadata:
+          type: object
+          properties:
+            url:
+              type: string
+              description: 处理中可为空字符串，仅在 completed 后读取。
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string

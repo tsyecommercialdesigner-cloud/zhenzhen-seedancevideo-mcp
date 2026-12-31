@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0",
+  "synthetic": false,
+  "case": "V11",
+  "provider": "api-seedance-nz",
+  "series": "seedance-2.0-series",
+  "channel": "apiSeedanceNz",
+  "source": "fast-multi-queue-observed",
+  "capability": "image-to-video",
+  "verified_at": "2026-11-14",
+  "request_source": "not_captured",
+  "outcome": "success",
+  "submit": {
+    "response_scope": "excerpt",
+    "endpoint": "POST /v1/video/generations",
+    "response": {
+      "id": "example-V11",
+      "task_id": "example-V11",
+      "model": "seedance-2.0-global-fast-i2v",
+      "status": "queued",
+      "object": "video"
+    },
+    "evidence_file": "tests/fixtures/provider/fast-multi-queue-observed/fast-submit.json"
+  },
+  "query": [
+    {
+      "response_scope": "excerpt",
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V11"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V11",
+          "status": "IN_PROGRESS",
+          "progress": "50%",
+          "fail_reason": "",
+          "data": {
+            "model": "seedance-2.0-global-fast-i2v",
+            "status": "processing",
+            "content": {},
+            "id": "example-V11"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/fast-multi-queue-observed/fast-in-progress.json"
+    },
+    {
+      "response_scope": "excerpt",
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V11"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V11",
+          "status": "SUCCESS",
+          "progress": "100%",
+          "fail_reason": "",
+          "usage": {
+            "amount": 1.504578,
+            "currency": "¥"
+          },
+          "result_url": "https://example.invalid/material.mp4",
+          "data": {
+            "model": "seedance-2.0-global-fast-i2v",
+            "status": "succeeded",
+            "content": {
+              "video_url": "https://example.invalid/material.mp4"
+            },
+            "id": "example-V11"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/fast-multi-queue-observed/fast-success.json"
+    }
+  ],
+  "verification": {
+    "task_created": true,
+    "generation_accepted": true,
+    "original_received": true,
+    "original_count": 1,
+    "actual_cost": {
+      "amount": 1.504578,
+      "currency": "CNY"
+    },
+    "notes": "国际 2.0 Fast 图生，单张 JPEG、4 秒、480p、adaptive。仅留响应节选。原始请求体未留存。"
+  }
+}

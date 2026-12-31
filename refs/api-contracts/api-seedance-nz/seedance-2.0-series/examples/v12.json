@@ -1,0 +1,111 @@
+{
+  "schema_version": "1.0",
+  "synthetic": false,
+  "case": "V12",
+  "provider": "api-seedance-nz",
+  "series": "seedance-2.0-series",
+  "channel": "apiSeedanceNz",
+  "source": "fast-multi-queue-observed",
+  "capability": "multimodal",
+  "verified_at": "2026-11-14",
+  "request_source": "not_captured",
+  "outcome": "success",
+  "submit": {
+    "response_scope": "excerpt",
+    "endpoint": "POST /v1/video/generations",
+    "response": {
+      "id": "example-V12",
+      "task_id": "example-V12",
+      "model": "seedance-2.0-standard-multi",
+      "status": "queued",
+      "object": "video"
+    },
+    "evidence_file": "tests/fixtures/provider/fast-multi-queue-observed/multi-submit.json"
+  },
+  "query": [
+    {
+      "response_scope": "excerpt",
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V12"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V12",
+          "status": "NOT_START",
+          "progress": "0%",
+          "fail_reason": "",
+          "data": {
+            "id": "example-V12"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/fast-multi-queue-observed/multi-not-start.json"
+    },
+    {
+      "response_scope": "excerpt",
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V12"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V12",
+          "status": "IN_PROGRESS",
+          "progress": "50%",
+          "fail_reason": "",
+          "data": {
+            "model": "seedance-2.0-standard-multi",
+            "status": "processing",
+            "content": {},
+            "id": "example-V12"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/fast-multi-queue-observed/multi-in-progress.json"
+    },
+    {
+      "response_scope": "excerpt",
+      "endpoint": "GET /v1/video/generations/{task_id}",
+      "path_params": {
+        "task_id": "example-V12"
+      },
+      "response": {
+        "code": "success",
+        "data": {
+          "task_id": "example-V12",
+          "status": "SUCCESS",
+          "progress": "100%",
+          "fail_reason": "",
+          "usage": {
+            "amount": 2.14038,
+            "currency": "¥"
+          },
+          "result_url": "https://example.invalid/material.mp4",
+          "data": {
+            "model": "seedance-2.0-standard-multi",
+            "status": "succeeded",
+            "content": {
+              "video_url": "https://example.invalid/material.mp4"
+            },
+            "id": "example-V12"
+          }
+        }
+      },
+      "evidence_file": "tests/fixtures/provider/fast-multi-queue-observed/multi-success.json"
+    }
+  ],
+  "verification": {
+    "task_created": true,
+    "generation_accepted": true,
+    "original_received": true,
+    "original_count": 1,
+    "actual_cost": {
+      "amount": 2.14038,
+      "currency": "CNY"
+    },
+    "notes": "国内 2.0 Standard 多模态，JPEG 加 MP4、4 秒、480p、1:1。仅留响应节选。原始请求体未留存。"
+  }
+}
